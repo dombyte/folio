@@ -1,0 +1,2 @@
+# LF on every system: tests read repository files line by line.
+* text=auto eol=lf
