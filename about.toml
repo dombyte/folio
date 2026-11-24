@@ -1,0 +1,73 @@
+# cargo-about: third-party notices for every shipped binary (`make licenses`).
+# Keep `accepted` in step with deny.toml [licenses] allow.
+accepted = [
+    "Apache-2.0",
+    "MIT",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "Unicode-3.0",
+    "Zlib",
+    "Unlicense",
+    "ISC",
+    "BSL-1.0",
+    "MPL-2.0",
+]
+# Every release target: platform-only crates (clipboard-win, objc2, ...) are in the binary there.
+targets = [
+    "x86_64-unknown-linux-gnu",
+    "aarch64-unknown-linux-gnu",
+    "x86_64-apple-darwin",
+    "aarch64-apple-darwin",
+    "x86_64-pc-windows-msvc",
+    "aarch64-pc-windows-msvc",
+]
+ignore-dev-dependencies = true
+# Build dependencies stay in: some compile C sources into the binary.
+ignore-build-dependencies = false
+
+[private]
+ignore = true
+
+# Crates whose notice cargo-about does not pick up on its own (it would print the blank SPDX
+# template, without the copyright line the license asks us to reproduce). A changed file only
+# makes cargo-about warn and drop it; the test in crates/app/src/licenses.rs then fails. Read the
+# file, then update its checksum.
+[libm.clarify]
+license = "MIT"
+files = [{ path = "LICENSE.txt", checksum = "3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7" }]
+
+[wayland-protocols-plasma.clarify]
+license = "MIT"
+files = [{ path = "LICENSE.txt", checksum = "1cb6f4dee8c649f175736380495f0af0c753c87f22d50931692968bb24bf2161" }]
+
+[dpi.clarify]
+license = "Apache-2.0 AND MIT"
+files = [
+    { path = "LICENSE", license = "Apache-2.0", checksum = "6dc0e068dcf3a5bc8e054205b85b7720e1d49265bbc64bf515d2cf79197df69a" },
+    { path = "LICENSE-LIBM-MIT", license = "MIT", checksum = "9eff396a99bafd208e7126602420d6864f6066c08b84485a5b032320a9c01997" },
+]
+
+# Slint only, under its Royalty-free license 2.0 (deny.toml has the same exceptions).
+[slint]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[slint-build]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[slint-macros]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[i-slint-backend-selector]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[i-slint-backend-winit]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[i-slint-common]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[i-slint-compiler]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[i-slint-core]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[i-slint-core-macros]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[i-slint-renderer-femtovg]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]
+[i-slint-renderer-software]
+accepted = ["LicenseRef-Slint-Royalty-free-2.0"]

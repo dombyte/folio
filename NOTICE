@@ -1,0 +1,9 @@
+Folio
+Copyright 2026 dombyte
+
+This product is licensed under the Apache License, Version 2.0 (LICENSE).
+It includes open-source components by other authors under their own licenses,
+listed in THIRD-PARTY-LICENSES.txt and in the app under Settings > About.
+
+Slint (https://slint.dev), the UI toolkit, is not covered by the Apache License. Folio uses it under the
+Slint Royalty-free Desktop, Mobile, and Web Applications License 2.0.
