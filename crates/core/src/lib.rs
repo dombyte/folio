@@ -29,8 +29,10 @@ macro_rules! text_enum {
         }
     };
 }
+pub mod import;
 pub mod ledger;
 pub mod model;
+pub use import::{BankProfile, Columns, DATE_FORMATS, ImportRow, ImportRule, ImportRun, RuleField, RuleOperator, SkippedField, SkippedRow};
 pub use model::{
     Account, AccountKind, Attachment, Category, Color, Currency, Entry, EntryDraft, EntryKind, Line, Posting, Split, TransferDraft,
     normalize_number,
