@@ -29,6 +29,7 @@ macro_rules! text_enum {
         }
     };
 }
+pub mod ledger;
 pub mod model;
 pub use model::{
     Account, AccountKind, Attachment, Category, Color, Currency, Entry, EntryDraft, EntryKind, Line, Posting, Split, TransferDraft,
