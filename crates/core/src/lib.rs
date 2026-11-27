@@ -35,6 +35,7 @@ pub mod goal;
 pub mod import;
 pub mod ledger;
 pub mod model;
+pub mod recurring;
 
 pub use budget::Budget;
 pub use goal::{GoalSource, SavingsGoal};
@@ -43,6 +44,7 @@ pub use model::{
     Account, AccountKind, Attachment, Category, Color, Currency, Entry, EntryDraft, EntryKind, Line, Posting, Split, TransferDraft,
     normalize_number,
 };
+pub use recurring::{Contract, ContractStatus, Interval, NoticeUnit, Recurring};
 
 /// The largest single amount: 100 billion. Sums of any realistic number of them stay within `i64`.
 pub const MAX_CENTS: i64 = 10_000_000_000_000;

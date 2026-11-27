@@ -1,0 +1,288 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+//! Recurring entries and contracts.
+//! Planned only: a due date becomes an entry when the user records it or
+//! ticks it off (it came in by import); `settled_until` remembers the last one handled.
+
+use serde::{Deserialize, Serialize};
+use time::{Date, Duration, Month};
+use uuid::Uuid;
+
+use crate::DomainError;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub enum Interval {
+    Monthly,
+    Quarterly,
+    HalfYearly,
+    Yearly,
+}
+
+text_enum!(Interval { Monthly => "monthly", Quarterly => "quarterly", HalfYearly => "half_yearly", Yearly => "yearly" });
+
+impl Interval {
+    pub const ALL: [Self; 4] = [Self::Monthly, Self::Quarterly, Self::HalfYearly, Self::Yearly];
+
+    pub fn months(self) -> u32 {
+        match self {
+            Self::Monthly => 1,
+            Self::Quarterly => 3,
+            Self::HalfYearly => 6,
+            Self::Yearly => 12,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum NoticeUnit {
+    Day,
+    Week,
+    Month,
+}
+
+text_enum!(NoticeUnit { Day => "day", Week => "week", Month => "month" });
+
+/// Contract terms of a recurring entry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Contract {
+    /// End of the current (or first) term.
+    pub term_until: Date,
+    /// Notice period; none = cancellable up to the term's end.
+    pub notice: Option<(u32, NoticeUnit)>,
+    /// Automatic renewal by this many months; none = the contract ends with its term.
+    pub renewal_months: Option<u32>,
+    /// Remind this many days before the notice deadline (standard 14).
+    pub reminder_days: u32,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Recurring {
+    pub id: Uuid,
+    pub account_id: Uuid,
+    /// Signed cents: income positive, expense negative.
+    pub amount_cents: i64,
+    pub interval: Interval,
+    pub start: Date,
+    /// Last due date included; none = open-ended.
+    pub end: Option<Date>,
+    pub category_id: Option<Uuid>,
+    /// What the item is called.
+    pub description: String,
+    /// Who is paid or pays, and the text of the transaction; without one, the name.
+    pub payee: Option<String>,
+    pub note: String,
+    /// The last due date recorded or ticked off.
+    pub settled_until: Option<Date>,
+    pub contract: Option<Contract>,
+}
+
+impl Recurring {
+    /// Checks description, amount and dates.
+    pub fn check(&self) -> Result<(), DomainError> {
+        if self.description.trim().is_empty() {
+            return Err(DomainError::EmptyName);
+        }
+        if self.amount_cents == 0 {
+            return Err(DomainError::NonPositiveAmount(0));
+        }
+        crate::check_amount(self.amount_cents)?;
+        if self.end.is_some_and(|e| e < self.start) {
+            return Err(DomainError::EndBeforeStart);
+        }
+        Ok(())
+    }
+
+    /// Due dates in `from..=to`, open or not. A day past the month's end falls on its last day.
+    pub fn due_dates(&self, from: Date, to: Date) -> Vec<Date> {
+        let to = self.end.map_or(to, |e| e.min(to));
+        let mut out = Vec::new();
+        let mut k = 0;
+        while let Some(d) = add_months(self.start, k * i64::from(self.interval.months())) {
+            if d > to {
+                break;
+            }
+            if d >= from {
+                out.push(d);
+            }
+            k += 1;
+        }
+        out
+    }
+
+    /// Due dates up to `to` that are neither recorded nor ticked off.
+    pub fn open_dates(&self, to: Date) -> Vec<Date> {
+        let from = self.settled_until.and_then(|d| d.next_day()).unwrap_or(self.start);
+        self.due_dates(from, to)
+    }
+
+    /// For a bill paid less often than monthly: its next open due date, and what should have been put aside
+    /// for it by `today`, one share for each whole month since the due date before. `None` for other items.
+    pub fn put_aside(&self, today: Date) -> Option<(Date, i64)> {
+        let months = i64::from(self.interval.months());
+        if months == 1 || self.amount_cents >= 0 {
+            return None;
+        }
+        let due = *self.open_dates(add_months(today.max(self.start), months)?).first()?;
+        let passed = (0..=months).rev().find(|k| add_months(due, k - months).is_some_and(|d| d <= today)).unwrap_or(0);
+        let saved = i128::from(self.amount_cents.saturating_abs()) * i128::from(passed) / i128::from(months);
+        Some((due, i64::try_from(saved).ok()?))
+    }
+
+    /// The amount per month on average, yearly ones spread over twelve months.
+    pub fn per_month(&self) -> i64 {
+        self.amount_cents / i64::from(self.interval.months())
+    }
+}
+
+/// `d` moved by `months` (negative goes back), the day clamped to the target month's length
+/// (31.01 + 1 = 28/29.02).
+pub fn add_months(d: Date, months: i64) -> Option<Date> {
+    let index = i64::from(d.year()) * 12 + i64::from(u8::from(d.month())) - 1 + months;
+    let year = i32::try_from(index.div_euclid(12)).ok()?;
+    let month = Month::try_from(u8::try_from(index.rem_euclid(12) + 1).ok()?).ok()?;
+    Date::from_calendar_date(year, month, d.day().min(month.length(year))).ok()
+}
+
+/// Where a contract stands on `today`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContractStatus {
+    /// Cancel by `deadline` to end it at `term_end`; `remind` within the reminder days.
+    Cancellable {
+        deadline: Date,
+        term_end: Date,
+        remind: bool,
+    },
+    /// Runs out at `term_end` without renewal, or was cancelled (the recurring entry ends).
+    Ends {
+        term_end: Date,
+    },
+    Ended,
+}
+
+/// The status of a contract on `today`. With renewal, a term whose deadline passed rolls on to the
+/// next one. A set end date of the recurring entry counts as cancelled.
+pub fn contract_status(c: &Contract, end: Option<Date>, today: Date) -> ContractStatus {
+    if let Some(end) = end {
+        return if end < today { ContractStatus::Ended } else { ContractStatus::Ends { term_end: end } };
+    }
+    let deadline = |t: Date| match c.notice {
+        None => Some(t),
+        Some((n, NoticeUnit::Day)) => t.checked_sub(Duration::days(i64::from(n))),
+        Some((n, NoticeUnit::Week)) => t.checked_sub(Duration::weeks(i64::from(n))),
+        Some((n, NoticeUnit::Month)) => add_months(t, -i64::from(n)),
+    };
+    let mut term_end = c.term_until;
+    // Bounded: a renewal of at least one month reaches today within a few thousand steps.
+    for k in 1..10_000 {
+        let Some(d) = deadline(term_end) else { return ContractStatus::Ended };
+        if d >= today {
+            let remind = (d - today).whole_days() <= i64::from(c.reminder_days);
+            return ContractStatus::Cancellable { deadline: d, term_end, remind };
+        }
+        // Counted from the first term, so a short month does not pull every later term end back.
+        match c.renewal_months.filter(|m| *m > 0).and_then(|m| add_months(c.term_until, k * i64::from(m))) {
+            Some(next) => term_end = next,
+            None => return if term_end < today { ContractStatus::Ended } else { ContractStatus::Ends { term_end } },
+        }
+    }
+    ContractStatus::Ended
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::date;
+
+    use super::*;
+
+    fn rent(start: Date) -> Recurring {
+        Recurring {
+            payee: None,
+            note: String::new(),
+            id: Uuid::nil(),
+            account_id: Uuid::nil(),
+            amount_cents: -1200,
+            interval: Interval::Monthly,
+            start,
+            end: None,
+            category_id: None,
+            description: "Miete".into(),
+            settled_until: None,
+            contract: None,
+        }
+    }
+
+    #[test]
+    fn a_share_is_put_aside_for_each_month_since_the_last_due_date() {
+        let yearly = Recurring { interval: Interval::Yearly, amount_cents: -60_000, ..rent(date!(2026 - 03 - 01)) };
+        let paid = Recurring { settled_until: Some(date!(2026 - 03 - 01)), ..yearly.clone() };
+        assert_eq!(paid.put_aside(date!(2026 - 12 - 04)), Some((date!(2027 - 03 - 01), 45_000)));
+        assert_eq!(paid.put_aside(date!(2027 - 03 - 01)), Some((date!(2027 - 03 - 01), 60_000)), "all of it on the day");
+        assert_eq!(yearly.put_aside(date!(2026 - 12 - 04)), Some((date!(2026 - 03 - 01), 60_000)), "all of it while overdue");
+        let later = Recurring { start: date!(2029 - 01 - 01), ..yearly.clone() };
+        assert_eq!(later.put_aside(date!(2026 - 12 - 04)), Some((date!(2029 - 01 - 01), 0)), "not yet");
+        assert_eq!(Recurring { interval: Interval::Monthly, ..yearly.clone() }.put_aside(date!(2026 - 12 - 04)), None);
+        assert_eq!(Recurring { amount_cents: 1, ..yearly.clone() }.put_aside(date!(2026 - 12 - 04)), None, "income");
+        let ended = Some(date!(2026 - 06 - 01));
+        assert_eq!(Recurring { end: ended, ..paid }.put_aside(date!(2026 - 12 - 04)), None, "over");
+        let unpaid = Recurring { end: ended, ..yearly };
+        assert_eq!(unpaid.put_aside(date!(2026 - 12 - 04)), Some((date!(2026 - 03 - 01), 60_000)), "its last one stays owed");
+    }
+
+    #[test]
+    fn due_dates_keep_the_day_and_clamp_short_months() {
+        let r = rent(date!(2026 - 01 - 31));
+        assert_eq!(
+            r.due_dates(date!(2026 - 01 - 01), date!(2026 - 04 - 30)),
+            [date!(2026 - 01 - 31), date!(2026 - 02 - 28), date!(2026 - 03 - 31), date!(2026 - 04 - 30)]
+        );
+        let recorded = Recurring { settled_until: Some(date!(2026 - 02 - 28)), end: Some(date!(2026 - 03 - 31)), ..r.clone() };
+        assert_eq!(recorded.open_dates(date!(2026 - 12 - 31)), [date!(2026 - 03 - 31)]);
+        let yearly = Recurring { interval: Interval::Yearly, amount_cents: -12_000, ..r };
+        assert_eq!(yearly.per_month(), -1000, "yearly spread over the months");
+        assert_eq!(yearly.due_dates(date!(2026 - 06 - 01), date!(2028 - 06 - 01)), [date!(2027 - 01 - 31), date!(2028 - 01 - 31)]);
+        assert_eq!(Recurring { end: Some(date!(2025 - 01 - 01)), ..yearly.clone() }.check(), Err(DomainError::EndBeforeStart));
+        assert_eq!(Recurring { amount_cents: 0, ..yearly }.check(), Err(DomainError::NonPositiveAmount(0)));
+    }
+
+    #[test]
+    fn deadline_rolls_with_renewal_and_reminds_ahead() {
+        let gym = Contract {
+            term_until: date!(2026 - 12 - 31),
+            notice: Some((3, NoticeUnit::Month)),
+            renewal_months: Some(12),
+            reminder_days: 14,
+        };
+        let today = date!(2026 - 09 - 20);
+        assert_eq!(
+            contract_status(&gym, None, today),
+            ContractStatus::Cancellable { deadline: date!(2026 - 09 - 30), term_end: date!(2026 - 12 - 31), remind: true }
+        );
+        // Deadline missed: the next term counts.
+        assert_eq!(
+            contract_status(&gym, None, date!(2026 - 10 - 01)),
+            ContractStatus::Cancellable { deadline: date!(2027 - 09 - 30), term_end: date!(2027 - 12 - 31), remind: false }
+        );
+        let fixed = Contract { renewal_months: None, notice: Some((2, NoticeUnit::Week)), ..gym.clone() };
+        assert_eq!(contract_status(&fixed, None, date!(2026 - 12 - 20)), ContractStatus::Ends { term_end: date!(2026 - 12 - 31) });
+        assert_eq!(contract_status(&fixed, None, date!(2027 - 01 - 01)), ContractStatus::Ended);
+        assert_eq!(
+            contract_status(&fixed, None, date!(2026 - 12 - 01)),
+            ContractStatus::Cancellable { deadline: date!(2026 - 12 - 17), term_end: date!(2026 - 12 - 31), remind: false }
+        );
+        assert_eq!(
+            contract_status(&gym, Some(date!(2026 - 12 - 31)), today),
+            ContractStatus::Ends { term_end: date!(2026 - 12 - 31) },
+            "cancelled"
+        );
+        // Monthly from the 31st: April ends on the 30th and May on the 31st again, not the 28th.
+        let monthly =
+            Contract { term_until: date!(2026 - 01 - 31), notice: Some((2, NoticeUnit::Week)), renewal_months: Some(1), reminder_days: 14 };
+        assert_eq!(
+            contract_status(&monthly, None, date!(2026 - 04 - 20)),
+            ContractStatus::Cancellable { deadline: date!(2026 - 05 - 17), term_end: date!(2026 - 05 - 31), remind: false }
+        );
+        assert_eq!(add_months(date!(2024 - 03 - 31), 11), Some(date!(2025 - 02 - 28)));
+        assert_eq!(add_months(date!(2026 - 03 - 31), -1), Some(date!(2026 - 02 - 28)));
+    }
+}
