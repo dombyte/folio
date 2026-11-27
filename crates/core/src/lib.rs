@@ -36,6 +36,7 @@ pub mod import;
 pub mod ledger;
 pub mod model;
 pub mod recurring;
+pub mod subscription;
 
 pub use budget::Budget;
 pub use goal::{GoalSource, SavingsGoal};
