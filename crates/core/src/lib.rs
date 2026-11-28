@@ -35,6 +35,7 @@ pub mod goal;
 pub mod import;
 pub mod ledger;
 pub mod model;
+pub mod ports;
 pub mod recurring;
 pub mod subscription;
 
