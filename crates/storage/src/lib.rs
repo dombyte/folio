@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 
 use folio_core::ports::RepoError;
 use folio_fs::sha256_hex;
+pub mod blob;
 pub use rusqlite::InterruptHandle;
 
 /// Storage errors.
