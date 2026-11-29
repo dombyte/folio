@@ -1,0 +1,378 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+//! Local versions: copies of folio.db through the SQLite backup API in
+//! `versions/`, named `<uuidv7>-<reason>.db`, each with a `.sha256` sidecar. They are a way back
+//! inside the workspace, not a backup: backups are the workspace copies at a second location.
+//!
+//! A version is written only when the database changed since the last one. Retention: the newest
+//! 7 of the last 24 hours, the newest per day of the last 7 days, and always the newest overall.
+//! Versions copy the database only; a blob stays while the database or a kept version names it.
+
+use crate::db::connect;
+use folio_core::text_enum;
+use std::collections::HashSet;
+use std::fs;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use folio_fs::{sync_dir, write_atomic};
+use rusqlite::{Connection, OpenFlags};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+
+use crate::db::{SESSION_CACHE_KIB, full_check};
+use crate::schema::MIGRATIONS;
+use crate::{Db, Error, Layout, blob};
+
+/// A version dated further ahead than this was written while the clock was wrong.
+/// A day covers a hardware clock kept in local time.
+pub const CLOCK_SLACK: Duration = DAY;
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+/// Versions kept from the last 24 hours.
+pub const KEEP_LAST_DAY: usize = 7;
+/// Days that keep their newest version.
+pub const KEEP_DAYS: u64 = 7;
+
+/// Why a version was written; part of its file name and shown in the version list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reason {
+    /// Idle maintenance or closing.
+    Auto,
+    /// "Save a version now" in the settings.
+    Manual,
+    /// Safety versions before a risky step.
+    Import,
+    ImportRollback,
+    CategoryMerge,
+    AccountDelete,
+    Restore,
+    /// Before a schema migration.
+    Migration,
+}
+
+text_enum!(Reason {
+    Auto => "auto",
+    Manual => "manual",
+    Import => "import",
+    ImportRollback => "import-rollback",
+    CategoryMerge => "category-merge",
+    AccountDelete => "account-delete",
+    Restore => "restore",
+    Migration => "migration",
+});
+
+/// One version file, parsed from its name.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Version {
+    pub path: PathBuf,
+    pub created: SystemTime,
+    pub reason: Reason,
+}
+
+impl Db {
+    /// Whether anything was written since the last version (or since opening).
+    pub fn changed_since_version(&self) -> bool {
+        self.conn.total_changes() != self.versioned_changes.get()
+    }
+
+    /// Writes a version if the database changed since the last one (`Reason::Manual` always),
+    /// applies the retention. `None` when nothing changed.
+    pub fn save_version(&self, layout: &Layout, reason: Reason) -> Result<Option<PathBuf>, Error> {
+        if reason != Reason::Manual && !self.changed_since_version() {
+            return Ok(None);
+        }
+        let path = self.save_version_unrotated(layout, reason)?;
+        rotate(layout, SystemTime::now())?;
+        sweep_blobs(layout, &versions(layout)?, blob_names(&self.conn)?)?;
+        Ok(Some(path))
+    }
+
+    /// A version without rotation and whether or not anything changed: before a restore, the
+    /// chosen (maybe oldest) version must not be rotated away. The next version rotates again.
+    pub fn save_version_unrotated(&self, layout: &Layout, reason: Reason) -> Result<PathBuf, Error> {
+        let path = new_path(&layout.versions(), reason)?;
+        self.copy_to(&path)?;
+        self.set_setting(crate::db::UNVERSIONED, None)?;
+        self.versioned_changes.set(self.conn.total_changes());
+        Ok(path)
+    }
+
+    /// A copy with its checksum, as a version has one. The backup copy reads every page, also free ones no check reads. A broken free page would
+    /// stop every version, so a database that is otherwise sound is rewritten without it.
+    pub(crate) fn copy_to(&self, dest: &Path) -> Result<(), Error> {
+        let failed = match write_copy(&self.conn, dest) {
+            Err(Error::Sqlite(e)) if e.sqlite_error().is_some_and(|c| c.extended_code == rusqlite::ffi::SQLITE_IOERR_DATA) => e,
+            done => return done,
+        };
+        let sound = full_check(&self.conn).is_ok();
+        self.conn.execute_batch(&format!("PRAGMA cache_size = -{SESSION_CACHE_KIB}"))?;
+        if !sound {
+            return Err(failed.into());
+        }
+        self.conn.execute_batch("VACUUM")?;
+        write_copy(&self.conn, dest)
+    }
+}
+
+/// The `user_version` of the database file at `path`.
+pub(crate) fn schema_of(path: &Path) -> Result<i64, Error> {
+    let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    Ok(conn.pragma_query_value(None, "user_version", |r| r.get(0))?)
+}
+
+/// The blobs the database file at `path` names.
+pub(crate) fn blob_names_of(path: &Path) -> Result<HashSet<String>, Error> {
+    let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    blob_names(&conn)
+}
+
+/// Removes the blobs of `layout` that neither `named` nor a database in `kept` names. One that
+/// cannot be read stops the cleanup: its blobs might still be wanted.
+pub(crate) fn sweep_blobs(layout: &Layout, kept: &[Version], mut named: HashSet<String>) -> Result<(), Error> {
+    // A damaged database kept by `restore` may name blobs nothing else does.
+    if damaged_copy(layout).is_some() {
+        return Ok(());
+    }
+    for version in kept {
+        match blob_names_of(&version.path) {
+            Ok(names) => named.extend(names),
+            Err(_) => return Ok(()),
+        }
+    }
+    blob::remove_strays(layout)?;
+    for name in blob::list(layout)?.iter().filter(|n| !named.contains(*n)) {
+        blob::delete(layout, name)?;
+    }
+    Ok(())
+}
+
+pub(crate) fn blob_names(conn: &Connection) -> Result<HashSet<String>, Error> {
+    let mut stmt = conn.prepare("SELECT blob FROM attachment")?;
+    let names = stmt.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(names)
+}
+
+/// A version of the database behind `conn`, without rotation.
+pub(crate) fn write_version(conn: &Connection, layout: &Layout, reason: Reason) -> Result<(), Error> {
+    write_copy(conn, &new_path(&layout.versions(), reason)?)
+}
+
+fn write_copy(conn: &Connection, dest: &Path) -> Result<(), Error> {
+    let tmp = dest.with_extension("db.tmp");
+    let _ = fs::remove_file(&tmp);
+    {
+        let mut out = connect(&tmp, OpenFlags::default())?;
+        rusqlite::backup::Backup::new(conn, &mut out)?.run_to_completion(i32::MAX, Duration::ZERO, None)?;
+    }
+    crate::private(&tmp, 0o600);
+    fs::File::open(&tmp)?.sync_all()?;
+    let hash = sha256_file(&tmp)?;
+    fs::rename(&tmp, dest)?;
+    // Written last: a version without a matching sidecar is never trusted.
+    write_atomic(&sidecar(dest), hash.as_bytes())?;
+    Ok(())
+}
+
+/// SHA-256 of a file, streamed so a big database is never held in memory.
+fn sha256_file(path: &Path) -> Result<String, Error> {
+    let mut hasher = Sha256::new();
+    let mut file = fs::File::open(path)?;
+    let mut buf = vec![0; 1 << 16];
+    loop {
+        match file.read(&mut buf)? {
+            0 => break,
+            n => hasher.update(&buf[..n]),
+        }
+    }
+    Ok(folio_fs::hex(&hasher.finalize()))
+}
+
+fn sidecar(path: &Path) -> PathBuf {
+    let mut s = path.as_os_str().to_owned();
+    s.push(".sha256");
+    PathBuf::from(s)
+}
+
+fn uuid_time(id: &Uuid) -> Option<SystemTime> {
+    let (secs, nanos) = id.get_timestamp()?.to_unix();
+    Some(UNIX_EPOCH + Duration::new(secs, nanos))
+}
+
+/// `<uuidv7>-<reason>.db`; anything else in the folder is not a version.
+fn parse(path: PathBuf) -> Option<Version> {
+    let name = path.file_name()?.to_str()?.strip_suffix(".db")?;
+    let (id, reason) = (name.get(..36)?, name.get(37..)?);
+    let created = uuid_time(&Uuid::try_parse(id).ok()?)?;
+    let reason = reason.parse().ok()?;
+    Some(Version { path, created, reason })
+}
+
+/// The name of the next version in `dir`. Names sort by time, which restore and rotation rely on,
+/// so after a clock was set back a little the new one still sorts after the newest.
+pub(crate) fn new_path(dir: &Path, reason: Reason) -> Result<PathBuf, Error> {
+    let now = SystemTime::now();
+    let after = list(dir)?.first().map(|v| v.created + Duration::from_millis(1)).filter(|t| *t <= now + CLOCK_SLACK);
+    let at = after.map_or(now, |t| t.max(now)).duration_since(UNIX_EPOCH).unwrap_or_default();
+    let id = Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, at.as_secs(), at.subsec_nanos()));
+    Ok(dir.join(format!("{id}-{}.db", reason.as_str())))
+}
+
+/// All versions, newest first; ones dated ahead of the clock come last.
+pub fn versions(layout: &Layout) -> Result<Vec<Version>, Error> {
+    list(&layout.versions())
+}
+
+pub(crate) fn list(dir: &Path) -> Result<Vec<Version>, Error> {
+    let mut found: Vec<Version> = match fs::read_dir(dir) {
+        Ok(dir) => {
+            dir.filter_map(|e| e.ok()).filter(|e| e.file_type().is_ok_and(|t| t.is_file())).filter_map(|e| parse(e.path())).collect()
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(e) => return Err(e.into()),
+    };
+    let limit = SystemTime::now() + CLOCK_SLACK;
+    found.sort_by(|a, b| (a.created > limit).cmp(&(b.created > limit)).then_with(|| b.path.cmp(&a.path)));
+    Ok(found)
+}
+
+/// Which of `created` (newest first) are the newest of their day, within the days kept.
+pub(crate) fn newest_per_day(created: &[SystemTime], now: SystemTime) -> Vec<bool> {
+    // shortcut: days are UTC days, so "per day" may split at 01:00 local time; use local days if users notice.
+    let day = |t: SystemTime| t.duration_since(UNIX_EPOCH).map_or_default(|d| d.as_secs() / DAY.as_secs());
+    let mut days = HashSet::new();
+    let within = DAY * u32::try_from(KEEP_DAYS).unwrap_or(7);
+    created.iter().map(|&t| now.duration_since(t).unwrap_or_default() < within && days.insert(day(t))).collect()
+}
+
+/// Which of `created` (newest first) the retention keeps at `now`.
+fn kept(created: &[SystemTime], now: SystemTime) -> Vec<bool> {
+    let mut last_day = 0;
+    created
+        .iter()
+        .zip(newest_per_day(created, now))
+        .enumerate()
+        .map(|(i, (&t, newest_of_day))| {
+            let recent = now.duration_since(t).unwrap_or_default() < DAY && {
+                last_day += 1;
+                last_day <= KEEP_LAST_DAY
+            };
+            i == 0 || recent || newest_of_day
+        })
+        .collect()
+}
+
+pub(crate) fn remove(path: &Path) -> Result<(), Error> {
+    fs::remove_file(path)?;
+    let _ = fs::remove_file(sidecar(path));
+    Ok(())
+}
+
+fn rotate(layout: &Layout, now: SystemTime) -> Result<(), Error> {
+    let all = versions(layout)?;
+    let keep = kept(&all.iter().map(|v| v.created).collect::<Vec<_>>(), now);
+    for (v, _) in all.iter().zip(&keep).filter(|(_, k)| !**k) {
+        remove(&v.path)?;
+    }
+    Ok(())
+}
+
+/// Checksum (taken at creation) matches and the database opens and passes the integrity check.
+pub fn verify_version(path: &Path) -> Result<(), Error> {
+    let invalid = || Error::VersionInvalid(path.to_owned());
+    let expected = fs::read_to_string(sidecar(path)).map_err(|_| invalid())?;
+    if sha256_file(path)? != expected.trim() {
+        return Err(invalid());
+    }
+    let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    full_check(&conn).map_err(|_| invalid())?;
+    check_schema(&conn).map_err(|_| invalid())
+}
+
+/// Refuses a database whose tables, indexes, views and triggers are not the ones Folio makes: a
+/// planted view or trigger would run when it is read.
+pub fn verify_schema(path: &Path) -> Result<(), Error> {
+    let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    check_schema(&conn)
+}
+
+/// Type, name, table and, where it matters, text of one schema object.
+type Object = (String, String, String, Option<String>);
+
+fn check_schema(conn: &Connection) -> Result<(), Error> {
+    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    // A newer one is refused by the caller, with its own message.
+    let Some(migrations) = usize::try_from(version).ok().and_then(|v| MIGRATIONS.get(..v)) else { return Ok(()) };
+    let reference = connect(":memory:", OpenFlags::default())?;
+    for migration in migrations {
+        reference.execute_batch(migration)?;
+    }
+    let schema = |conn: &Connection| -> Result<Vec<Object>, Error> {
+        let sql = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY type, name";
+        let mut stmt = conn.prepare(sql)?;
+        let rows = stmt.query_map([], |r| {
+            let kind: String = r.get(0)?;
+            // Only triggers and views run code. A table's text may differ by a comment or an SQLite version.
+            let code = matches!(kind.as_str(), "trigger" | "view");
+            let text: Option<String> = r.get(3)?;
+            Ok((kind, r.get(1)?, r.get(2)?, text.filter(|_| code).map(|t| normalize(&t))))
+        })?;
+        Ok(rows.collect::<Result<_, _>>()?)
+    };
+    if schema(conn)? == schema(&reference)? { Ok(()) } else { Err(Error::Damaged("unexpected schema".into())) }
+}
+
+/// SQL without `--` comments and with single spaces.
+fn normalize(sql: &str) -> String {
+    sql.lines().flat_map(|line| line.split("--").next().unwrap_or_default().split_whitespace()).collect::<Vec<_>>().join(" ")
+}
+
+/// Gives a version changed by a test the checksum that matches it, and verifies it.
+#[cfg(test)]
+pub(crate) fn adopt(path: &Path) -> Result<(), Error> {
+    write_atomic(&sidecar(path), sha256_file(path)?.as_bytes())?;
+    verify_version(path)
+}
+
+/// The newest version that passes [`verify_version`].
+pub fn latest_valid_version(layout: &Layout) -> Result<Option<PathBuf>, Error> {
+    Ok(versions(layout)?.into_iter().map(|v| v.path).find(|p| verify_version(p).is_ok()))
+}
+
+/// Name prefix of a damaged folio.db that [`restore`] kept.
+const DAMAGED: &str = "damaged-";
+
+/// The file name of the newest damaged database [`restore`] kept, if one is still there.
+pub fn damaged_copy(layout: &Layout) -> Option<String> {
+    let names = fs::read_dir(layout.root()).ok()?.flatten().filter_map(|e| e.file_name().into_string().ok());
+    names.filter(|n| n.starts_with(DAMAGED) && n.ends_with(".db")).max()
+}
+
+/// Replaces folio.db with a verified version. No connection to folio.db may be open. With
+/// `keep_old` the replaced database and its WAL stay as `damaged-<uuidv7>.db`: it may still
+/// hold entries that no version has.
+pub fn restore(layout: &Layout, version: &Path, keep_old: bool) -> Result<(), Error> {
+    verify_version(version)?;
+    let db = layout.db();
+    let tmp = db.with_extension("db.restore");
+    fs::copy(version, &tmp)?;
+    fs::File::open(&tmp)?.sync_all()?;
+    if keep_old && fs::metadata(&db).is_ok_and(|m| m.len() > 0) {
+        let aside = layout.root().join(format!("{DAMAGED}{}.db", Uuid::now_v7()));
+        fs::rename(&db, &aside)?;
+        match fs::rename(db.with_extension("db-wal"), aside.with_extension("db-wal")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    // A WAL left over from the damaged database must never be replayed onto the restored one.
+    for ext in ["db-wal", "db-shm"] {
+        match fs::remove_file(db.with_extension(ext)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    fs::rename(&tmp, &db)?;
+    Ok(sync_dir(layout.root())?)
+}
