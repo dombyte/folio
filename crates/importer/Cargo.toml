@@ -1,0 +1,22 @@
+[package]
+name = "folio-importer"
+description = "CSV reading, bank profiles, the rule engine and duplicate candidates."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+csv.workspace = true
+encoding_rs.workspace = true
+folio-core.workspace = true
+folio-fs.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true
