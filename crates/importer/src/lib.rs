@@ -321,3 +321,322 @@ pub fn mark_transfer_counterparts(rows: &mut [ImportRow], halves: impl IntoItera
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_wrong_separator_is_refused_and_an_unclosed_quote_is_seen() {
+        for bad in ["12.50", "1.5", ".5", "1..000,00", "0.500", "1234.567"] {
+            assert_eq!(super::parse_amount(bad, ','), None, "{bad}");
+        }
+        assert_eq!(super::parse_amount("1.234.567,89", ','), Some(123_456_789));
+        let profile = folio_core::BankProfile::new("p");
+        let lines = |f: &str| super::swallowed(&[f.to_owned()], &profile);
+        assert_eq!(lines("Meyer\n03.12.2026;-300,00;x;y"), Some("Meyer".into()));
+        assert_eq!(lines("two\nlines; of text; kept"), None);
+    }
+
+    use folio_core::Columns;
+    use proptest::prelude::*;
+    use time::macros::date;
+
+    use super::*;
+
+    /// The Bank 1 layout with made-up data.
+    const BANK1: &str = "\u{feff}Datum;Valuta;Art;Notiz;Summe;Waehrung;Eigenes Konto;Gruppe;Von;An;Zweck
+19.10.2026;19.10.2026;Lastschrift;NORDMARKT SAGT DANKE;-17,80;EUR;DE00;;;Nordmarkt GmbH;Einkauf 456
+12.10.2026;12.10.2026;Gutschrift;LOHN;1.980,00;EUR;DE00;;Beispielbetrieb AG;;Gehalt Oktober
+19.10.2026;18.10.2026;Lastschrift;NORDMARKT SAGT DANKE;-17,80;EUR;DE00;;;Nordmarkt GmbH;Einkauf 456
+;;;;;;;;;;
+06.10.2026;06.10.2026;;;;;;;;;
+";
+
+    fn bank1() -> BankProfile {
+        BankProfile {
+            columns: Columns { date: 0, amount: 4, description: vec![3, 10], counterparty: vec![8, 9], ..Columns::default() },
+            ..BankProfile::new("Bank 1")
+        }
+    }
+
+    fn rule(position: i64, field: RuleField, operator: RuleOperator, pattern: &str, category: Option<Uuid>) -> ImportRule {
+        ImportRule {
+            id: Uuid::now_v7(),
+            bank_profile_id: Some(Uuid::nil()),
+            position,
+            field,
+            operator,
+            pattern: pattern.into(),
+            description: None,
+            category_id: category,
+            transfer_account_id: None,
+            kind: None,
+        }
+    }
+
+    #[test]
+    fn a_rule_can_compare_the_whole_text_and_apply_to_one_sign() {
+        let (profile, csv) = (
+            BankProfile {
+                header_lines: 0,
+                columns: Columns { date: 0, amount: 1, description: vec![2], ..Columns::default() },
+                ..BankProfile::new("b")
+            },
+            "01.12.2026;12,00;Card\n01.12.2026;-3,00;Card payment\n",
+        );
+        let rule = ImportRule {
+            id: Uuid::now_v7(),
+            bank_profile_id: None,
+            position: 0,
+            field: RuleField::Description,
+            operator: RuleOperator::Equals,
+            pattern: "CARD".into(),
+            description: Some("Cash".into()),
+            category_id: None,
+            transfer_account_id: None,
+            kind: Some(EntryKind::Expense),
+        };
+        let amounts = |kind| {
+            let rows = parse(csv.as_bytes(), &profile, Uuid::nil(), &[ImportRule { kind, ..rule.clone() }]).unwrap().0;
+            rows.into_iter().map(|r| (r.amount_cents, r.description)).collect::<Vec<_>>()
+        };
+        let second: (i64, String) = (-300, "Card payment".into());
+        assert_eq!(amounts(Some(EntryKind::Expense)), [(1200, "Card".into()), second.clone()], "income is no expense");
+        assert_eq!(amounts(Some(EntryKind::Income)), [(1200, "Cash".into()), second.clone()]);
+        assert_eq!(amounts(None), [(1200, "Cash".into()), second]);
+        // A rule passed over leaves the row to the next one.
+        let next = ImportRule { position: 1, kind: None, description: Some("Next".into()), ..rule.clone() };
+        let rows = parse(csv.as_bytes(), &profile, Uuid::nil(), &[rule.clone(), next]).unwrap().0;
+        assert_eq!(rows[0].description, "Next");
+        // The rule test's row has no amount: either kind of rule can decide it.
+        let probe = ImportRow { amount_cents: 0, description: "card".into(), ..rows[0].clone() };
+        assert!(matches(&rule, &probe) && matches(&ImportRule { kind: Some(EntryKind::Income), ..rule.clone() }, &probe));
+    }
+
+    #[test]
+    fn reads_the_bank_1_layout() {
+        let account = Uuid::now_v7();
+        let (rows, skipped) = parse(BANK1.as_bytes(), &bank1(), account, &[]).unwrap();
+        assert_eq!(rows.len(), 3);
+        assert_eq!((rows[0].date, rows[0].amount_cents), (date!(2026 - 10 - 19), -1780));
+        assert_eq!(rows[0].description, "NORDMARKT SAGT DANKE Einkauf 456");
+        assert_eq!(rows[0].counterparty.as_deref(), Some("Nordmarkt GmbH"));
+        assert_eq!(rows[1].amount_cents, 198_000);
+        assert_eq!(rows[1].counterparty.as_deref(), Some("Beispielbetrieb AG"), "sender for income, recipient for expenses");
+        assert_eq!(rows[0].import_hash, rows[2].import_hash, "same day, amount and text: same key");
+        assert_eq!(
+            skipped,
+            [SkippedRow { line: 6, field: SkippedField::Amount, value: String::new() }],
+            "blank records are ignored, broken ones listed"
+        );
+        assert_ne!(rows[0].import_hash, parse(BANK1.as_bytes(), &bank1(), Uuid::now_v7(), &[]).unwrap().0[0].import_hash);
+        assert!(records(b"a", &BankProfile { encoding: "klingon".into(), ..bank1() }).is_err());
+    }
+
+    #[test]
+    fn transfer_counterparts_match_amount_within_days_once() {
+        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &[]).unwrap();
+        let mut rows = rows;
+        // Two equal Nordmarkt rows, one recorded half four days off and one in reach: only one matches.
+        mark_transfer_counterparts(
+            &mut rows,
+            [(date!(2026 - 10 - 15), -1780), (date!(2026 - 10 - 16), -1780), (date!(2026 - 10 - 16), 1780)],
+        );
+        let marked: Vec<bool> = rows.iter().map(|r| r.duplicate && !r.include).collect();
+        assert_eq!(marked, [true, false, false]);
+    }
+
+    #[test]
+    fn windows_1252_and_quoted_fields() {
+        let bytes = b"Datum,Betrag,Text\n2026-11-02,\"1,234.50\",\"Caf\xe9, \"\"Sch\xf6n\"\"\"\n";
+        let profile = BankProfile {
+            delimiter: ',',
+            encoding: "windows-1252".into(),
+            decimal_separator: '.',
+            date_format: "YYYY-MM-DD".into(),
+            columns: Columns { date: 0, amount: 1, description: vec![2], counterparty: vec![], ..Columns::default() },
+            ..BankProfile::new("x")
+        };
+        let (rows, _) = parse(bytes, &profile, Uuid::nil(), &[]).unwrap();
+        assert_eq!((rows[0].amount_cents, rows[0].description.as_str()), (123_450, "Café, \"Schön\""));
+    }
+
+    /// The Bank 2 layout with its own account number on every row, the
+    /// other party's IBAN and the bank's category and sub-category.
+    const BANK2: &str = "Art,Datum,Summe,Partner,Partnerkonto,Gruppe,Untergruppe,Konto
+Einzug,19.10.2026,\"-11,00 €\",Funknetz Probe,DE11 2222 3333 4444 5555 66,Haushalt,Telefon,2222222222
+Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
+";
+
+    #[test]
+    fn reads_iban_and_bank_category_and_rules_match_them() {
+        let profile = BankProfile {
+            delimiter: ',',
+            columns: Columns {
+                header: Vec::new(),
+                date: 1,
+                amount: 2,
+                description: vec![0],
+                counterparty: vec![3],
+                counterparty_iban: vec![4],
+                bank_category: vec![5, 6],
+                reference: vec![],
+                balance: vec![],
+            },
+            ..BankProfile::new("Bank 2")
+        };
+        let (rows, _) = parse(BANK2.as_bytes(), &profile, Uuid::nil(), &[]).unwrap();
+        assert_eq!(rows[0].counterparty_iban.as_deref(), Some("DE11222233334444555566"), "spaces dropped");
+        assert_eq!(rows[0].bank_category.as_deref(), Some("Haushalt › Telefon"));
+        assert_eq!(rows[1].bank_category, None);
+        let phone = Some(Uuid::now_v7());
+        let by_iban = rule(0, RuleField::CounterpartyIban, RuleOperator::Contains, "de11 2222 3333", phone);
+        let by_bank = rule(1, RuleField::BankCategory, RuleOperator::Contains, "telefon", phone);
+        assert!(matches(&by_iban, &rows[0]) && !matches(&by_iban, &rows[1]), "IBAN compared without spaces or case");
+        assert!(matches(&by_bank, &rows[0]) && !matches(&by_bank, &rows[1]));
+    }
+
+    #[test]
+    fn the_account_named_most_often_is_picked() {
+        let (giro, spar, card) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+        let numbers = [(giro, "2222222222"), (spar, "DE99 0000 0000 0000 1234 56"), (card, "0000 00XX")];
+        assert_eq!(account_in_file(BANK2.as_bytes(), numbers), Some(giro), "own number on every row beats the transfer partner");
+        assert_eq!(account_in_file(b"Karte;0000 00XX XXXX XXXX", numbers), Some(card));
+        assert_eq!(account_in_file(b"nothing here", numbers), None);
+        assert_eq!(account_in_file(b"12345 12345", [(giro, "12345")]), None, "too short to trust");
+        assert_eq!(account_in_file(b"DE11111111 DE22222222", [(giro, "DE11111111"), (spar, "DE22222222")]), None, "a tie picks none");
+    }
+
+    #[test]
+    fn the_closing_balance_is_the_latest_in_either_order() {
+        let profile = BankProfile {
+            delimiter: ';',
+            header_lines: 0,
+            columns: Columns { date: 0, amount: 1, balance: vec![2], ..Columns::default() },
+            ..BankProfile::new("B")
+        };
+        let of = |csv: &str| closing_balance(&parse(csv.as_bytes(), &profile, Uuid::nil(), &[]).unwrap().0).map(|(_, b)| b);
+        assert_eq!(of("01.11.2026;10,00;10,00\n02.11.2026;-1,00;9,00\n02.11.2026;-2,00;7,00\n"), Some(700));
+        assert_eq!(of("02.11.2026;-2,00;7,00\n02.11.2026;-1,00;9,00\n01.11.2026;10,00;10,00\n"), Some(700));
+        // One day only: the balances say which row came last.
+        assert_eq!(of("02.11.2026;-2,00;7,00\n02.11.2026;-1,00;9,00\n"), Some(700));
+        assert_eq!(of("02.11.2026;-1,00;9,00\n02.11.2026;-2,00;7,00\n"), Some(700));
+        assert_eq!(of("02.11.2026;-1,00;\n"), None);
+    }
+
+    #[test]
+    fn columns_are_guessed_from_their_names() {
+        let names = |n: &str| n.split(';').map(str::to_owned).collect::<Vec<_>>();
+        let (c, unset) = detect_columns(&names("Buchungstext;Buchungsdatum;Empfänger;Verwendungszweck;Betrag;Saldo"));
+        assert_eq!((c.date, c.amount, unset), (1, 4, [false; 2]));
+        assert_eq!((c.description, c.counterparty, c.balance), (vec![0, 3], vec![2], vec![5]));
+        assert_eq!(detect_columns(&names("a;b")).1, [true; 2]);
+    }
+
+    #[test]
+    fn amounts_and_dates() {
+        for (input, sep, cents) in [
+            ("-1.234,56", ',', Some(-123_456)),
+            ("1234,5-", ',', Some(-123_450)),
+            ("+12", ',', Some(1200)),
+            ("12,34 €", ',', Some(1234)),
+            ("−0,05", ',', Some(-5)),
+            ("1,234.56", '.', Some(123_456)),
+            ("12,345", ',', None),
+            ("", ',', None),
+            ("abc", ',', None),
+            ("99999999999999999999", ',', None),
+        ] {
+            assert_eq!(parse_amount(input, sep), cents, "{input}");
+        }
+        assert_eq!(parse_date("05.11.2026", "DD.MM.YYYY"), Some(date!(2026 - 11 - 05)));
+        assert_eq!(parse_date("2026-11-05", "YYYY-MM-DD"), Some(date!(2026 - 11 - 05)));
+        assert_eq!(parse_date("11/05/2026", "MM/DD/YYYY"), Some(date!(2026 - 11 - 05)));
+        assert_eq!(parse_date("05.11.26", "DD.MM.YY"), Some(date!(2026 - 11 - 05)));
+        assert_eq!(parse_date("31.02.2026", "DD.MM.YYYY"), None);
+        assert_eq!(parse_date("5.11", "DD.MM.YYYY"), None);
+    }
+
+    #[test]
+    fn first_matching_rule_by_position_wins() {
+        let (food, other) = (Uuid::now_v7(), Uuid::now_v7());
+        let mut renamed = rule(0, RuleField::Counterparty, RuleOperator::StartsWith, "nordmarkt", Some(food));
+        renamed.description = Some("Einkauf".into());
+        let rules = [rule(1, RuleField::Description, RuleOperator::Contains, "nordmarkt", Some(other)), renamed];
+        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &rules).unwrap();
+        assert_eq!((rows[0].category_id, rows[0].description.as_str()), (Some(food), "Einkauf"));
+        assert_eq!(rows[1].category_id, None, "no rule, no category");
+        assert!(!matches(&rule(0, RuleField::Description, RuleOperator::Contains, " ", None), &rows[0]), "empty pattern");
+        assert!(!matches(&rule(0, RuleField::Description, RuleOperator::StartsWith, "dank", None), &rows[0]));
+
+        // A global rule comes after every profile rule, whatever its position; a rule of
+        // type transfer marks the row.
+        let giro = Uuid::now_v7();
+        let global = ImportRule {
+            bank_profile_id: None,
+            transfer_account_id: Some(giro),
+            ..rule(-5, RuleField::Description, RuleOperator::Contains, "nordmarkt", None)
+        };
+        let unmatched = ImportRule { pattern: "nichts".into(), ..rules[0].clone() };
+        let rules = [global.clone(), rules[0].clone(), rules[1].clone()];
+        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &rules).unwrap();
+        assert_eq!((rows[0].category_id, rows[0].transfer_account_id), (Some(food), None), "profile rule first");
+        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &[global.clone(), unmatched]).unwrap();
+        assert_eq!(rows[0].transfer_account_id, Some(giro));
+        assert_eq!(first_match(&rows[0], std::slice::from_ref(&global)).map(|r| r.id), Some(global.id));
+    }
+
+    #[test]
+    fn duplicates_are_counted() {
+        let (mut rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &[]).unwrap();
+        let recorded = rows[0].import_hash.clone();
+        mark_duplicates(&mut rows, [recorded.as_str()]);
+        assert_eq!(rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, false, false], "one recorded, one new");
+        assert!(!rows[0].include && rows[2].include);
+    }
+
+    #[test]
+    fn a_bank_reference_keeps_equal_rows_apart() {
+        // The value date stands in for a reference: rows 0 and 2 differ only there.
+        let profile = BankProfile { columns: Columns { reference: vec![1], ..bank1().columns }, ..bank1() };
+        let (mut rows, _) = parse(BANK1.as_bytes(), &profile, Uuid::nil(), &[]).unwrap();
+        assert_ne!(rows[0].import_hash, rows[2].import_hash, "same day, amount and text, other reference");
+        let recorded = rows[0].import_hash.clone();
+        mark_duplicates(&mut rows, [recorded.as_str()]);
+        assert_eq!(rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, false, false]);
+
+        // An entry imported before the column was mapped still counts, once.
+        let (old, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &[]).unwrap();
+        let (mut rows, _) = parse(BANK1.as_bytes(), &profile, Uuid::nil(), &[]).unwrap();
+        mark_duplicates(&mut rows, [old[0].import_hash.as_str()]);
+        assert_eq!(rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, false, false]);
+    }
+
+    proptest! {
+        #[test]
+        fn amounts_roundtrip(cents in -10_000_000_000i64..10_000_000_000) {
+            let abs = cents.unsigned_abs();
+            let (mut whole, mut groups) = (abs / 100, String::new());
+            while whole >= 1000 {
+                groups = format!(".{:03}{groups}", whole % 1000);
+                whole /= 1000;
+            }
+            let text = format!("{}{whole}{groups},{:02}", if cents < 0 { "-" } else { "" }, abs % 100);
+            prop_assert_eq!(parse_amount(&text, ','), Some(cents));
+        }
+
+        /// A bank file is untrusted input: any bytes give rows or an error, never a panic.
+        #[test]
+        fn any_file_parses_without_panic(bytes in proptest::collection::vec(any::<u8>(), 0..2048), lines in 0u32..4) {
+            let profile = BankProfile { header_lines: lines, ..bank1() };
+            let _ = parse(&bytes, &profile, Uuid::nil(), &[]);
+            let _ = parse(&bytes, &BankProfile { encoding: "windows-1252".into(), ..profile }, Uuid::nil(), &[]);
+        }
+
+        #[test]
+        fn any_text_parses_without_panic(text in "[0-9a-zA-Z;,.\\-\"\n ]{0,400}") {
+            let _ = parse(text.as_bytes(), &bank1(), Uuid::nil(), &[]);
+            let _ = parse_amount(&text, ',');
+            let _ = parse_date(&text, "DD.MM.YYYY");
+        }
+    }
+}
