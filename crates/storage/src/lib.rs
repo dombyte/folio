@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 use folio_core::ports::RepoError;
 use folio_fs::sha256_hex;
+
+pub mod backup;
 pub mod blob;
 mod db;
 mod list;
