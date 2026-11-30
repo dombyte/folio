@@ -173,3 +173,6 @@ pub enum AttachmentIssue {
     Missing,
     Damaged,
 }
+
+#[cfg(test)]
+mod tests;

@@ -376,3 +376,54 @@ pub fn restore(layout: &Layout, version: &Path, keep_old: bool) -> Result<(), Er
     fs::rename(&tmp, &db)?;
     Ok(sync_dir(layout.root())?)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_reasons_in_version_file_names_stay() {
+        let names = ["auto", "manual", "import", "import-rollback", "category-merge", "account-delete", "restore", "migration"];
+        let all = [
+            Reason::Auto,
+            Reason::Manual,
+            Reason::Import,
+            Reason::ImportRollback,
+            Reason::CategoryMerge,
+            Reason::AccountDelete,
+            Reason::Restore,
+            Reason::Migration,
+        ];
+        assert_eq!(all.map(Reason::as_str), names);
+    }
+
+    #[test]
+    fn a_planted_trigger_is_not_the_schema_folio_makes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("x.db");
+        let conn = connect(&path, OpenFlags::default()).unwrap();
+        for migration in MIGRATIONS {
+            conn.execute_batch(migration).unwrap();
+        }
+        conn.pragma_update(None, "user_version", MIGRATIONS.len() as i64).unwrap();
+        verify_schema(&path).unwrap();
+        conn.execute_batch("CREATE TRIGGER planted AFTER INSERT ON account BEGIN SELECT 1; END;").unwrap();
+        assert!(verify_schema(&path).is_err());
+    }
+
+    #[test]
+    fn retention_keeps_seven_of_the_last_day_and_one_per_day_for_a_week() {
+        let now = UNIX_EPOCH + DAY * 100 + Duration::from_secs(12 * 3600);
+        let hour = Duration::from_secs(3600);
+        // Ten in the last 10 hours, then two per day for 9 more days; newest first.
+        let mut created: Vec<SystemTime> = (0..10).map(|h| now - hour * h).collect();
+        created.extend((1..10).flat_map(|d| [now - DAY * d - hour, now - DAY * d - hour * 2]));
+        let keep = kept(&created, now);
+        assert_eq!(keep[..10].iter().filter(|k| **k).count(), KEEP_LAST_DAY, "7 of the last 24 hours");
+        let older: Vec<bool> = keep[10..].to_vec();
+        // Days 1..6 keep their newest (and drop the second); day 7 onward is gone.
+        let expected: Vec<bool> = (1..10).flat_map(|d| [d < KEEP_DAYS, false]).collect();
+        assert_eq!(older, expected);
+        assert_eq!(kept(&[now - DAY * 30], now), [true], "the newest always stays");
+    }
+}
