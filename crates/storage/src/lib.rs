@@ -18,11 +18,13 @@ use folio_core::ports::RepoError;
 use folio_fs::sha256_hex;
 pub mod blob;
 mod db;
+mod list;
 mod repos;
 mod schema;
 pub mod version;
 
 pub use db::{Checker, Db, Tx};
+pub use list::{Categories, CategoryCount, CategorySum, DaySum, ImportSummary, ListRow, Selection};
 pub use rusqlite::InterruptHandle;
 
 /// Storage errors.
