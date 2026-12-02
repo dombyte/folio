@@ -5,6 +5,8 @@
 //! export, [`profile`] the shareable app profile.
 
 use std::fmt;
+
+pub mod archive;
 pub mod cards;
 pub mod profile;
 
