@@ -1,0 +1,24 @@
+[package]
+name = "folio-workflow"
+description = "Use cases with explicit transaction boundaries."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+folio-core.workspace = true
+folio-export.workspace = true
+folio-importer.workspace = true
+folio-storage.workspace = true
+folio-fs.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

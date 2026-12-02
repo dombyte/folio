@@ -339,6 +339,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "folio-workflow"
+version = "0.0.0-dev"
+dependencies = [
+ "folio-core",
+ "folio-export",
+ "folio-fs",
+ "folio-importer",
+ "folio-storage",
+ "proptest",
+ "tempfile",
+ "time",
+ "uuid",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
