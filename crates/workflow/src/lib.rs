@@ -157,6 +157,49 @@ pub enum Notice {
     },
 }
 
+/// One save of a transaction dialog.
+#[derive(Debug)]
+pub struct SaveTransaction {
+    pub draft: TransactionDraft,
+    /// The transaction the draft replaces.
+    pub editing: Option<Uuid>,
+    /// The recurring item and due date the draft records.
+    pub due: Option<(Uuid, Date)>,
+    pub add: Vec<NewFile>,
+    /// Attachments of the edited transaction.
+    pub remove: Vec<Uuid>,
+}
+
+/// What a save did: the transaction it wrote, and what takes a recorded due date back.
+#[derive(Debug)]
+pub struct Saved {
+    pub entry: Uuid,
+    pub undo: Option<Command>,
+}
+
+/// Records or edits a transaction with its attachments, all or nothing.
+pub fn save_transaction(workspace: &mut Workspace, save: SaveTransaction) -> Result<Saved> {
+    let SaveTransaction { draft, editing, due, add, remove } = save;
+    // Blobs go first; one that ends up without a row goes with the next cleanup.
+    let added = add.iter().map(|f| store_blob(workspace, &f.name, &f.content)).collect::<Result<Vec<_>>>()?;
+    let recorded = match &draft {
+        TransactionDraft::Entry(draft) => due.map(|due| (due, draft.clone())),
+        TransactionDraft::Transfer(_) => None,
+    };
+    let (entry, before) = entry::save(workspace, draft, editing, due, &added, &remove)?;
+    // With files on it the recording cannot be taken back, so that is not offered.
+    let undo = match (recorded, before) {
+        (Some(((id, due), draft)), Some(before)) if added.is_empty() => {
+            Some(Command::Unsettle { id, due, before, recorded: Some((entry, Box::new(draft))) })
+        }
+        _ => None,
+    };
+    if !added.is_empty() || !remove.is_empty() {
+        version_of_files(workspace);
+    }
+    Ok(Saved { entry, undo })
+}
+
 /// A version, and with it a backup, after attachments came or went. The change is made by then, so
 /// a failure here does not fail it; the next version reports what is wrong.
 fn version_of_files(workspace: &mut Workspace) {
@@ -168,20 +211,39 @@ mod copies;
 mod workspace;
 pub use attachment::{AttachmentRefusal, NewFile, attachments, check_attachment_file, check_workspace, open_attachment};
 use attachment::{attachment_type, store_blob};
+pub use workspace::{
+    Workspace, close_workspace, create_workspace, full_check_notices, kept_database, load_workspace, open_workspace, restore_version,
+    save_version, version_info,
+};
+use workspace::{replace_database, safety_version};
+mod entry;
+mod recurring;
+mod undo;
 pub use copies::{
     BACKUP_KEEP_DEFAULT, BackupFrequency, BackupSettings, VersionInfo, backup_list, backup_mirror, backup_settings, check_backup,
     restore_backup, roll_back_to_version, save_backup, set_backup_mirror, set_backup_settings, version_list,
+};
+pub use entry::{
+    Look, TransactionDraft, account_balances, accounts, cancel_entry, categories, create_account, create_categories, create_category,
+    delete_category, delete_entry, edit_account, edit_category, entries_of, set_account_archived, set_category_archived,
 };
 pub use folio_export::archive::{CsvStyle, ReportCell, ReportTable};
 pub use folio_export::cards::Card;
 pub use folio_export::profile::{AppProfile, Settings};
 pub use folio_storage::version::Reason;
 pub use folio_storage::{CategoryCount, CategorySum, DaySum, ImportSummary, ListRow};
-pub use workspace::{
-    Workspace, close_workspace, create_workspace, full_check_notices, kept_database, load_workspace, open_workspace, restore_version,
-    save_version, version_info,
+pub use recurring::{
+    Hints, Ticked, contract_reminders, delete_recurring, due_draft, recurring, reserve_accounts, save_recurring, set_reserve_account,
+    subscription_hints, ticked_off,
 };
-use workspace::{replace_database, safety_version};
+pub use undo::{Command, budgets, uncancel_command};
+
+/// Deletes an account with all its entries and their attachments after a safety version;
+/// returns the entry count.
+pub fn delete_account(workspace: &mut Workspace, id: Uuid) -> Result<usize> {
+    safety_version(workspace, Reason::AccountDelete)?;
+    entry::delete_account(workspace, id)
+}
 
 /// Deletes one attachment; the entry stays as it is and its id is returned.
 pub fn delete_attachment(workspace: &mut Workspace, id: Uuid) -> Result<Uuid> {
@@ -192,6 +254,15 @@ pub fn delete_attachment(workspace: &mut Workspace, id: Uuid) -> Result<Uuid> {
     })?;
     version_of_files(workspace);
     Ok(entry)
+}
+
+/// Runs an undo or redo command and returns its inverse. A category merge gets a safety
+/// version first.
+pub fn run_command(workspace: &mut Workspace, command: &Command) -> Result<Command> {
+    if matches!(command, Command::Merge { .. }) {
+        safety_version(workspace, Reason::CategoryMerge)?;
+    }
+    command.run(workspace)
 }
 
 pub use folio_fs::write_atomic;
