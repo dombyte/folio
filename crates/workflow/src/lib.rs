@@ -217,6 +217,7 @@ pub use workspace::{
 };
 use workspace::{replace_database, safety_version};
 mod entry;
+mod goal;
 mod recurring;
 mod undo;
 pub use copies::{
@@ -232,6 +233,7 @@ pub use folio_export::cards::Card;
 pub use folio_export::profile::{AppProfile, Settings};
 pub use folio_storage::version::Reason;
 pub use folio_storage::{CategoryCount, CategorySum, DaySum, ImportSummary, ListRow};
+pub use goal::{delete_goal, goals, save_goal};
 pub use recurring::{
     Hints, Ticked, contract_reminders, delete_recurring, due_draft, recurring, reserve_accounts, save_recurring, set_reserve_account,
     subscription_hints, ticked_off,
