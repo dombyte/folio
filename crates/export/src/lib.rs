@@ -6,6 +6,7 @@
 
 use std::fmt;
 pub mod cards;
+pub mod profile;
 
 /// Export errors.
 #[derive(Debug)]
