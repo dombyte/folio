@@ -219,6 +219,7 @@ use workspace::{replace_database, safety_version};
 mod entry;
 mod goal;
 mod import;
+mod list;
 mod recurring;
 mod undo;
 pub use copies::{
@@ -238,6 +239,10 @@ pub use goal::{delete_goal, goals, save_goal};
 pub use import::{
     Closing, Preview, account_in_file, bank_profiles, delete_bank_profile, detect_columns, global_rules, import_runs, preview_import,
     read_records, rule_matches, rule_test, sample_rows, save_bank_profile, save_global_rules,
+};
+pub use list::{
+    CategoryFilter, Detail, ListFilter, Payee, budget_suggestion, category_counts, category_expenses, category_income, category_spending,
+    goal_savings, import_history, top_payees, transaction_days, transaction_detail, transaction_page,
 };
 pub use recurring::{
     Hints, Ticked, contract_reminders, delete_recurring, due_draft, recurring, reserve_accounts, save_recurring, set_reserve_account,
