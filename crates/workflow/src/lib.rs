@@ -218,6 +218,7 @@ pub use workspace::{
 use workspace::{replace_database, safety_version};
 mod entry;
 mod goal;
+mod import;
 mod recurring;
 mod undo;
 pub use copies::{
@@ -234,6 +235,10 @@ pub use folio_export::profile::{AppProfile, Settings};
 pub use folio_storage::version::Reason;
 pub use folio_storage::{CategoryCount, CategorySum, DaySum, ImportSummary, ListRow};
 pub use goal::{delete_goal, goals, save_goal};
+pub use import::{
+    Closing, Preview, account_in_file, bank_profiles, delete_bank_profile, detect_columns, global_rules, import_runs, preview_import,
+    read_records, rule_matches, rule_test, sample_rows, save_bank_profile, save_global_rules,
+};
 pub use recurring::{
     Hints, Ticked, contract_reminders, delete_recurring, due_draft, recurring, reserve_accounts, save_recurring, set_reserve_account,
     subscription_hints, ticked_off,
@@ -265,6 +270,19 @@ pub fn run_command(workspace: &mut Workspace, command: &Command) -> Result<Comma
         safety_version(workspace, Reason::CategoryMerge)?;
     }
     command.run(workspace)
+}
+
+/// Rolls back an import run with its attachment files after a safety version; returns the
+/// entry count.
+pub fn roll_back_import(workspace: &mut Workspace, run_id: Uuid) -> Result<usize> {
+    safety_version(workspace, Reason::ImportRollback)?;
+    import::roll_back_import(workspace, run_id)
+}
+
+/// Imports the chosen rows of a statement after a safety version.
+pub fn import_statement(workspace: &mut Workspace, account_id: Uuid, profile_id: Uuid, preview: &Preview) -> Result<usize> {
+    safety_version(workspace, Reason::Import)?;
+    import::import_statement(workspace, account_id, profile_id, preview)
 }
 
 pub use folio_fs::write_atomic;
