@@ -222,6 +222,7 @@ mod entry;
 mod export;
 mod goal;
 mod import;
+pub mod jobs;
 mod list;
 mod overview;
 mod profile;
