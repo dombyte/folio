@@ -241,3 +241,178 @@ pub fn contract_reminders<U: UnitOfWork>(uow: &mut U, today: Date) -> Result<Vec
         })
         .collect())
 }
+
+#[cfg(test)]
+mod tests {
+    use folio_core::{AccountKind, Contract, Currency, Interval, NoticeUnit};
+    use std::assert_matches;
+    use time::macros::date;
+
+    use super::*;
+    use crate::entry::tests::Mem;
+    use crate::testing::settle_due;
+    use crate::undo::Command;
+    use crate::{account_balances, create_account, create_category};
+
+    #[test]
+    fn due_dates_are_recorded_or_ticked_off_in_order() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let c = create_category(&mut m, "Sport", None, Default::default()).unwrap();
+        let gym = Recurring {
+            payee: None,
+            note: String::new(),
+            id: Uuid::now_v7(),
+            account_id: a,
+            amount_cents: -2990,
+            interval: Interval::Monthly,
+            start: date!(2026 - 09 - 15),
+            end: None,
+            category_id: Some(c),
+            description: " Fitnessstudio ".into(),
+            settled_until: Some(date!(2030 - 01 - 01)),
+            contract: Some(Contract {
+                term_until: date!(2026 - 12 - 31),
+                notice: Some((1, NoticeUnit::Month)),
+                renewal_months: Some(12),
+                reminder_days: 14,
+            }),
+        };
+        save_recurring(&mut m, gym.clone(), date!(2026 - 09 - 01)).unwrap();
+        let stored = recurring(&mut m).unwrap().remove(0);
+        assert_eq!((stored.description.as_str(), stored.settled_until), ("Fitnessstudio", None), "a new one starts unsettled");
+
+        let stored = recurring(&mut m).unwrap().remove(0);
+        let later = due_draft(&stored, date!(2026 - 10 - 15));
+        assert_matches!(settle_due(&mut m, gym.id, date!(2026 - 10 - 15), Some(later)), Err(Error::Domain(DomainError::NotDue(_))));
+        // Paid two days late and a little more: the transaction keeps what the user entered.
+        let paid = EntryDraft { date: date!(2026 - 09 - 17), amount_cents: 3100, ..due_draft(&stored, date!(2026 - 09 - 15)) };
+        assert!(settle_due(&mut m, gym.id, date!(2026 - 09 - 15), Some(paid)).unwrap().is_some());
+        assert_eq!(account_balances(&mut m).unwrap()[0].1, -3100);
+        assert_eq!((m.rows()[0].category_id, m.entries[0].date), (Some(c), date!(2026 - 09 - 17)));
+        // The payment names its item; an edit keeps that, the reversal is no payment.
+        assert_eq!(m.entries[0].recurring, Some(gym.id));
+        let mut edited = m.clone();
+        let first = edited.entries[0].clone();
+        let new =
+            crate::testing::edit_entry(&mut edited, first.id, EntryDraft { amount_cents: 3200, ..due_draft(&stored, first.date) }).unwrap();
+        let marks: Vec<_> = edited.entries.iter().map(|e| (e.cancels.is_some(), e.id == new, e.recurring)).collect();
+        assert_eq!(marks, [(false, false, Some(gym.id)), (true, false, None), (false, true, Some(gym.id))]);
+        assert_eq!(settle_due(&mut m, gym.id, date!(2026 - 10 - 15), None).unwrap(), None, "ticked off, nothing recorded");
+        assert_eq!(account_balances(&mut m).unwrap()[0].1, -3100);
+        // Both are taken back, newest first, and done again.
+        let tick = Command::Unsettle { id: gym.id, due: date!(2026 - 10 - 15), before: Some(date!(2026 - 09 - 15)), recorded: None };
+        let redo = tick.run(&mut m).unwrap();
+        assert_eq!(recurring(&mut m).unwrap()[0].settled_until, Some(date!(2026 - 09 - 15)));
+        redo.run(&mut m).unwrap();
+        save_recurring(&mut m, Recurring { amount_cents: -3490, ..gym.clone() }, date!(2027 - 01 - 01)).unwrap();
+        assert_eq!(recurring(&mut m).unwrap()[0].settled_until, Some(date!(2026 - 10 - 15)), "an edit keeps the marker");
+
+        let reminders = contract_reminders(&mut m, date!(2026 - 11 - 20)).unwrap();
+        assert_eq!(
+            reminders,
+            vec![Notice::ContractDeadline { recurring: gym.id, name: "Fitnessstudio".into(), deadline: date!(2026 - 11 - 30) }]
+        );
+        assert!(contract_reminders(&mut m, date!(2026 - 11 - 01)).unwrap().is_empty());
+        assert!(save_recurring(&mut m, Recurring { description: " ".into(), ..gym.clone() }, date!(2026 - 09 - 01)).is_err());
+
+        let next = due_draft(&recurring(&mut m).unwrap()[0], date!(2026 - 11 - 15));
+        let undo = Command::Settle { id: gym.id, due: date!(2026 - 11 - 15), draft: Some(Box::new(next)) }.run(&mut m).unwrap();
+        let count = m.entries.len();
+        // Reversed since: it stays.
+        let mut changed = m.clone();
+        let recorded = changed.entries[count - 1].id;
+        crate::cancel_entry(&mut changed, recorded).unwrap();
+        assert_matches!(undo.run(&mut changed), Err(Error::Domain(DomainError::RecordedChanged)));
+        let redo = undo.run(&mut m).unwrap();
+        assert_eq!((m.entries.len(), recurring(&mut m).unwrap()[0].settled_until), (count - 1, Some(date!(2026 - 10 - 15))));
+        redo.run(&mut m).unwrap();
+        assert_eq!(m.entries.len(), count);
+        let old = Recurring { id: Uuid::now_v7(), start: date!(2026 - 01 - 15), contract: None, ..gym.clone() };
+        save_recurring(&mut m, old.clone(), date!(2026 - 09 - 20)).unwrap();
+        let old = recurring(&mut m).unwrap().into_iter().find(|r| r.id == old.id).unwrap();
+        assert_eq!(old.open_dates(date!(2026 - 10 - 31)), [date!(2026 - 10 - 15)], "past due dates of a new item are history");
+        delete_recurring(&mut m, gym.id).unwrap();
+        assert_eq!(recurring(&mut m).unwrap(), [old]);
+    }
+
+    #[test]
+    fn hints_see_live_payments_without_an_item() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = crate::create_workspace(&dir.path().join("t")).unwrap();
+        let a = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let pay = |v: &mut Workspace, date| {
+            let draft = EntryDraft {
+                splits: Vec::new(),
+                account_id: a,
+                date,
+                kind: EntryKind::Expense,
+                amount_cents: 899,
+                description: "Disney".into(),
+                category_id: None,
+                counterparty: None,
+                counterparty_iban: None,
+            };
+            crate::testing::create_entry(v, draft).unwrap()
+        };
+        pay(&mut v, date!(2026 - 09 - 03));
+        pay(&mut v, date!(2026 - 10 - 03));
+        let last = pay(&mut v, date!(2026 - 11 - 03));
+        let today = date!(2026 - 11 - 10);
+        let found = subscription_hints(&mut v, today).unwrap().open;
+        assert_eq!(found.iter().map(|c| (c.name.as_str(), c.count)).collect::<Vec<_>>(), [("Disney", 3)]);
+        let dismiss = crate::Command::Hint { key: found[0].key.clone(), hide: true };
+        let undo = crate::run_command(&mut v, &dismiss).unwrap();
+        let hints = subscription_hints(&mut v, today).unwrap();
+        assert_eq!((hints.open.len(), hints.dismissed.len()), (0, 1));
+        assert_eq!(crate::run_command(&mut v, &undo).unwrap(), dismiss);
+        assert_eq!(subscription_hints(&mut v, today).unwrap().open.len(), 1);
+        crate::run_command(&mut v, &dismiss).unwrap();
+        // A reversed payment is not one: two are too few.
+        crate::run_command(&mut v, &crate::Command::Cancel(last)).unwrap();
+        v.db.as_ref().unwrap().set_setting(DISMISSED_KEY, None).unwrap();
+        assert!(subscription_hints(&mut v, today).unwrap().open.is_empty());
+    }
+
+    #[test]
+    fn a_tick_is_listed_until_it_is_taken_back_or_overtaken() {
+        let mut m = crate::entry::tests::Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let r = Recurring {
+            payee: None,
+            note: String::new(),
+            id: Uuid::now_v7(),
+            account_id: a,
+            amount_cents: -2990,
+            interval: Interval::Monthly,
+            start: date!(2026 - 09 - 15),
+            end: None,
+            category_id: None,
+            description: "Fitnessstudio".into(),
+            settled_until: None,
+            contract: Some(Contract {
+                term_until: date!(2026 - 12 - 31),
+                notice: Some((1, NoticeUnit::Month)),
+                renewal_months: Some(12),
+                reminder_days: 14,
+            }),
+        };
+        save_recurring(&mut m, r.clone(), date!(2026 - 09 - 01)).unwrap();
+        let first = recurring(&mut m).unwrap()[0].open_dates(date!(2026 - 12 - 31))[0];
+        assert_eq!(settle_due(&mut m, r.id, first, None).unwrap(), None);
+        let listed = ticked_off(&mut m).unwrap();
+        assert_eq!(listed.iter().map(|t| (t.id, t.due)).collect::<Vec<_>>(), [(r.id, first)]);
+        // A later date recorded as a transaction hides the tick: it can no longer be opened alone.
+        let next = recurring(&mut m).unwrap()[0].open_dates(date!(2026 - 12 - 31))[0];
+        let draft = due_draft(&recurring(&mut m).unwrap()[0], next);
+        settle_due(&mut m, r.id, next, Some(draft)).unwrap();
+        assert!(ticked_off(&mut m).unwrap().is_empty());
+        let t = listed[0];
+        let mut tx = m.clone();
+        assert!(unsettle(&mut tx, t.id, t.due, t.before, None).is_err());
+        unsettle(&mut m, r.id, next, Some(first), None).unwrap();
+        unsettle(&mut m, t.id, t.due, t.before, None).unwrap();
+        assert!(ticked_off(&mut m).unwrap().is_empty());
+        assert_eq!(recurring(&mut m).unwrap()[0].open_dates(first).first(), Some(&first));
+    }
+}

@@ -234,3 +234,142 @@ fn unmerge<U: UnitOfWork>(uow: &mut U, m: &Merged) -> Result<()> {
         Ok(())
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use folio_core::{AccountKind, BankProfile, Currency, EntryDraft, EntryKind, ImportRule, RuleField, RuleOperator};
+    use std::assert_matches;
+    use time::macros::date;
+
+    use super::*;
+    use crate::entry::tests::Mem;
+    use crate::testing::create_entry;
+    use crate::{create_account, create_category, save_bank_profile, set_category_archived};
+
+    fn balance(m: &Mem) -> i64 {
+        m.rows().iter().map(|b| b.amount_cents).sum()
+    }
+
+    /// Cancellation and merge undo and redo, any number of times.
+    #[test]
+    fn reversal_and_merge_undo_and_redo() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let food = create_category(&mut m, "Essen", None, Default::default()).unwrap();
+        let bakery = create_category(&mut m, "Bäcker", Some(food), Default::default()).unwrap();
+        let groceries = create_category(&mut m, "Lebensmittel", None, Default::default()).unwrap();
+        let draft = |category_id| EntryDraft {
+            splits: Vec::new(),
+            account_id: a,
+            date: date!(2026 - 11 - 01),
+            kind: EntryKind::Expense,
+            amount_cents: 500,
+            description: "x".into(),
+            category_id,
+            counterparty: None,
+            counterparty_iban: None,
+        };
+        let b1 = create_entry(&mut m, draft(Some(food))).unwrap();
+        let b2 = create_entry(&mut m, draft(Some(bakery))).unwrap();
+        let profile = BankProfile::new("Bank");
+        let rule = ImportRule {
+            id: Uuid::now_v7(),
+            bank_profile_id: Some(profile.id),
+            position: 0,
+            field: RuleField::Description,
+            operator: RuleOperator::Contains,
+            pattern: "nordmarkt".into(),
+            description: None,
+            category_id: Some(food),
+            transfer_account_id: None,
+            kind: None,
+        };
+        save_bank_profile(&mut m, profile, vec![rule]).unwrap();
+
+        // Cancellation: undo brings the entry back, redo cancels it again.
+        let undo = Command::Cancel(b1).run(&mut m).unwrap();
+        assert_eq!(balance(&m), -500);
+        let redo = undo.run(&mut m).unwrap();
+        assert_eq!((balance(&m), &redo), (-1000, &Command::Cancel(b1)));
+        let undo = redo.run(&mut m).unwrap();
+        assert_eq!(balance(&m), -500);
+        undo.run(&mut m).unwrap();
+        assert_eq!(balance(&m), -1000);
+
+        let before = (m.categories.clone(), m.entries.clone(), m.rules.clone());
+        let undo = Command::Merge { from: food, into: groceries }.run(&mut m).unwrap();
+        assert!(m.categories.iter().all(|c| c.id != food));
+        assert_eq!(m.rows().iter().find(|b| b.id == b1).unwrap().category_id, Some(groceries));
+        assert_eq!(m.rows().iter().find(|b| b.id == b2).unwrap().category_id, Some(bakery), "sub-category keeps its entries");
+        assert_eq!(m.categories.iter().find(|c| c.id == bakery).unwrap().parent_id, Some(groceries));
+        assert_eq!(m.rules[0].category_id, Some(groceries));
+        let redo = undo.run(&mut m).unwrap();
+        let mut now = (m.categories.clone(), m.entries.clone(), m.rules.clone());
+        now.0.sort_by_key(|c| c.id);
+        let mut was = before.clone();
+        was.0.sort_by_key(|c| c.id);
+        assert_eq!(now, was, "undo restores the exact state");
+        redo.run(&mut m).unwrap();
+        assert!(m.categories.iter().all(|c| c.id != food), "redo merges again");
+
+        // A merge takes the budgets of the merged category along, undo brings them back.
+        let rent = create_category(&mut m, "Miete", None, Default::default()).unwrap();
+        Command::Budget { category_id: rent, month: date!(2026 - 11 - 01), amount_cents: Some(900) }.run(&mut m).unwrap();
+        let goal =
+            folio_core::SavingsGoal::new(Uuid::now_v7(), "Kaution", 100, None, GoalSource::Category(rent), date!(2026 - 01 - 01)).unwrap();
+        crate::save_goal(&mut m, goal).unwrap();
+        let undo = Command::Merge { from: rent, into: groceries }.run(&mut m).unwrap();
+        assert!(m.budgets.is_empty());
+        assert_eq!(m.goals[0].source, GoalSource::Category(groceries), "the goal follows the merge");
+        undo.run(&mut m).unwrap();
+        assert_eq!(m.budgets.len(), 1);
+        assert_eq!(m.goals[0].source, GoalSource::Category(rent));
+        let r = folio_core::Recurring {
+            payee: None,
+            note: String::new(),
+            id: Uuid::now_v7(),
+            account_id: a,
+            amount_cents: -90_000,
+            interval: folio_core::Interval::Monthly,
+            start: date!(2026 - 11 - 01),
+            end: None,
+            category_id: Some(rent),
+            description: "Miete".into(),
+            settled_until: None,
+            contract: None,
+        };
+        crate::save_recurring(&mut m, r, date!(2026 - 11 - 01)).unwrap();
+        let undo = Command::Merge { from: rent, into: groceries }.run(&mut m).unwrap();
+        assert_eq!(m.recurring[0].category_id, Some(groceries), "recurring entries follow the merge");
+        undo.run(&mut m).unwrap();
+        assert_eq!(m.recurring[0].category_id, Some(rent));
+
+        assert_matches!(merge_categories(&mut m, groceries, bakery), Err(Error::Domain(DomainError::MergeIntoItself)));
+        assert_matches!(merge_categories(&mut m, groceries, groceries), Err(Error::Domain(DomainError::MergeIntoItself)));
+    }
+
+    /// A budget change undoes to the state before, a new month to nothing.
+    #[test]
+    fn budget_change_undo_and_redo() {
+        let mut m = Mem::default();
+        let food = create_category(&mut m, "Essen", None, Default::default()).unwrap();
+        let set = |amount| Command::Budget { category_id: food, month: date!(2026 - 11 - 20), amount_cents: amount };
+        let amounts = |m: &mut Mem| budgets(m).unwrap().iter().map(|b| (b.valid_from, b.amount_cents)).collect::<Vec<_>>();
+
+        let undo_first = set(Some(300)).run(&mut m).unwrap();
+        assert_eq!(undo_first, Command::Budget { category_id: food, month: date!(2026 - 11 - 01), amount_cents: None }, "stored by month");
+        let undo_second = set(Some(450)).run(&mut m).unwrap();
+        assert_eq!(amounts(&mut m), vec![(date!(2026 - 11 - 01), 450)]);
+        let redo = undo_second.run(&mut m).unwrap();
+        assert_eq!(amounts(&mut m), vec![(date!(2026 - 11 - 01), 300)]);
+        redo.run(&mut m).unwrap();
+        assert_eq!(amounts(&mut m), vec![(date!(2026 - 11 - 01), 450)]);
+        undo_second.run(&mut m).unwrap();
+        undo_first.run(&mut m).unwrap();
+        assert!(amounts(&mut m).is_empty());
+
+        assert!(set(Some(-1)).run(&mut m).is_err());
+        set_category_archived(&mut m, food, true).unwrap();
+        assert_matches!(set(Some(1)).run(&mut m), Err(Error::Domain(DomainError::CategoryArchived(_))));
+    }
+}
