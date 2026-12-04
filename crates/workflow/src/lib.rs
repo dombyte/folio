@@ -216,6 +216,8 @@ pub use workspace::{
     save_version, version_info,
 };
 use workspace::{replace_database, safety_version};
+mod source;
+pub use source::{Imported, SourceInfo, SourceKind, check_source, import_workspace};
 mod entry;
 mod export;
 mod goal;
