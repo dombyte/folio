@@ -363,3 +363,663 @@ pub fn entries_of<U: UnitOfWork>(uow: &mut U, account_id: Uuid) -> Result<Vec<(P
             .collect())
     })
 }
+
+#[cfg(test)]
+pub(crate) mod tests {
+    //! Use-case tests against an in-memory substitute for the ports.
+    use folio_core::ports::CategoryUse;
+    use std::assert_matches;
+
+    use folio_core::ports::{
+        AttachmentRepository, BudgetRepository, GoalRepository, ImportRepository, RecurringRepository, RepoError, RepoResult,
+    };
+    use folio_core::{Attachment, BankProfile, Budget, DomainError, EntryKind, GoalSource, ImportRule, ImportRun, Recurring, SavingsGoal};
+    use proptest::prelude::*;
+    use time::macros::date;
+
+    use super::*;
+    use crate::testing::{create_entry, create_transfer, edit_entry, edit_transfer};
+
+    /// Transaction = work on a clone, keep it only on success.
+    #[derive(Debug, Default, Clone)]
+    pub(crate) struct Mem {
+        pub(crate) accounts: Vec<Account>,
+        pub(crate) categories: Vec<Category>,
+        pub(crate) entries: Vec<Entry>,
+        attachments: Vec<Attachment>,
+        pub(crate) profiles: Vec<BankProfile>,
+        pub(crate) rules: Vec<ImportRule>,
+        pub(crate) runs: Vec<ImportRun>,
+        pub(crate) budgets: Vec<Budget>,
+        pub(crate) goals: Vec<SavingsGoal>,
+        pub(crate) recurring: Vec<Recurring>,
+        pub(crate) settings: std::collections::BTreeMap<String, String>,
+    }
+
+    impl Mem {
+        /// The entries as the lists show them.
+        pub(crate) fn rows(&self) -> Vec<Posting> {
+            self.entries.iter().flat_map(Entry::postings).collect()
+        }
+    }
+
+    impl folio_core::ports::SettingRepository for Mem {
+        fn settings(&mut self) -> RepoResult<Vec<(String, String)>> {
+            Ok(self.settings.clone().into_iter().collect())
+        }
+        fn read_setting(&mut self, key: &str) -> RepoResult<Option<String>> {
+            Ok(self.settings.get(key).cloned())
+        }
+        fn write_setting(&mut self, key: &str, value: &str) -> RepoResult<()> {
+            self.settings.insert(key.to_owned(), value.to_owned());
+            Ok(())
+        }
+    }
+
+    impl RecurringRepository for Mem {
+        fn recurring(&mut self) -> RepoResult<Vec<Recurring>> {
+            let mut all = self.recurring.clone();
+            all.sort_by(|a, b| (&a.description, a.id).cmp(&(&b.description, b.id)));
+            Ok(all)
+        }
+        fn save_recurring(&mut self, r: &Recurring) -> RepoResult<()> {
+            self.delete_recurring(r.id)?;
+            self.recurring.push(r.clone());
+            Ok(())
+        }
+        fn delete_recurring(&mut self, id: Uuid) -> RepoResult<()> {
+            self.recurring.retain(|r| r.id != id);
+            Ok(())
+        }
+    }
+
+    impl GoalRepository for Mem {
+        fn goals(&mut self) -> RepoResult<Vec<SavingsGoal>> {
+            let mut all = self.goals.clone();
+            all.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
+            Ok(all)
+        }
+        fn save_goal(&mut self, g: &SavingsGoal) -> RepoResult<()> {
+            self.delete_goal(g.id)?;
+            self.goals.push(g.clone());
+            Ok(())
+        }
+        fn delete_goal(&mut self, id: Uuid) -> RepoResult<()> {
+            self.goals.retain(|g| g.id != id);
+            Ok(())
+        }
+    }
+
+    impl BudgetRepository for Mem {
+        fn budgets(&mut self) -> RepoResult<Vec<Budget>> {
+            Ok(self.budgets.clone())
+        }
+        fn save_budget(&mut self, b: &Budget) -> RepoResult<()> {
+            self.delete_budget(b.category_id, b.valid_from)?;
+            self.budgets.push(b.clone());
+            Ok(())
+        }
+        fn delete_budget(&mut self, category_id: Uuid, valid_from: time::Date) -> RepoResult<()> {
+            self.budgets.retain(|b| (b.category_id, b.valid_from) != (category_id, valid_from));
+            Ok(())
+        }
+    }
+
+    impl ImportRepository for Mem {
+        fn bank_profiles(&mut self) -> RepoResult<Vec<BankProfile>> {
+            Ok(self.profiles.clone())
+        }
+        fn save_bank_profile(&mut self, p: &BankProfile) -> RepoResult<()> {
+            self.profiles.retain(|x| x.id != p.id);
+            self.profiles.push(p.clone());
+            Ok(())
+        }
+        fn delete_bank_profile(&mut self, id: Uuid) -> RepoResult<()> {
+            self.rules.retain(|r| r.bank_profile_id != Some(id));
+            self.profiles.retain(|p| p.id != id);
+            for a in self.accounts.iter_mut().filter(|a| a.bank_profile_id == Some(id)) {
+                a.bank_profile_id = None;
+            }
+            Ok(())
+        }
+        fn import_rules(&mut self, profile_id: Option<Uuid>) -> RepoResult<Vec<ImportRule>> {
+            Ok(self.rules.iter().filter(|r| r.bank_profile_id == profile_id).cloned().collect())
+        }
+        fn replace_import_rules(&mut self, profile_id: Option<Uuid>, rules: &[ImportRule]) -> RepoResult<()> {
+            self.rules.retain(|r| r.bank_profile_id != profile_id);
+            self.rules.extend_from_slice(rules);
+            Ok(())
+        }
+        fn file_imported(&mut self, file_hash: &str) -> RepoResult<bool> {
+            Ok(self.runs.iter().any(|r| r.file_hash == file_hash))
+        }
+        fn insert_import_run(&mut self, run: &ImportRun) -> RepoResult<()> {
+            if self.runs.iter().any(|r| r.file_hash == run.file_hash) {
+                return Err(RepoError::Conflict("file_hash".into()));
+            }
+            self.runs.push(run.clone());
+            Ok(())
+        }
+        fn import_runs(&mut self) -> RepoResult<Vec<ImportRun>> {
+            Ok(self.runs.iter().rev().cloned().collect())
+        }
+        fn entries_of_run(&mut self, run_id: Uuid) -> RepoResult<Vec<Entry>> {
+            Ok(self.entries.iter().filter(|b| b.import_run == Some(run_id)).cloned().collect())
+        }
+        fn delete_import_run(&mut self, run_id: Uuid) -> RepoResult<()> {
+            if self.entries.iter().any(|b| b.import_run == Some(run_id)) {
+                return Err(RepoError::Conflict("import run in use".into()));
+            }
+            self.runs.retain(|r| r.id != run_id);
+            Ok(())
+        }
+    }
+
+    impl UnitOfWork for Mem {
+        type Tx<'a> = Mem;
+        fn transaction<R, E: From<RepoError>>(
+            &mut self,
+            f: impl FnOnce(&mut Mem) -> std::result::Result<R, E>,
+        ) -> std::result::Result<R, E> {
+            let mut tx = self.clone();
+            let r = f(&mut tx)?;
+            *self = tx;
+            Ok(r)
+        }
+    }
+
+    impl AccountRepository for Mem {
+        fn insert_account(&mut self, a: &Account) -> RepoResult<()> {
+            self.accounts.push(a.clone());
+            Ok(())
+        }
+        fn update_account(&mut self, a: &Account) -> RepoResult<()> {
+            let slot = self.accounts.iter_mut().find(|x| x.id == a.id).ok_or_else(|| RepoError::Conflict("account".into()))?;
+            *slot = Account { currency: slot.currency, ..a.clone() };
+            Ok(())
+        }
+        fn account(&mut self, id: Uuid) -> RepoResult<Option<Account>> {
+            Ok(self.accounts.iter().find(|a| a.id == id).cloned())
+        }
+        fn delete_account(&mut self, id: Uuid) -> RepoResult<()> {
+            if self.rows().iter().any(|b| b.account_id == id) {
+                return Err(RepoError::Conflict("account in use".into()));
+            }
+            self.accounts.retain(|a| a.id != id);
+            self.goals.retain(|g| g.source != GoalSource::Account(id));
+            self.recurring.retain(|r| r.account_id != id);
+            Ok(())
+        }
+        fn accounts(&mut self) -> RepoResult<Vec<Account>> {
+            Ok(self.accounts.clone())
+        }
+    }
+
+    impl EntryRepository for Mem {
+        fn insert_entry(&mut self, b: &Entry) -> RepoResult<()> {
+            // Mirrors the UNIQUE constraint on entry.cancels.
+            if b.cancels.is_some() && self.entries.iter().any(|x| x.cancels == b.cancels) {
+                return Err(RepoError::Conflict("cancels".into()));
+            }
+            self.entries.push(b.clone());
+            Ok(())
+        }
+        fn entry(&mut self, id: Uuid) -> RepoResult<Option<Entry>> {
+            Ok(self.entries.iter().find(|b| b.id == id).cloned())
+        }
+        fn thread(&mut self, thread: Uuid) -> RepoResult<Vec<Entry>> {
+            Ok(self.entries.iter().filter(|b| b.thread == thread).cloned().collect())
+        }
+        fn cancelled_by(&mut self, id: Uuid) -> RepoResult<Option<Uuid>> {
+            Ok(self.entries.iter().find(|b| b.cancels == Some(id)).map(|b| b.id))
+        }
+        fn replaced_by(&mut self, id: Uuid) -> RepoResult<Option<Uuid>> {
+            Ok(self.entries.iter().find(|b| b.replaces == Some(id)).map(|b| b.id))
+        }
+        fn all_entries(&mut self) -> RepoResult<Vec<Entry>> {
+            Ok(self.entries.clone())
+        }
+        fn postings_of(&mut self, account_id: Uuid) -> RepoResult<Vec<Posting>> {
+            let mut rows = self.rows();
+            rows.retain(|b| b.account_id == account_id);
+            rows.sort_by_key(|b| b.date);
+            Ok(rows)
+        }
+        fn amount_total(&mut self, account_id: Uuid) -> RepoResult<i64> {
+            Ok(self.rows().iter().filter(|b| b.account_id == account_id).map(|b| b.amount_cents).sum())
+        }
+        fn delete_entry(&mut self, id: Uuid) -> RepoResult<()> {
+            // Mirrors the foreign keys on attachment, cancels and replaces.
+            if self.attachments.iter().any(|a| a.entry_id == id)
+                || self.entries.iter().any(|b| b.cancels == Some(id) || b.replaces == Some(id))
+            {
+                return Err(RepoError::Conflict("entry in use".into()));
+            }
+            self.entries.retain(|b| b.id != id);
+            Ok(())
+        }
+        fn unassign_category(&mut self, category_id: Uuid) -> RepoResult<usize> {
+            let mut changed = 0;
+            for l in self.entries.iter_mut().flat_map(|e| &mut e.lines).filter(|l| l.category_id == Some(category_id)) {
+                l.category_id = None;
+                changed += 1;
+            }
+            Ok(changed)
+        }
+        fn entries_in_category(&mut self, category_id: Uuid) -> RepoResult<Vec<CategoryUse>> {
+            let uses = self.entries.iter().flat_map(|e| {
+                (0..)
+                    .zip(&e.lines)
+                    .filter(|(_, l)| l.category_id == Some(category_id))
+                    .map(|(position, _)| CategoryUse { entry_id: e.id, position })
+            });
+            Ok(uses.collect())
+        }
+        fn set_entry_category(&mut self, at: CategoryUse, category_id: Option<Uuid>) -> RepoResult<()> {
+            if let Some(e) = self.entries.iter_mut().find(|e| e.id == at.entry_id) {
+                e.lines[at.position as usize].category_id = category_id;
+            }
+            Ok(())
+        }
+    }
+
+    impl CategoryRepository for Mem {
+        fn insert_category(&mut self, c: &Category) -> RepoResult<()> {
+            self.categories.push(c.clone());
+            Ok(())
+        }
+        fn update_category(&mut self, c: &Category) -> RepoResult<()> {
+            let slot = self.categories.iter_mut().find(|x| x.id == c.id).ok_or_else(|| RepoError::Conflict("category".into()))?;
+            *slot = c.clone();
+            Ok(())
+        }
+        fn category(&mut self, id: Uuid) -> RepoResult<Option<Category>> {
+            Ok(self.categories.iter().find(|c| c.id == id).cloned())
+        }
+        fn categories(&mut self) -> RepoResult<Vec<Category>> {
+            Ok(self.categories.clone())
+        }
+        fn delete_category(&mut self, id: Uuid) -> RepoResult<()> {
+            if self.entries.iter().any(|b| b.lines.iter().any(|l| l.category_id == Some(id)))
+                || self.categories.iter().any(|c| c.parent_id == Some(id))
+            {
+                return Err(RepoError::Conflict("category in use".into()));
+            }
+            self.categories.retain(|c| c.id != id);
+            self.budgets.retain(|b| b.category_id != id);
+            self.goals.retain(|g| g.source != GoalSource::Category(id));
+            for r in self.recurring.iter_mut().filter(|r| r.category_id == Some(id)) {
+                r.category_id = None;
+            }
+            for r in self.rules.iter_mut().filter(|r| r.category_id == Some(id)) {
+                r.category_id = None;
+            }
+            Ok(())
+        }
+    }
+
+    impl AttachmentRepository for Mem {
+        fn insert_attachment(&mut self, r: &Attachment) -> RepoResult<()> {
+            self.attachments.push(r.clone());
+            Ok(())
+        }
+        fn attachments(&mut self) -> RepoResult<Vec<Attachment>> {
+            Ok(self.attachments.clone())
+        }
+        fn move_attachments(&mut self, from: Uuid, to: Uuid) -> RepoResult<()> {
+            self.attachments.iter_mut().filter(|r| r.entry_id == from).for_each(|r| r.entry_id = to);
+            Ok(())
+        }
+        fn delete_attachment(&mut self, id: Uuid) -> RepoResult<()> {
+            self.attachments.retain(|r| r.id != id);
+            Ok(())
+        }
+    }
+
+    fn draft(account_id: Uuid, kind: EntryKind, amount_cents: i64) -> EntryDraft {
+        EntryDraft {
+            splits: Vec::new(),
+            account_id,
+            date: date!(2026 - 11 - 23),
+            kind,
+            amount_cents,
+            description: "x".into(),
+            category_id: None,
+            counterparty: None,
+            counterparty_iban: None,
+        }
+    }
+
+    fn transfer(from: Uuid, to: Uuid, amount_cents: i64) -> TransferDraft {
+        TransferDraft { from_account_id: from, to_account_id: to, date: date!(2026 - 11 - 23), amount_cents, description: "x".into() }
+    }
+
+    fn balances(m: &mut Mem) -> Vec<i64> {
+        account_balances(m).unwrap().into_iter().map(|(_, b)| b).collect()
+    }
+
+    #[test]
+    fn balances_summed_by_the_store_match_the_ledger() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 1000, None).unwrap();
+        let b = create_account(&mut m, "Spar", AccountKind::Savings, Currency::EUR, 50, None).unwrap();
+        create_transfer(&mut m, transfer(a, b, 300)).unwrap();
+        let coffee = create_entry(&mut m, draft(a, EntryKind::Expense, 250)).unwrap();
+        cancel_entry(&mut m, coffee).unwrap();
+        create_entry(&mut m, draft(b, EntryKind::Income, 7)).unwrap();
+        for (account, sum) in account_balances(&mut m).unwrap() {
+            let entries: Vec<Posting> = entries_of(&mut m, account.id).unwrap().into_iter().map(|(e, _)| e).collect();
+            assert_eq!(sum, ledger::balance(&account, &entries).unwrap());
+        }
+        assert_eq!(balances(&mut m), [700, 357]);
+    }
+
+    #[test]
+    fn a_transfer_reverses_once_as_a_whole() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 1000, None).unwrap();
+        let b = create_account(&mut m, "Spar", AccountKind::Savings, Currency::EUR, 0, None).unwrap();
+        let moved = create_transfer(&mut m, transfer(a, b, 300)).unwrap();
+        assert_eq!(balances(&mut m), [700, 300]);
+
+        let reversed = cancel_entry(&mut m, moved).unwrap();
+        assert_eq!(balances(&mut m), [1000, 0]);
+        assert_matches!(cancel_entry(&mut m, moved), Err(Error::AlreadyCancelled(_)));
+        assert_matches!(cancel_entry(&mut m, reversed), Err(Error::Domain(DomainError::CannotCancelReversal)));
+        assert_eq!(m.entries.len(), 2, "failed reversals write nothing");
+    }
+
+    #[test]
+    fn archiving_cascades_down_and_archived_categories_take_no_entries() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let green: Color = "#16A34A".parse().unwrap();
+        let food = create_category(&mut m, "Lebensmittel", None, (Some(green), None)).unwrap();
+        let bakery = create_category(&mut m, "Bäckerei", Some(food), Default::default()).unwrap();
+        assert_matches!(
+            create_category(&mut m, "Brot", Some(bakery), Default::default()),
+            Err(Error::Domain(DomainError::CategoryTooDeep))
+        );
+
+        let mut d = draft(a, EntryKind::Expense, 250);
+        d.category_id = Some(bakery);
+        let recorded = create_entry(&mut m, d.clone()).unwrap();
+
+        set_category_archived(&mut m, food, true).unwrap();
+        assert!(m.categories.iter().all(|c| c.archived), "children follow their parent");
+        assert_matches!(create_entry(&mut m, d.clone()), Err(Error::Domain(DomainError::CategoryArchived(_))));
+        assert_eq!(m.rows().iter().find(|b| b.id == recorded).unwrap().category_id, Some(bakery), "old entries keep it");
+        set_category_archived(&mut m, bakery, false).unwrap();
+        assert!(m.categories.iter().all(|c| !c.archived), "a restored child brings its parent back");
+
+        set_category_archived(&mut m, food, true).unwrap();
+        set_category_archived(&mut m, food, false).unwrap();
+        assert!(m.categories.iter().all(|c| !c.archived), "a restored parent brings its children back");
+        create_entry(&mut m, d).unwrap();
+
+        edit_category(&mut m, food, " Essen ", Default::default()).unwrap();
+        assert_eq!(categories(&mut m).unwrap().iter().find(|c| c.id == food).map(|c| (c.name.as_str(), c.color)), Some(("Essen", None)));
+        assert_matches!(edit_category(&mut m, food, " ", Default::default()), Err(Error::Domain(DomainError::EmptyName)));
+        let mut unknown = draft(a, EntryKind::Expense, 1);
+        unknown.category_id = Some(Uuid::now_v7());
+        assert_matches!(create_entry(&mut m, unknown), Err(Error::NotFound(_)));
+
+        create_categories(&mut m, &[("Wohnen", green, "home", &["Miete", "Strom"]), ("Freizeit", green, "film", &[])]).unwrap();
+        assert_eq!(m.categories.len(), 6);
+        assert!(create_categories(&mut m, &[("Ok", green, "tag", &[]), ("", green, "tag", &[])]).is_err());
+        assert_eq!(m.categories.len(), 6, "a failing starter set writes nothing");
+    }
+
+    #[test]
+    fn deleting_takes_reversals_transfer_halves_and_attachments_along() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 1000, None).unwrap();
+        let b = create_account(&mut m, "Spar", AccountKind::Savings, Currency::EUR, 0, None).unwrap();
+        let coffee = create_entry(&mut m, draft(a, EntryKind::Expense, 300)).unwrap();
+        let reversed = cancel_entry(&mut m, coffee).unwrap();
+        let rent = create_entry(&mut m, draft(a, EntryKind::Expense, 500)).unwrap();
+        m.attachments.push(Attachment {
+            id: Uuid::now_v7(),
+            entry_id: rent,
+            file_name: "miete.pdf".into(),
+            mime: "application/pdf".into(),
+            size: 1,
+            blob: String::new(),
+        });
+        let moved = create_transfer(&mut m, transfer(a, b, 100)).unwrap();
+        cancel_entry(&mut m, moved).unwrap();
+        assert_eq!(m.entries.len(), 5);
+
+        // Deleting a cancellation alone revives the original.
+        assert_eq!(delete_entry(&mut m, reversed).unwrap(), 1);
+        assert_eq!(balances(&mut m), [200, 0]);
+        // Deleting a transfer takes its reversal.
+        assert_eq!(delete_entry(&mut m, moved).unwrap(), 2);
+        assert_eq!(delete_entry(&mut m, rent).unwrap(), 1);
+        assert!(m.attachments.is_empty());
+        assert_matches!(delete_entry(&mut m, rent), Err(Error::NotFound(_)));
+
+        create_transfer(&mut m, transfer(b, a, 50)).unwrap();
+        assert_eq!(delete_account(&mut m, a).unwrap(), 2, "coffee and the transfer");
+        assert!(m.entries.is_empty());
+        assert_eq!(balances(&mut m), [0]);
+    }
+
+    #[test]
+    fn an_edit_removes_the_files_it_names_and_keeps_the_rest() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let rent = create_entry(&mut m, draft(a, EntryKind::Expense, 500)).unwrap();
+        let other = create_entry(&mut m, draft(a, EntryKind::Expense, 1)).unwrap();
+        let file = |entry_id| Attachment {
+            id: Uuid::now_v7(),
+            entry_id,
+            file_name: "miete.pdf".into(),
+            mime: "application/pdf".into(),
+            size: 1,
+            blob: String::new(),
+        };
+        m.attachments = vec![file(rent), file(rent), file(other)];
+        let (drop, keep, foreign) = (m.attachments[0].id, m.attachments[1].id, m.attachments[2].id);
+        // Another entry's file is refused.
+        let mut untouched = m.clone();
+        let change = || TransactionDraft::Entry(draft(a, EntryKind::Expense, 600));
+        assert_matches!(save(&mut untouched, change(), Some(rent), None, &[], &[foreign]), Err(Error::NotFound(_)));
+        let new = save(&mut m, change(), Some(rent), None, &[], &[drop]).unwrap().0;
+        assert_eq!(m.attachments.iter().map(|f| (f.id, f.entry_id)).collect::<Vec<_>>(), [(keep, new), (foreign, other)]);
+    }
+
+    #[test]
+    fn editing_is_a_reversal_plus_new_entry_and_deleting_takes_the_history() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 1000, None).unwrap();
+        let b = create_account(&mut m, "Spar", AccountKind::Savings, Currency::EUR, 0, None).unwrap();
+        let coffee = create_entry(&mut m, draft(a, EntryKind::Expense, 300)).unwrap();
+        let v2 = edit_entry(&mut m, coffee, EntryDraft { description: "Espresso".into(), ..draft(a, EntryKind::Expense, 250) }).unwrap();
+        assert_eq!(balances(&mut m), [750, 0]);
+        let new = m.entries.iter().find(|x| x.id == v2).unwrap();
+        assert_eq!((new.replaces, new.description.as_str()), (Some(coffee), "Espresso"));
+        assert!(
+            matches!(edit_entry(&mut m, coffee, draft(a, EntryKind::Expense, 1)), Err(Error::AlreadyCancelled(_))),
+            "old version is history"
+        );
+        let v3 = edit_entry(&mut m, v2, draft(a, EntryKind::Income, 100)).unwrap();
+        assert_eq!(balances(&mut m), [1100, 0]);
+        assert_eq!(m.entries.len(), 5, "three versions, two reversals");
+
+        let moved = create_transfer(&mut m, transfer(a, b, 400)).unwrap();
+        let again = edit_transfer(&mut m, moved, transfer(b, a, 50)).unwrap();
+        assert_eq!(balances(&mut m), [1150, -50], "direction and amount changed on both sides");
+        assert_eq!(m.entries.iter().find(|x| x.id == again).unwrap().replaces, Some(moved));
+        assert_matches!(edit_entry(&mut m, again, draft(a, EntryKind::Expense, 1)), Err(Error::Domain(DomainError::TransferNeedsGroup)));
+
+        // Deleting the latest version removes all versions and their reversals, in a valid order.
+        assert_eq!(delete_entry(&mut m, v3).unwrap(), 5);
+        assert_eq!(delete_entry(&mut m, again).unwrap(), 3);
+        assert!(m.entries.is_empty());
+        assert_eq!(balances(&mut m), [1000, 0]);
+    }
+
+    #[test]
+    fn edited_and_archived_accounts_keep_their_entries() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 1000, None).unwrap();
+        create_entry(&mut m, draft(a, EntryKind::Expense, 300)).unwrap();
+        edit_account(&mut m, a, " Haushalt ", AccountKind::Cash, 500, None).unwrap();
+        assert_eq!((m.accounts[0].name.as_str(), m.accounts[0].kind), ("Haushalt", AccountKind::Cash));
+        assert_eq!(balances(&mut m), [200], "the new opening balance counts");
+        assert_matches!(edit_account(&mut m, a, " ", AccountKind::Cash, 0, None), Err(Error::Domain(DomainError::EmptyName)));
+
+        set_account_archived(&mut m, a, true).unwrap();
+        assert_matches!(create_entry(&mut m, draft(a, EntryKind::Expense, 1)), Err(Error::Domain(DomainError::AccountArchived(_))));
+        assert_eq!(balances(&mut m), [200], "archiving keeps the balance");
+        set_account_archived(&mut m, a, false).unwrap();
+        create_entry(&mut m, draft(a, EntryKind::Expense, 1)).unwrap();
+        assert_matches!(set_account_archived(&mut m, Uuid::now_v7(), true), Err(Error::NotFound(_)));
+    }
+
+    #[test]
+    fn deleting_a_category_unassigns_its_entries_and_children() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let food = create_category(&mut m, "Lebensmittel", None, Default::default()).unwrap();
+        let bakery = create_category(&mut m, "Bäckerei", Some(food), Default::default()).unwrap();
+        let other = create_category(&mut m, "Wohnen", None, Default::default()).unwrap();
+        let mut d = draft(a, EntryKind::Expense, 250);
+        d.category_id = Some(bakery);
+        create_entry(&mut m, d).unwrap();
+        delete_category(&mut m, food).unwrap();
+        assert_eq!(m.categories.iter().map(|c| c.id).collect::<Vec<_>>(), [other]);
+        assert_eq!(m.rows()[0].category_id, None);
+    }
+
+    #[test]
+    fn rejected_input_writes_nothing() {
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let usd = create_account(&mut m, "USD", AccountKind::Checking, "USD".parse().unwrap(), 0, None).unwrap();
+        assert_matches!(create_entry(&mut m, draft(Uuid::now_v7(), EntryKind::Income, 1)), Err(Error::NotFound(_)));
+        assert_matches!(create_transfer(&mut m, transfer(a, usd, 1)), Err(Error::Domain(DomainError::CurrencyMismatch)));
+        assert!(m.entries.is_empty());
+    }
+
+    #[derive(Debug, Clone)]
+    enum Op {
+        Record(usize, bool, i64),
+        Transfer(usize, usize, i64),
+        Cancel(usize),
+        Edit(usize, usize, usize, i64),
+        Delete(usize),
+        Undo,
+    }
+
+    fn check(ops: Vec<Op>) -> std::result::Result<(), TestCaseError> {
+        let mut m = Mem::default();
+        let ids: Vec<Uuid> =
+            (0..3).map(|i| create_account(&mut m, "K", AccountKind::Checking, Currency::EUR, i * 1000, None).unwrap()).collect();
+        let opening: i64 = balances(&mut m).iter().sum();
+        let mut external = 0i64; // income minus expenses that are still live
+        let mut undo: Vec<crate::Command> = Vec::new();
+
+        for op in ops {
+            match op {
+                Op::Record(a, income, x) => {
+                    let kind = if income { EntryKind::Income } else { EntryKind::Expense };
+                    create_entry(&mut m, draft(ids[a], kind, x)).unwrap();
+                    external += if income { x } else { -x };
+                }
+                Op::Transfer(a, b, x) => {
+                    let r = create_transfer(&mut m, transfer(ids[a], ids[b], x));
+                    prop_assert_eq!(r.is_ok(), a != b);
+                }
+                Op::Cancel(_) if m.entries.is_empty() => {}
+                Op::Cancel(i) => {
+                    let target = m.rows()[i % m.rows().len()].clone();
+                    if let Ok(inverse) = crate::Command::Cancel(target.id).run(&mut m) {
+                        undo.push(inverse);
+                        if target.kind != EntryKind::Transfer {
+                            external -= target.amount_cents;
+                        }
+                    }
+                }
+                Op::Edit(..) | Op::Delete(_) if m.entries.is_empty() => {}
+                Op::Edit(i, a, b, x) => {
+                    let target = m.rows()[i % m.rows().len()].clone();
+                    if target.kind == EntryKind::Transfer {
+                        let r = edit_transfer(&mut m, target.id, transfer(ids[a], ids[b], x));
+                        if a == b {
+                            prop_assert!(r.is_err());
+                        }
+                    } else if edit_entry(&mut m, target.id, draft(ids[a], EntryKind::Expense, x)).is_ok() {
+                        external += -x - target.amount_cents;
+                    }
+                }
+                Op::Delete(i) => {
+                    let target = m.entries[i % m.entries.len()].id;
+                    delete_entry(&mut m, target).unwrap();
+                    external = m.rows().iter().filter(|b| b.kind != EntryKind::Transfer).map(|b| b.amount_cents).sum();
+                }
+                Op::Undo => {
+                    // A command whose entries were changed since may fail; it then changes nothing.
+                    if let Some(cmd) = undo.pop() {
+                        let before = m.entries.clone();
+                        if cmd.run(&mut m).is_err() {
+                            prop_assert_eq!(&m.entries, &before);
+                        }
+                        external = m.rows().iter().filter(|b| b.kind != EntryKind::Transfer).map(|b| b.amount_cents).sum();
+                    }
+                }
+            }
+            // Every entry stays a valid transaction.
+            for e in &m.entries {
+                prop_assert!(e.check().is_ok(), "{:?}", e);
+            }
+            // Exactly one live version per edit chain: nothing is replaced twice.
+            for b in &m.entries {
+                prop_assert!(m.entries.iter().filter(|x| x.replaces == Some(b.id)).count() <= 1);
+                if m.entries.iter().any(|x| x.replaces == Some(b.id)) {
+                    prop_assert!(m.entries.iter().any(|x| x.cancels == Some(b.id)), "a replaced version is cancelled");
+                }
+            }
+            // References always resolve (mirrors the foreign keys).
+            for b in &m.entries {
+                for r in [b.cancels, b.replaces].into_iter().flatten() {
+                    prop_assert!(m.entries.iter().any(|x| x.id == r));
+                }
+            }
+            let total: i64 = balances(&mut m).iter().sum();
+            prop_assert_eq!(total, opening + external, "transfers never change the total");
+            let transfers: i64 = m.rows().iter().filter(|b| b.kind == EntryKind::Transfer).map(|b| b.amount_cents).sum();
+            prop_assert_eq!(transfers, 0);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn deleting_the_reversal_of_an_edit_takes_the_whole_chain() {
+        // Found by the property test: deleting it alone revived the old version next to the new.
+        let mut m = Mem::default();
+        let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let old = create_entry(&mut m, draft(a, EntryKind::Expense, 300)).unwrap();
+        edit_entry(&mut m, old, draft(a, EntryKind::Expense, 200)).unwrap();
+        let reversed = m.entries.iter().find(|b| b.cancels == Some(old)).unwrap().id;
+        assert_eq!(delete_entry(&mut m, reversed).unwrap(), 3);
+        assert!(m.entries.is_empty());
+    }
+
+    proptest! {
+        /// Sums over all accounts stay consistent through cancellation, edit, delete and undo,
+        /// for single entries and transfers alike; a transfer is always handled as a group.
+        #[test]
+        fn sums_consistent_through_use_cases(ops in prop::collection::vec(prop_oneof![
+            (0..3usize, any::<bool>(), 1..100_000i64).prop_map(|(a, inc, x)| Op::Record(a, inc, x)),
+            (0..3usize, 0..3usize, 1..100_000i64).prop_map(|(a, b, x)| Op::Transfer(a, b, x)),
+            any::<usize>().prop_map(Op::Cancel),
+            (any::<usize>(), 0..3usize, 0..3usize, 1..100_000i64).prop_map(|(i, a, b, x)| Op::Edit(i, a, b, x)),
+            any::<usize>().prop_map(Op::Delete),
+            Just(Op::Undo),
+        ], 0..60)) {
+            check(ops)?;
+        }
+    }
+}

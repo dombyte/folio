@@ -217,6 +217,8 @@ pub use workspace::{
 };
 use workspace::{replace_database, safety_version};
 mod source;
+#[cfg(test)]
+mod testing;
 pub use source::{Imported, SourceInfo, SourceKind, check_source, import_workspace};
 mod entry;
 mod export;
