@@ -217,6 +217,7 @@ pub use workspace::{
 };
 use workspace::{replace_database, safety_version};
 mod entry;
+mod export;
 mod goal;
 mod import;
 mod list;
@@ -230,6 +231,7 @@ pub use entry::{
     Look, TransactionDraft, account_balances, accounts, cancel_entry, categories, create_account, create_categories, create_category,
     delete_category, delete_entry, edit_account, edit_category, entries_of, set_account_archived, set_category_archived,
 };
+pub use export::{export_transactions_csv, export_workspace, transaction_lines, write_report_csv};
 pub use folio_export::archive::{CsvStyle, ReportCell, ReportTable};
 pub use folio_export::cards::Card;
 pub use folio_export::profile::{AppProfile, Settings};
