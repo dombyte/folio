@@ -247,3 +247,113 @@ pub fn write_app_profile(path: &Path, profile: &AppProfile) -> Result<()> {
 pub fn read_app_profile(path: &Path) -> Result<AppProfile> {
     folio_export::profile::read_app_profile(path).map_err(Error::Profile)
 }
+
+#[cfg(test)]
+mod tests {
+    use folio_core::{AccountKind, Color, Columns, Currency, RuleField, RuleOperator};
+    use std::assert_matches;
+
+    use super::*;
+    use crate::entry::tests::Mem;
+    use crate::{bank_profiles, create_account, create_category, save_bank_profile};
+
+    const ALL: Parts = Parts { categories: true, bank_profiles: true, overview: true };
+
+    #[test]
+    fn cards_travel_without_accounts_and_keep_a_set_up_overview() {
+        let mut a = Mem::default();
+        let food = create_category(&mut a, "Food", None, Default::default()).unwrap();
+        let account = Uuid::now_v7();
+        let own = |card, name: &str| Card { card, name: name.into(), by_category: true, picked: vec![food], ..Card::default() };
+        let spending = Card { card: 5, accounts_off: vec![account], categories_off: vec![food], ..Card::default() };
+        let giro = Card { card: 10, name: "Giro".into(), picked: vec![account], ..Card::default() };
+        let gone = Card { removed: true, ..own(9, "Gone") };
+        let text = cards::encode(&[own(8, "Food"), spending, gone, giro]).unwrap();
+        a.settings.insert(KEY.into(), text);
+        let exported = export_app_profile(&mut a, ALL).unwrap();
+        assert!(!format!("{exported:?}").contains(&format!("{account:?}")), "no account leaves the workspace");
+
+        let read = |m: &Mem| cards::decode(m.settings.get(KEY).unwrap());
+        let mut fresh = Mem::default();
+        import_app_profile(&mut fresh, &exported, ALL).unwrap();
+        let new_food = fresh.categories[0].id;
+        let got = read(&fresh);
+        assert_eq!(got.iter().map(|c| c.card).collect::<Vec<_>>(), [8, 5, 9], "the order stays, own cards are numbered anew");
+        assert_eq!((&got[0].picked, &got[1].categories_off), (&vec![new_food], &vec![new_food]));
+        assert!(got[1].accounts_off.is_empty() && got[2].picked.is_empty());
+
+        // A set-up overview keeps its arrangement and only gets the cards it does not have.
+        let mut set_up = Mem::default();
+        let mine = Card { card: 12, name: "food".into(), ..Card::default() };
+        set_up.settings.insert(KEY.into(), cards::encode(std::slice::from_ref(&mine)).unwrap());
+        import_app_profile(&mut set_up, &exported, ALL).unwrap();
+        let got = read(&set_up);
+        assert_eq!(got.iter().map(|c| (c.card, c.name.as_str())).collect::<Vec<_>>(), [(12, "food"), (13, "Giro")]);
+    }
+
+    #[test]
+    fn profile_moves_setup_between_workspaces_and_never_overwrites() {
+        let mut a = Mem::default();
+        create_account(&mut a, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let green: Color = "#16A34A".parse().unwrap();
+        let food = create_category(&mut a, "Lebensmittel", None, (Some(green), Some("cart".into()))).unwrap();
+        let bakery = create_category(&mut a, "Bäckerei", Some(food), Default::default()).unwrap();
+        let bank = BankProfile {
+            columns: Columns { date: 0, amount: 4, description: vec![3], counterparty: vec![], ..Columns::default() },
+            global_rules: false,
+            ..BankProfile::new("Bank 1")
+        };
+        let rule = ImportRule {
+            id: Uuid::now_v7(),
+            bank_profile_id: Some(bank.id),
+            position: 0,
+            field: RuleField::Description,
+            operator: RuleOperator::Contains,
+            pattern: "bäcker".into(),
+            description: None,
+            category_id: Some(bakery),
+            transfer_account_id: None,
+            kind: None,
+        };
+        let income = ImportRule { id: Uuid::now_v7(), pattern: "gehalt".into(), kind: Some(folio_core::EntryKind::Income), ..rule.clone() };
+        let transfer =
+            ImportRule { id: Uuid::now_v7(), pattern: "sparen".into(), transfer_account_id: Some(Uuid::now_v7()), ..rule.clone() };
+        save_bank_profile(&mut a, bank, vec![rule, income, transfer]).unwrap();
+        let exported = export_app_profile(&mut a, ALL).unwrap();
+        assert!(export_app_profile(&mut a, Parts::default()).unwrap().categories.is_none());
+
+        // The target already has "lebensmittel" (other case) and a profile named like the export.
+        let mut b = Mem::default();
+        let own = create_category(&mut b, "lebensmittel", None, Default::default()).unwrap();
+        save_bank_profile(&mut b, BankProfile::new("Andere"), Vec::new()).unwrap();
+        import_app_profile(&mut b, &exported, ALL).unwrap();
+        assert_eq!(b.categories.len(), 2, "existing top kept, sub-category added");
+        assert_eq!(b.categories.iter().find(|c| c.id == own).unwrap().color, None, "existing stays unchanged");
+        let profiles = bank_profiles(&mut b).unwrap();
+        let imported = profiles.iter().find(|(p, _)| p.name == "Bank 1").unwrap();
+        assert_eq!(imported.0.columns.amount, 4);
+        assert!(!imported.0.global_rules, "the switch for the global rules travels");
+        let new_bakery = b.categories.iter().find(|c| c.name == "Bäckerei").unwrap().id;
+        assert_eq!(imported.1[0].category_id, Some(new_bakery), "rule follows its category by name");
+        assert_eq!(imported.1.len(), 2, "the transfer rule stays at home");
+        assert_eq!(imported.1[1].kind, Some(folio_core::EntryKind::Income));
+        assert!(b.accounts.is_empty() && b.entries.is_empty(), "no accounts, no entries");
+
+        import_app_profile(&mut b, &exported, ALL).unwrap();
+        assert_eq!((b.categories.len(), bank_profiles(&mut b).unwrap().len()), (2, 2), "importing twice adds nothing");
+
+        let mut only_categories = Mem::default();
+        import_app_profile(&mut only_categories, &exported, Parts { categories: true, bank_profiles: false, overview: false }).unwrap();
+        assert!(only_categories.profiles.is_empty() && only_categories.categories.len() == 2);
+        assert!(only_categories.categories.iter().any(|c| c.icon.as_deref() == Some("cart")), "the icon travels");
+
+        let mut bad = exported.clone();
+        bad.bank_profiles.as_mut().unwrap()[0].date_format = "whenever".into();
+        let mut c = Mem::default();
+        assert_matches!(import_app_profile(&mut c, &bad, ALL), Err(Error::DateFormat(_)));
+        bad.bank_profiles.as_mut().unwrap()[0] =
+            BankProfileEntry { encoding: "klingon".into(), ..exported.bank_profiles.clone().unwrap()[0].clone() };
+        assert!(import_app_profile(&mut c, &bad, ALL).is_err());
+        assert!(c.categories.is_empty(), "a rejected profile writes nothing");
+    }
+}

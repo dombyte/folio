@@ -303,3 +303,225 @@ pub(crate) fn roll_back_import<U: UnitOfWork>(uow: &mut U, run_id: Uuid) -> Resu
         Ok(deleted)
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use folio_core::{AccountKind, Columns, Currency, RuleField, RuleOperator};
+    use std::assert_matches;
+
+    use super::*;
+    use crate::entry::tests::Mem;
+    use crate::{create_account, create_category};
+
+    const CSV: &str =
+        "Datum;Betrag;Text\n23.11.2026;-3,50;Kaffee\n23.11.2026;-3,50;Kaffee\n24.11.2026;12,00;Rückzahlung\n25.11.2026;;kaputt\n";
+
+    fn setup(m: &mut Mem) -> (Uuid, Uuid, Uuid) {
+        let account = create_account(m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let food = create_category(m, "Lebensmittel", None, Default::default()).unwrap();
+        let profile = BankProfile {
+            columns: Columns { date: 0, amount: 1, description: vec![2], counterparty: vec![], ..Columns::default() },
+            ..BankProfile::new(" Bank ")
+        };
+        let rule = ImportRule {
+            id: Uuid::now_v7(),
+            bank_profile_id: None,
+            position: 9,
+            field: RuleField::Description,
+            operator: RuleOperator::Contains,
+            pattern: " kaffee ".into(),
+            description: None,
+            category_id: Some(food),
+            transfer_account_id: None,
+            kind: None,
+        };
+        let empty = ImportRule { id: Uuid::now_v7(), pattern: " ".into(), ..rule.clone() };
+        save_bank_profile(m, profile.clone(), vec![empty, rule]).unwrap();
+        (account, profile.id, food)
+    }
+
+    #[test]
+    fn global_and_transfer_rules_record_a_group_that_rolls_back_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = crate::create_workspace(&dir.path().join("t")).unwrap();
+        let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let spar = create_account(&mut v, "Spar", AccountKind::Savings, Currency::EUR, 0, None).unwrap();
+        let food = create_category(&mut v, "Essen", None, Default::default()).unwrap();
+        let profile = BankProfile {
+            columns: Columns { date: 0, amount: 1, description: vec![2], counterparty: vec![], ..Columns::default() },
+            ..BankProfile::new("Bank")
+        };
+        let rule = |pattern: &str, category_id, transfer_account_id| ImportRule {
+            id: Uuid::now_v7(),
+            bank_profile_id: None,
+            position: 0,
+            field: RuleField::Description,
+            operator: RuleOperator::Contains,
+            pattern: pattern.into(),
+            description: None,
+            category_id,
+            transfer_account_id,
+            kind: None,
+        };
+        save_bank_profile(&mut v, profile.clone(), vec![rule("sparplan", None, Some(spar)), rule("selbst", None, Some(giro))]).unwrap();
+        save_global_rules(&mut v, vec![rule("kaffee", Some(food), None), rule("sparplan", Some(food), None)]).unwrap();
+        assert_eq!(global_rules(&mut v).unwrap().len(), 2);
+        assert_eq!(bank_profiles(&mut v).unwrap()[0].1.len(), 2, "global rules are not a profile's");
+
+        let csv = "Tag;Betrag;Text\n01.11.2026;-3,50;Kaffee\n02.11.2026;-200,00;Sparplan\n03.11.2026;-1,00;an mich selbst\n";
+        let preview = preview_import(&mut v, giro, profile.id, csv.as_bytes()).unwrap();
+        let kinds: Vec<_> = preview.rows.iter().map(|r| (r.category_id, r.transfer_account_id)).collect();
+        assert_eq!(kinds, [(Some(food), None), (None, Some(spar)), (None, None)], "global after profile; a rule to itself falls back");
+        assert_eq!(import_statement(&mut v, giro, profile.id, &preview).unwrap(), 3);
+        let balances = crate::account_balances(&mut v).unwrap();
+        assert_eq!(balances.iter().map(|(a, b)| (a.name.as_str(), *b)).collect::<Vec<_>>(), [("Giro", -20450), ("Spar", 20000)]);
+        let spar_half = &crate::entries_of(&mut v, spar).unwrap()[0].0;
+        assert_eq!((spar_half.kind, spar_half.import_hash.is_none(), spar_half.import_run.is_some()), (EntryKind::Transfer, true, true));
+
+        // A budget suggestion looks at the full months before; the file's rows are all in November.
+        let expense = crate::category_spending(&mut v, time::macros::date!(2026 - 11 - 01), time::macros::date!(2026 - 11 - 30)).unwrap();
+        let food_spent = expense.iter().find(|s| s.category == Some(food)).map(|s| -s.cents).unwrap();
+        let december = time::macros::date!(2026 - 12 - 15);
+        let suggested = crate::budget_suggestion(&mut v, food, Currency::EUR, december).unwrap();
+        assert_eq!(suggested, Some((food_spent + 99) / 100 * 100));
+        assert_eq!(crate::budget_suggestion(&mut v, food, Currency::EUR, time::macros::date!(2026 - 11 - 15)).unwrap(), None);
+
+        // A transfer's two halves are one imported row.
+        let history = crate::import_history(&mut v).unwrap();
+        assert_eq!(history.iter().map(|h| (h.profile.as_str(), h.rows, h.live)).collect::<Vec<_>>(), [("Bank", 3, 3)]);
+
+        // Rollback takes both halves of the transfer.
+        let run = import_runs(&mut v).unwrap()[0].id;
+        assert_eq!(crate::roll_back_import(&mut v, run).unwrap(), 3);
+        assert!(crate::account_balances(&mut v).unwrap().iter().all(|(_, b)| *b == 0));
+
+        // Without the global rules the coffee stays without category; deleting the target
+        // account turns the transfer rule back into "by sign".
+        let own = bank_profiles(&mut v).unwrap()[0].1.clone();
+        save_bank_profile(&mut v, BankProfile { global_rules: false, ..profile.clone() }, own).unwrap();
+        let preview = preview_import(&mut v, giro, profile.id, csv.as_bytes()).unwrap();
+        assert_eq!(preview.rows[0].category_id, None);
+        crate::delete_account(&mut v, spar).unwrap();
+        assert_eq!(bank_profiles(&mut v).unwrap()[0].1[0].transfer_account_id, None);
+        assert_eq!(rule_test("SPARPLAN 11", &bank_profiles(&mut v).unwrap()[0].1).map(|r| r.pattern.as_str()), Some("sparplan"));
+    }
+
+    #[test]
+    fn a_payment_to_an_own_iban_becomes_a_transfer() {
+        let mut m = Mem::default();
+        let giro = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, Some("DE11 1111")).unwrap();
+        let spar = create_account(&mut m, "Spar", AccountKind::Savings, Currency::EUR, 0, Some(" de22 2222 ")).unwrap();
+        let cash = create_account(&mut m, "Bar", AccountKind::Cash, Currency::EUR, 0, Some("DE33 3333")).unwrap();
+        assert_eq!(m.accounts.iter().find(|a| a.id == cash).unwrap().number, None, "cash has no number");
+        let profile = BankProfile {
+            columns: Columns { date: 0, amount: 1, description: vec![2], counterparty_iban: vec![3], ..Columns::default() },
+            ..BankProfile::new("Bank")
+        };
+        save_bank_profile(&mut m, profile.clone(), vec![]).unwrap();
+        let csv = "Tag;Betrag;Text;IBAN\n01.11.2026;-200,00;Sparen;DE22 2222\n02.11.2026;-3,00;Kaffee;DE44 4444\n03.11.2026;-1,00;Ich;DE11 1111\n";
+        assert_eq!(account_in_file(b"Auftragskonto DE11 1111", &m.accounts), Some(giro));
+        let preview = preview_import(&mut m, giro, profile.id, csv.as_bytes()).unwrap();
+        let targets: Vec<_> = preview.rows.iter().map(|r| r.transfer_account_id).collect();
+        assert_eq!(targets, [Some(spar), None, None], "own IBAN is a transfer; the importing account itself is not");
+        import_statement(&mut m, giro, profile.id, &preview).unwrap();
+        let coffee = m.entries.iter().find(|e| e.description == "Kaffee").unwrap();
+        assert_eq!(coffee.counterparty_iban.as_deref(), Some("DE444444"), "the IBAN is kept with the entry");
+        crate::edit_account(&mut m, spar, "Spar", AccountKind::Savings, 0, Some(" ")).unwrap();
+        assert_eq!(m.accounts.iter().find(|a| a.id == spar).unwrap().number, None, "an empty number clears it");
+    }
+
+    #[test]
+    fn a_statement_that_does_not_add_up_is_found() {
+        let mut m = Mem::default();
+        let (account, id, _) = setup(&mut m);
+        let (mut profile, rules) = bank_profiles(&mut m).unwrap().remove(0);
+        profile.columns.balance = vec![3];
+        save_bank_profile(&mut m, profile, rules).unwrap();
+        // The account opens at nothing; the statement says it held 100,00 before these two.
+        let csv = "Datum;Betrag;Text;Saldo\n24.11.2026;12,00;Rückzahlung;108,50\n23.11.2026;-3,50;Kaffee;96,50\n";
+        let mut preview = preview_import(&mut m, account, id, csv.as_bytes()).unwrap();
+        let day = time::macros::date!(2026 - 11 - 24);
+        assert_eq!(preview.balance_gap(), Some((day, 10_850, 850)));
+        preview.closing = preview.closing.map(|c| Closing { held_cents: 10_000, ..c });
+        assert_eq!(preview.balance_gap(), None, "with what was there before, it adds up");
+        preview.rows[1].include = false;
+        assert_eq!(preview.balance_gap(), Some((day, 10_850, 11_200)));
+    }
+
+    #[test]
+    fn import_is_atomic_and_a_file_only_goes_in_once() {
+        let mut m = Mem::default();
+        let (account, profile, food) = setup(&mut m);
+        let saved = &bank_profiles(&mut m).unwrap()[0];
+        assert_eq!((saved.0.name.as_str(), saved.1.len(), saved.1[0].position, saved.1[0].pattern.as_str()), ("Bank", 1, 0, "kaffee"));
+
+        let preview = preview_import(&mut m, account, profile, CSV.as_bytes()).unwrap();
+        assert_eq!(preview.rows.len(), 3);
+        assert_eq!(preview.skipped.len(), 1);
+        assert_eq!(preview.rows[0].category_id, Some(food), "rule applied");
+        assert!(preview.rows.iter().all(|r| r.include && !r.duplicate));
+
+        // A failing row rolls the whole statement back.
+        let mut broken = preview.clone();
+        broken.rows[2].category_id = Some(Uuid::now_v7());
+        assert_matches!(import_statement(&mut m, account, profile, &broken), Err(Error::NotFound(_)));
+        assert!(m.entries.is_empty() && m.runs.is_empty());
+
+        let mut chosen = preview.clone();
+        chosen.rows[2].include = false;
+        assert_eq!(import_statement(&mut m, account, profile, &chosen).unwrap(), 2);
+        assert_eq!(m.rows().iter().map(|b| b.amount_cents).sum::<i64>(), -700);
+        assert!(m.rows().iter().all(|b| b.import_hash.is_some() && b.kind == EntryKind::Expense));
+        assert_eq!(m.accounts[0].bank_profile_id, Some(profile), "account remembers the profile");
+
+        assert_matches!(preview_import(&mut m, account, profile, CSV.as_bytes()), Err(Error::AlreadyImported));
+        assert_matches!(import_statement(&mut m, account, profile, &preview), Err(Error::AlreadyImported));
+        assert_eq!(m.entries.len(), 2, "a second import of the same file changes nothing");
+
+        // An overlapping later export: the recorded coffees are candidates, the refund is new.
+        let next = format!("{CSV}26.11.2026;-1,00;Brötchen\n");
+        let preview = preview_import(&mut m, account, profile, next.as_bytes()).unwrap();
+        assert_eq!(preview.rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, true, false, false]);
+
+        // Rollback: an edited and a cancelled row go with their whole history; the file
+        // can be imported again afterwards.
+        let manual = crate::testing::create_entry(
+            &mut m,
+            EntryDraft {
+                splits: Vec::new(),
+                account_id: account,
+                date: time::macros::date!(2026 - 11 - 01),
+                kind: EntryKind::Income,
+                amount_cents: 5000,
+                description: "Gehalt".into(),
+                category_id: None,
+                counterparty: None,
+                counterparty_iban: None,
+            },
+        )
+        .unwrap();
+        let imported: Vec<Uuid> = m.entries.iter().filter(|b| b.import_run.is_some()).map(|b| b.id).collect();
+        let edit = EntryDraft {
+            splits: Vec::new(),
+            account_id: account,
+            date: time::macros::date!(2026 - 11 - 02),
+            kind: EntryKind::Expense,
+            amount_cents: 1,
+            description: "korrigiert".into(),
+            category_id: None,
+            counterparty: None,
+            counterparty_iban: None,
+        };
+        crate::testing::edit_entry(&mut m, imported[0], edit).unwrap();
+        crate::cancel_entry(&mut m, imported[1]).unwrap();
+        let run = import_runs(&mut m).unwrap()[0].id;
+        assert_eq!(roll_back_import(&mut m, run).unwrap(), 5, "2 rows, 2 reversals and the new version");
+        assert_eq!(m.entries.iter().map(|b| b.id).collect::<Vec<_>>(), [manual], "only the manual entry stays");
+        assert!(import_runs(&mut m).unwrap().is_empty());
+        assert_eq!(import_statement(&mut m, account, profile, &chosen).unwrap(), 2, "the same file goes in again");
+
+        delete_bank_profile(&mut m, profile).unwrap();
+        assert!(bank_profiles(&mut m).unwrap().is_empty() && m.rules.is_empty());
+        assert_eq!(m.accounts[0].bank_profile_id, None);
+    }
+}
