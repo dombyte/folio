@@ -210,3 +210,167 @@ pub fn restore_backup(workspace: &mut Workspace, snapshot: &Path) -> Result<()> 
     backup::restore_blobs(&workspace.layout, &folder, snapshot)?;
     roll_back_to_version(workspace, snapshot)
 }
+
+#[cfg(test)]
+mod tests {
+    use folio_core::{AccountKind, Currency};
+    use std::assert_matches;
+
+    use super::*;
+    use crate::{account_balances, create_account, create_workspace, save_version};
+
+    #[test]
+    fn second_location_restore_and_roll_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = create_workspace(&dir.path().join("Haushalt")).unwrap();
+        create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 1000, None).unwrap();
+
+        // Mirror: unreachable folder is refused, a real one gets a snapshot per version, max 14.
+        let usb = dir.path().join("usb");
+        assert_matches!(set_backup_mirror(&mut v, Some(&usb)), Err(Error::MirrorUnavailable(_)));
+        std::fs::create_dir(&usb).unwrap();
+        set_backup_mirror(&mut v, Some(&usb)).unwrap();
+        let folder = backup_folder(&v, &usb).unwrap();
+        assert_eq!(backup_folder(&v, &usb).unwrap(), folder, "the id is made once");
+        for n in 0..=BACKUP_KEEP_DEFAULT {
+            create_account(&mut v, &format!("K{n}"), AccountKind::Cash, Currency::EUR, 0, None).unwrap();
+            save_version(&mut v, Reason::Auto).unwrap().unwrap();
+        }
+        assert_eq!(backup_list(&v).unwrap().len(), BACKUP_KEEP_DEFAULT);
+        // The version before a risky step is backed up too, and a lost folder does not stop the step.
+        let newest = |v: &Workspace| backup_list(v).unwrap()[0].reason;
+        let doomed = create_account(&mut v, "Weg", AccountKind::Cash, Currency::EUR, 0, None).unwrap();
+        crate::delete_account(&mut v, doomed).unwrap();
+        assert_eq!(newest(&v), Reason::AccountDelete);
+        let away = dir.path().join("away");
+        std::fs::rename(&usb, &away).unwrap();
+        let doomed = create_account(&mut v, "Weg", AccountKind::Cash, Currency::EUR, 0, None).unwrap();
+        crate::delete_account(&mut v, doomed).unwrap();
+        std::fs::rename(&away, &usb).unwrap();
+        save_version(&mut v, Reason::Auto).unwrap().unwrap(); // the deletion itself
+        assert_eq!(save_version(&mut v, Reason::Auto).unwrap(), None, "no change, no version and no backup");
+
+        std::fs::remove_dir_all(&usb).unwrap();
+        create_account(&mut v, "Bar", AccountKind::Cash, Currency::EUR, 0, None).unwrap();
+        assert_matches!(save_version(&mut v, Reason::Auto), Err(Error::MirrorUnavailable(_)), "a missing drive is reported");
+        set_backup_mirror(&mut v, None).unwrap();
+
+        let giro2 = create_account(&mut v, "Spar", AccountKind::Savings, Currency::EUR, 500, None).unwrap();
+        crate::testing::create_entry(
+            &mut v,
+            folio_core::EntryDraft {
+                splits: Vec::new(),
+                account_id: giro2,
+                date: time::macros::date!(2026 - 11 - 25),
+                kind: folio_core::EntryKind::Expense,
+                amount_cents: 100,
+                description: "x".into(),
+                category_id: None,
+                counterparty: None,
+                counterparty_iban: None,
+            },
+        )
+        .unwrap();
+        // Roll back: restores and keeps a version of now.
+        let old = version_list(&v).unwrap().last().unwrap().path.clone();
+        let count = version_list(&v).unwrap().len();
+        roll_back_to_version(&mut v, &old).unwrap();
+        assert!(!v.is_closed());
+        let after = version_list(&v).unwrap();
+        assert_eq!(after.len(), count + 1, "state before the restore kept");
+        assert_eq!(after[0].reason, Reason::Restore);
+    }
+
+    #[test]
+    fn a_backup_takes_the_workspace_back_like_a_version() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let root = dir.path().join("workspace");
+            let usb = root.with_extension("usb");
+            std::fs::create_dir(&usb).unwrap();
+            let mut v = create_workspace(&root).unwrap();
+            let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 1000, None).unwrap();
+            let entry = crate::testing::create_with(
+                &mut v,
+                folio_core::EntryDraft {
+                    splits: Vec::new(),
+                    account_id: giro,
+                    date: time::macros::date!(2026 - 11 - 25),
+                    kind: folio_core::EntryKind::Expense,
+                    amount_cents: 100,
+                    description: "x".into(),
+                    category_id: None,
+                    counterparty: None,
+                    counterparty_iban: None,
+                },
+                "anhang.pdf",
+                b"%PDF",
+            )
+            .unwrap();
+            set_backup_mirror(&mut v, Some(&usb)).unwrap();
+            let snapshot = save_backup(&v).unwrap().unwrap();
+            let before = account_balances(&mut v).unwrap();
+            let folder = backup_folder(&v, &usb).unwrap();
+            let blobs = folio_storage::Layout::new(&folder);
+            let name = folio_storage::blob::list(&blobs).unwrap().pop().unwrap();
+
+            // Afterwards: the entry and its file gone for good, another account.
+            crate::delete_entry(&mut v, entry).unwrap();
+            std::fs::remove_dir_all(v.layout.blobs()).unwrap();
+            std::fs::create_dir(v.layout.blobs()).unwrap();
+            create_account(&mut v, "Bar", AccountKind::Cash, Currency::EUR, 5, None).unwrap();
+            let now = account_balances(&mut v).unwrap();
+
+            // A backup with a damaged attachment changes nothing.
+            let file = folio_storage::blob::path(&blobs, &name).unwrap();
+            let good = std::fs::read(&file).unwrap();
+            std::fs::write(&file, b"torn").unwrap();
+            assert_matches!(restore_backup(&mut v, &snapshot), Err(Error::Invalid(_)));
+            std::fs::write(&file, good).unwrap();
+            assert_eq!(account_balances(&mut v).unwrap(), now);
+
+            restore_backup(&mut v, &snapshot).unwrap();
+            assert_eq!(account_balances(&mut v).unwrap(), before);
+            assert!(crate::check_workspace(&mut v).unwrap().is_empty(), "the file came back from the folder");
+            assert_eq!(version_list(&v).unwrap()[0].reason, Reason::Restore);
+
+            // A blob goes from the folder once no kept backup names it.
+            set_backup_settings(&mut v, BackupSettings { keep: 1, ..Default::default() }).unwrap();
+            crate::delete_entry(&mut v, entry).unwrap();
+            save_backup(&v).unwrap().unwrap();
+            assert!(folio_storage::blob::list(&blobs).unwrap().is_empty());
+        }
+    }
+
+    #[test]
+    fn backup_frequency_and_count_follow_the_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = create_workspace(&dir.path().join("Haushalt")).unwrap();
+        let usb = dir.path().join("usb");
+        std::fs::create_dir(&usb).unwrap();
+        set_backup_mirror(&mut v, Some(&usb)).unwrap();
+        assert_eq!(backup_settings(&v).unwrap(), BackupSettings::default());
+        let folder = backup_folder(&v, &usb).unwrap();
+        let count = || folio_storage::backup::snapshots(&folder).unwrap().len();
+        let change = |v: &mut Workspace, n: i64| {
+            create_account(v, &format!("K{n}"), AccountKind::Cash, Currency::EUR, n, None).unwrap();
+        };
+
+        // Only by hand: automatic versions leave the second location alone.
+        set_backup_settings(&mut v, BackupSettings { frequency: BackupFrequency::Manual, keep: 2 }).unwrap();
+        change(&mut v, 1);
+        save_version(&mut v, Reason::Auto).unwrap().unwrap();
+        assert_eq!(count(), 0);
+        for _ in 0..3 {
+            save_version(&mut v, Reason::Manual).unwrap();
+        }
+        assert_eq!(count(), 2, "keeps the newest 2");
+
+        // Daily: a backup from today is enough.
+        set_backup_settings(&mut v, BackupSettings { frequency: BackupFrequency::Daily, keep: 0 }).unwrap();
+        assert_eq!(backup_settings(&v).unwrap().keep, 1, "at least one");
+        change(&mut v, 2);
+        save_version(&mut v, Reason::Auto).unwrap().unwrap();
+        assert_eq!(count(), 2, "no new backup, nothing rotated");
+    }
+}

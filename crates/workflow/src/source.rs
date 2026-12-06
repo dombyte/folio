@@ -325,3 +325,184 @@ pub fn import_workspace(source: &Path, root: &Path) -> Result<Imported> {
     std::fs::rename(&new.0, root)?;
     Ok(Imported { lost_attachments, older_backup })
 }
+
+#[cfg(test)]
+mod tests {
+    use std::assert_matches;
+
+    use folio_core::{AccountKind, Currency, EntryDraft, EntryKind, TransferDraft};
+    use time::macros::date;
+
+    use super::*;
+    use crate::export::workspace_data;
+    use crate::testing::{create_entry, create_transfer, create_with, edit_entry};
+    use crate::{
+        account_balances, cancel_entry, check_workspace, create_account, create_category, create_workspace, export_workspace,
+        load_workspace, open_workspace, save_backup, set_backup_mirror,
+    };
+
+    const STYLE: archive::CsvStyle = archive::CsvStyle {
+        delimiter: b';',
+        decimal: ',',
+        headers: ["date", "account", "kind", "amount", "currency", "description", "category", "counterparty", "iban", "id", "cancels"],
+        kinds: ["income", "expense", "transfer"],
+    };
+
+    /// A workspace with something of every kind.
+    fn filled(root: &Path) -> Workspace {
+        let mut v = create_workspace(root).unwrap();
+        let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 10_000, None).unwrap();
+        let spar = create_account(&mut v, "Spar", AccountKind::Savings, Currency::EUR, 0, None).unwrap();
+        let food = create_category(&mut v, "Essen", None, Default::default()).unwrap();
+        let bakery = create_category(&mut v, "Bäcker", Some(food), Default::default()).unwrap();
+        let draft = |amount_cents| EntryDraft {
+            splits: Vec::new(),
+            account_id: giro,
+            date: date!(2026 - 11 - 02),
+            kind: EntryKind::Expense,
+            amount_cents,
+            description: "Brot".into(),
+            category_id: Some(bakery),
+            counterparty: None,
+            counterparty_iban: None,
+        };
+        let bread = create_entry(&mut v, draft(450)).unwrap();
+        edit_entry(&mut v, bread, draft(500)).unwrap();
+        let coffee = create_with(&mut v, draft(300), "anhang.pdf", b"%PDF attachment").unwrap();
+        cancel_entry(&mut v, coffee).unwrap();
+        let transfer = TransferDraft {
+            from_account_id: giro,
+            to_account_id: spar,
+            date: date!(2026 - 11 - 03),
+            amount_cents: 2000,
+            description: "Spar".into(),
+        };
+        create_transfer(&mut v, transfer).unwrap();
+        crate::run_command(&mut v, &crate::Command::Budget { category_id: food, month: date!(2026 - 11 - 01), amount_cents: Some(40_000) })
+            .unwrap();
+        let goal = folio_core::SavingsGoal::new(
+            uuid::Uuid::now_v7(),
+            "Puffer",
+            300_000,
+            None,
+            folio_core::GoalSource::Category(food),
+            date!(2026 - 01 - 01),
+        );
+        crate::save_goal(&mut v, goal.unwrap()).unwrap();
+        crate::save_recurring(
+            &mut v,
+            folio_core::Recurring {
+                payee: None,
+                note: String::new(),
+                id: uuid::Uuid::now_v7(),
+                account_id: giro,
+                amount_cents: -2990,
+                interval: folio_core::Interval::Monthly,
+                start: date!(2026 - 01 - 15),
+                end: None,
+                category_id: Some(food),
+                description: "Kiste".into(),
+                settled_until: None,
+                contract: Some(folio_core::Contract {
+                    term_until: date!(2026 - 12 - 31),
+                    notice: Some((1, folio_core::NoticeUnit::Month)),
+                    renewal_months: Some(12),
+                    reminder_days: 14,
+                }),
+            },
+            date!(2026 - 11 - 24),
+        )
+        .unwrap();
+        v.transaction(|tx| Ok::<_, Error>(tx.write_setting("overview", "cards")?)).unwrap();
+        v
+    }
+
+    /// The data without what a new workspace names anew.
+    fn data_of(v: &mut Workspace) -> WorkspaceData {
+        let mut data = workspace_data(v).unwrap();
+        for a in &mut data.attachments {
+            a.blob.clear();
+        }
+        data
+    }
+
+    #[test]
+    fn every_source_makes_a_workspace_with_the_same_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = filled(&dir.path().join("a"));
+        let want = data_of(&mut v);
+        let balances = account_balances(&mut v).unwrap();
+        let zip = dir.path().join("export.zip");
+        assert_eq!(export_workspace(&mut v, &zip, &STYLE).unwrap(), 0);
+        let usb = dir.path().join("usb");
+        std::fs::create_dir(&usb).unwrap();
+        set_backup_mirror(&mut v, Some(&usb)).unwrap();
+        save_backup(&v).unwrap();
+        let folder = std::fs::read_dir(&usb).unwrap().next().unwrap().unwrap().path();
+
+        for (i, (source, kind)) in [(&zip, SourceKind::Plain), (&folder, SourceKind::Backup)].into_iter().enumerate() {
+            let info = check_source(source).unwrap();
+            assert_eq!((info.kind, info.attachments), (kind, 1));
+            let root = dir.path().join(format!("new-{i}"));
+            import_workspace(source, &root).unwrap();
+            let mut new = open_workspace(&root).unwrap();
+            load_workspace(&mut new).unwrap();
+            assert_eq!(data_of(&mut new), want, "{kind:?}: same ids, same data");
+            assert_eq!(account_balances(&mut new).unwrap(), balances);
+            assert!(check_workspace(&mut new).unwrap().is_empty(), "the attachment is there");
+            assert!(crate::backup_mirror(&new).unwrap().is_none(), "two workspaces never share a backup folder");
+        }
+
+        // A taken folder leaves nothing behind.
+        assert_matches!(import_workspace(&zip, &dir.path().join("a")), Err(Error::AlreadyExists(_)));
+
+        let mut broken = workspace_data(&mut v).unwrap();
+        broken.entries[0].currency = "USD".parse().unwrap();
+        assert_matches!(validate(&broken), Err(Error::Domain(DomainError::CurrencyMismatch)));
+        let mut orphan = workspace_data(&mut v).unwrap();
+        orphan.categories.clear();
+        assert!(validate(&orphan).is_err(), "a budget needs its category");
+        let mut half = workspace_data(&mut v).unwrap();
+        half.entries[0].lines.pop();
+        assert_matches!(validate(&half), Err(Error::Domain(DomainError::Unbalanced)));
+    }
+
+    #[test]
+    fn a_crafted_export_cannot_set_where_backups_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = filled(&dir.path().join("a"));
+        let mut data = workspace_data(&mut v).unwrap();
+        data.settings.insert("backup_mirror".into(), dir.path().join("theirs").display().to_string());
+        let zip = dir.path().join("crafted.zip");
+        archive::write_export(&zip, &data, &[], &STYLE, "2026-12-16T00:00:00Z", 1, |_| None).unwrap();
+        import_workspace(&zip, &dir.path().join("b")).unwrap();
+        let mut new = open_workspace(&dir.path().join("b")).unwrap();
+        load_workspace(&mut new).unwrap();
+        assert!(crate::backup_mirror(&new).unwrap().is_none());
+    }
+
+    #[test]
+    fn every_table_is_exported_or_left_out_on_purpose() {
+        // table -> the part of `WorkspaceData` that carries it; `entry_fts*` is rebuilt by triggers.
+        let covered = [
+            "account",
+            "attachment",
+            "bank_profile",
+            "budget",
+            "category",
+            "contract",
+            "entry",
+            "import_rule",
+            "import_run",
+            "line",
+            "recurring",
+            "savings_goal",
+            "setting",
+        ];
+        let dir = tempfile::tempdir().unwrap();
+        create_workspace(dir.path()).unwrap();
+        let tables = Db::open(&Layout::new(dir.path())).unwrap().tables().unwrap();
+        let tables: Vec<_> = tables.iter().filter(|t| !t.starts_with("entry_fts")).map(String::as_str).collect();
+        assert_eq!(tables, covered);
+    }
+}

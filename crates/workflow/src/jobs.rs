@@ -203,3 +203,74 @@ fn next_job(shared: &Shared, interval: Duration) -> Option<Job> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::assert_matches;
+    use std::sync::mpsc::RecvTimeoutError;
+
+    use super::*;
+    use crate::create_workspace;
+
+    const WAIT: Duration = Duration::from_secs(10);
+
+    fn versions(dir: &std::path::Path) -> usize {
+        version::versions(&folio_storage::Layout::new(dir)).unwrap().len()
+    }
+
+    #[test]
+    fn user_jobs_run_before_maintenance_and_panics_are_contained() {
+        let dir = tempfile::tempdir().unwrap();
+        let runner = JobRunner::start(create_workspace(dir.path()).unwrap()).unwrap();
+        let (release, gate) = channel::<()>();
+        let blocker = runner.submit(Priority::User, move |_| gate.recv().unwrap());
+        let order = Arc::new(Mutex::new(Vec::new()));
+        let mut receivers = Vec::new();
+        for (p, tag) in [(Priority::Maintenance, "m"), (Priority::User, "u")] {
+            let order = Arc::clone(&order);
+            receivers.push(runner.submit(p, move |_| order.lock().unwrap().push(tag)));
+        }
+        let panicked = runner.submit(Priority::User, |_| -> () { panic!("job failure") });
+        release.send(()).unwrap();
+        blocker.recv_timeout(WAIT).unwrap();
+        for r in receivers {
+            r.recv_timeout(WAIT).unwrap();
+        }
+        assert_eq!(*order.lock().unwrap(), ["u", "m"]);
+        assert_matches!(panicked.recv_timeout(WAIT), Err(RecvTimeoutError::Disconnected));
+        assert!(!runner.submit(Priority::User, |v| v.is_closed()).recv_timeout(WAIT).unwrap(), "worker survives a panic");
+    }
+
+    #[test]
+    fn callbacks_always_fire() {
+        let dir = tempfile::tempdir().unwrap();
+        let runner = JobRunner::start(create_workspace(dir.path()).unwrap()).unwrap();
+        let (tx, rx) = channel();
+        let tx2 = tx.clone();
+        runner.submit_with(Priority::User, |_| -> Result<u8> { panic!("job failure") }, move |r| tx.send(r).unwrap());
+        runner.submit_with(Priority::User, |_| Ok(7), move |r| tx2.send(r).unwrap());
+        assert_matches!(rx.recv_timeout(WAIT).unwrap(), Err(Error::Panicked));
+        assert_matches!(rx.recv_timeout(WAIT).unwrap(), Ok(7));
+    }
+
+    #[test]
+    fn idle_maintenance_and_version_on_exit() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut workspace = create_workspace(dir.path()).unwrap();
+        crate::create_account(&mut workspace, "Giro", folio_core::AccountKind::Checking, folio_core::Currency::EUR, 0, None).unwrap();
+        let runner = JobRunner::start_with_interval(workspace, Duration::from_millis(50)).unwrap();
+        let deadline = std::time::Instant::now() + WAIT;
+        while versions(dir.path()) == 0 && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(versions(dir.path()), 1, "idle maintenance writes the daily version, once");
+        assert!(runner.take_maintenance_error().is_none());
+        let mut workspace = runner.shutdown().unwrap();
+        assert_eq!(versions(dir.path()), 1, "nothing changed since, so no version on exit");
+        assert_eq!(run_due_maintenance(&mut workspace).unwrap(), None, "nothing due right after");
+
+        crate::create_account(&mut workspace, "Spar", folio_core::AccountKind::Savings, folio_core::Currency::EUR, 0, None).unwrap();
+        drop(JobRunner::start(workspace).unwrap().shutdown());
+        assert_eq!(versions(dir.path()), 2, "a change gets its version on exit");
+    }
+}
