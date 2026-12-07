@@ -1,0 +1,13 @@
+// Space and Return on a control. It takes no room and no focus from a click.
+export component Press inherits FocusScope {
+    callback press();
+    width: 0;
+    focus-on-click: false;
+    key-pressed(event) => {
+        if event.text == " " || event.text == Key.Return {
+            root.press();
+            return accept;
+        }
+        reject
+    }
+}

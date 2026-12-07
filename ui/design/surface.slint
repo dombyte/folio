@@ -1,0 +1,15 @@
+// Shapes that several components share.
+import { Theme } from "tokens.slint";
+
+/// A card that floats over the page.
+export component Shadowed inherits Rectangle {
+    drop-shadow-blur: Theme.shadow-blur;
+    drop-shadow-offset-y: Theme.shadow-offset;
+    drop-shadow-color: Theme.shadow;
+}
+
+/// A circle as wide as `width` says.
+export component Dot inherits Rectangle {
+    height: self.width;
+    border-radius: self.width / 2;
+}

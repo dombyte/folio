@@ -1,0 +1,232 @@
+// Design tokens. Every colour and size of the UI is
+// named here; pages use nothing else (crates/ui/src/tests.rs).
+import { Palette } from "std-widgets.slint";
+
+export global Theme {
+    // Follows the system until a theme is picked.
+    out property <bool> dark: Palette.color-scheme == ColorScheme.dark;
+    /// 0 follows the system, 1 light, 2 dark.
+    public function set-scheme(theme: int) {
+        Palette.color-scheme = theme == 1 ? ColorScheme.light : theme == 2 ? ColorScheme.dark : ColorScheme.unknown;
+    }
+    public function toggle-dark() {
+        Palette.color-scheme = self.dark ? ColorScheme.light : ColorScheme.dark;
+    }
+
+    out property <color> bg: self.dark ? #0E0E0F : #F5F5F6;
+    out property <color> card: self.dark ? #171718 : #FFFFFF;
+    out property <color> pop: self.dark ? #1E1E20 : #FFFFFF;
+    out property <color> line: self.dark ? #262628 : #E5E5E8;
+    out property <color> track: self.dark ? #242426 : #EBEBEE;
+    out property <color> c2: self.dark ? #3C3C40 : #CFCFD5;
+    out property <color> fg: self.dark ? #ECECED : #111113;
+    out property <color> mut: self.dark ? #92929A : #66666F;
+    out property <color> faint: self.dark ? #64646C : #9A9AA3;
+    out property <color> accent: self.dark ? #6AAEFF : #1D6FD6;
+    out property <color> accent-soft: self.dark ? #16253A : #E6F0FC;
+    out property <color> on-accent: self.dark ? #06121F : #FFFFFF;
+    out property <color> pos: self.dark ? #4FC49A : #0E7550;
+    out property <color> neg: self.dark ? #FF8F6B : #C2410C;
+    out property <color> warn: self.dark ? #F0BC4A : #9A6700;
+    out property <color> k1: self.dark ? #6AAEFF : #1D6FD6;
+    out property <color> k2: self.dark ? #4FC49A : #12805A;
+    out property <color> k3: self.dark ? #F0BC4A : #B7791F;
+    out property <color> k4: self.dark ? #A89BFF : #7C5CD6;
+    out property <color> k5: self.dark ? #FF8F6B : #C2410C;
+    out property <color> k6: self.dark ? #8A8A93 : #6B7280;
+    // A category's colour is stored as light mode shows it; one of the palette follows the theme.
+    public pure function category(stored: color) -> color {
+        if stored == #0E7490 { return self.dark ? #3FC1DE : stored; }
+        if stored == #BE185D { return self.dark ? #F472B6 : stored; }
+        if stored == #4D7C0F { return self.dark ? #A3D65C : stored; }
+        if stored == #4338CA { return self.dark ? #9B95F5 : stored; }
+        if stored == #9F1239 { return self.dark ? #FB7185 : stored; }
+        if stored == #92400E { return self.dark ? #E0A36B : stored; }
+        return stored == #1D6FD6 ? self.k1 : stored == #12805A ? self.k2 : stored == #B7791F ? self.k3
+            : stored == #7C5CD6 ? self.k4 : stored == #C2410C ? self.k5 : stored == #6B7280 ? self.k6 : stored;
+    }
+    out property <color> nav-hover: self.dark ? #1A1A1C : #EDEDF0;
+    out property <color> nav-on: self.dark ? #1F2A3A : #FFFFFF;
+
+    out property <string> font: "Plus Jakarta Sans";
+    out property <length> text-caption: 12px;
+    out property <length> text-body: 14px;
+    out property <length> text-title: 22px;
+    out property <length> text-display: 40px;
+    out property <int> regular: 400;
+    out property <int> medium: 500;
+    out property <int> semibold: 600;
+    out property <int> bold: 700;
+    out property <int> extrabold: 800;
+
+    out property <length> space-xs: 4px;
+    out property <length> space-s: 8px;
+    out property <length> space-m: 16px;
+    out property <length> space-l: 22px;
+    out property <length> space-xl: 32px;
+
+    out property <length> radius: 10px;
+    out property <length> radius-card: 16px;
+    out property <length> control: 38px;
+    out property <length> icon: 18px;
+    out property <length> stroke: 1px;
+    out property <length> focus: 2px;
+    out property <length> text-heading: 34px;
+    out property <length> radius-small: 7px;
+    out property <length> radius-gate: 24px;
+    out property <length> mark: 56px;
+    out property <length> mark-small: 36px;
+    out property <length> icon-large: 26px;
+    // The screens before a workspace opens: the brand panel folds away below `gate-break`.
+    out property <length> gate-break: 860px;
+    out property <length> gate-card: 460px;
+    out property <length> gate-card-narrow: 400px;
+    out property <length> gate-points: 380px;
+    out property <length> menu: 220px;
+    // For lists of names the user chose.
+    out property <length> menu-wide: 280px;
+    // The account and category filters share what a row leaves beside the rest of it (search box, longest
+    // period, clear button); below `break-toolbar` they get a row of their own. The names they show stay within
+    // these limits.
+    out property <length> break-toolbar: 760px;
+    out property <length> filters-rest: 370px;
+    out property <length> filter-text-min: 110px;
+    out property <length> filter-text-max: 200px;
+    // The main window: the sidebar collapses below `break-mini` and becomes a drawer below `break-drawer`.
+    // The transaction list; its filters and totals stack below `break-list`.
+    out property <length> break-list: 760px;
+    out property <length> search-min: 160px;
+    out property <length> tx-height: 58px;
+    out property <length> day-head: 36px;
+    out property <length> day-gap: 14px;
+    out property <length> total: 74px;
+    // Each further currency in a total.
+    out property <length> total-line: 26px;
+    // Room beside a list's cards for its scrollbar.
+    out property <length> scroll-room: 14px;
+    out property <length> text-total: 20px;
+    out property <length> menu-list: 380px;
+    // A transaction's details: beside the list from `break-detail` (width without the sidebar) on, else a dialog.
+    out property <length> break-detail: 1120px;
+    out property <length> detail: 392px;
+    out property <length> detail-gap: 36px;
+    // Charts and the overview's cards; halves take a whole row below `break-cards`, every card below the narrow one.
+    out property <length> chart: 200px;
+    out property <length> axis: 58px;
+    out property <length> axis-label: 54px;
+    out property <length> bar-wide: 14px;
+    out property <length> meter: 6px;
+    out property <length> text-huge: 48px;
+    out property <length> account-tile: 168px;
+    out property <length> account-tile-height: 92px;
+    out property <length> break-cards: 860px;
+    out property <length> break-cards-narrow: 540px;
+    // The width corner of a card being arranged, and how far a press moves before it is a drag.
+    out property <length> corner: 24px;
+    out property <length> row: 56px;
+    // A row under another one, how far it stands in, and its dot.
+    out property <length> row-sub: 44px;
+    out property <length> sub-indent: 24px;
+    out property <length> row-dot: 8px;
+    out property <length> swatch: 32px;
+    out property <float> tint: 0.16;
+    out property <length> icon-empty: 32px;
+    out property <length> icon-tile: 22px;
+    out property <length> choice-tile: 76px;
+    out property <length> choice-narrow: 340px;
+    out property <length> dialog: 480px;
+    out property <length> radius-dialog: 20px;
+    // A form for one value, at the item it changes.
+    // A savings goal's card, the ring in it and the ring's stroke; its form.
+    out property <length> goal-card: 360px;
+    out property <length> ring: 68px;
+    out property <length> ring-stroke: 7px;
+    out property <length> goal-dialog: 520px;
+    out property <length> popover: 440px;
+    out property <length> month-label: 128px;
+    // The reports' ring.
+    out property <length> donut: 180px;
+    // The marker on a line, and the height of a line chart in a small card.
+    out property <length> chart-dot: 10px;
+    out property <length> chart-small: 120px;
+    out property <length> donut-stroke: 16px;
+    // How much wider the picked slice is, and how fast the ring changes.
+    out property <length> donut-grow: 3px;
+    out property <duration> motion: 120ms;
+    // Cards moving to another place or width.
+    out property <duration> glide: 220ms;
+    // The logo: its colours (the same in light and dark) and how it moves.
+    out property <color> mark-top: #4C9BF5;
+    out property <color> mark-bottom: #1358B8;
+    out property <color> mark-back: #9CCBFF;
+    out property <color> mark-bar: #1257B0;
+    out property <color> mark-front: #FFFFFF;
+    out property <duration> mark-start: 30ms;
+    out property <duration> mark-step: 140ms;
+    out property <duration> mark-rise: 450ms;
+    out property <duration> mark-wave: 1400ms;
+    // Two report cards side by side need this much.
+    out property <length> break-report: 900px;
+    // From here half the page holds a ring with its list beside it.
+    out property <length> break-report-side: 1040px;
+    // The calendar: its cells with dots, with lines (from `break-day-lines`) and narrow (below `break-day`),
+    // and the day panel beside it from `break-day-side`.
+    out property <length> month-cell: 92px;
+    out property <length> month-cell-lines: 104px;
+    out property <length> month-cell-narrow: 54px;
+    out property <length> day-side: 360px;
+    out property <length> break-day: 640px;
+    out property <length> break-day-lines: 900px;
+    out property <length> break-day-side: 1100px;
+    out property <length> day-dot: 8px;
+    out property <length> day-line: 16px;
+    // Settings: the section list stands beside the section from `break-settings` (width without the sidebar) on,
+    // and a row's controls go below its text under `break-setting-row`.
+    out property <length> settings-nav: 240px;
+    out property <length> settings-width: 780px;
+    out property <length> break-settings: 880px;
+    out property <length> break-setting-row: 600px;
+    out property <length> setting-control: 220px;
+    out property <length> setting-segments: 330px;
+    out property <length> path: 280px;
+    out property <length> badge: 180px;
+    out property <length> reader: 680px;
+    out property <length> radius-row: 12px;
+    out property <length> row-inset: 6px;
+    out property <length> mark-medium: 44px;
+    out property <length> check-box: 18px;
+    // The amounts of a statement's rows line up in a column this wide.
+    out property <length> amount-column: 96px;
+    // A statement row's category and menu.
+    out property <length> review-picks: 240px;
+    // The import's steps that are a single form.
+    out property <length> wizard: 720px;
+    // A column of the bank profile's sample table, and its rows.
+    out property <length> sample-column: 184px;
+    // Three page tabs with their German names.
+    out property <length> page-tabs: 380px;
+    out property <length> sample-row: 32px;
+    // The date beside a previewed row.
+    out property <length> date-column: 84px;
+    out property <length> day-cell: 36px;
+    // A day in a month grid, the room between its weeks and the mark under today.
+    out property <length> day-height: 32px;
+    out property <length> week-gap: 2px;
+    out property <length> today-dot: 4px;
+    // Two months side by side from this width of the page on.
+    out property <length> break-range: 700px;
+    out property <length> chip: 24px;
+    out property <length> icon-chip: 12px;
+    out property <length> nav: 244px;
+    out property <length> nav-mini: 68px;
+    out property <length> nav-drawer: 300px;
+    out property <length> break-mini: 1000px;
+    out property <length> break-drawer: 720px;
+    out property <length> mark-nav: 28px;
+    out property <length> text-brand: 17px;
+    out property <length> text-group: 11px;
+    out property <color> scrim: #00000073;
+    out property <length> shadow-blur: 40px;
+    out property <length> shadow-offset: 12px;
+    out property <color> shadow: self.dark ? #00000099 : #11111129;
+}

@@ -1,0 +1,61 @@
+import { Theme } from "tokens.slint";
+
+export component Body inherits Text {
+    color: Theme.fg;
+    font-family: Theme.font;
+    font-size: Theme.text-body;
+    wrap: word-wrap;
+}
+
+export component Caption inherits Body {
+    color: Theme.mut;
+    font-size: Theme.text-caption;
+}
+
+export component Heading inherits Body {
+    font-size: Theme.text-heading;
+    font-weight: Theme.bold;
+}
+
+export component Title inherits Body {
+    font-size: Theme.text-title;
+    font-weight: Theme.bold;
+}
+
+export component Display inherits Body {
+    font-size: Theme.text-display;
+    font-weight: Theme.bold;
+}
+
+// Text worth copying: it can be selected and copied with the keyboard.
+/// A small heading in capitals; screen readers get it as written.
+export component Eyebrow inherits Caption {
+    in property <string> name;
+    text: root.name.to-uppercase();
+    accessible-label: root.name;
+    font-size: Theme.text-group;
+    font-weight: Theme.semibold;
+}
+
+/// What every input shares; size, weight and layout are each one's own.
+export component BaseInput inherits TextInput {
+    color: Theme.fg;
+    font-family: Theme.font;
+    selection-background-color: Theme.accent;
+    selection-foreground-color: Theme.on-accent;
+}
+
+export component Selectable inherits TextInput {
+    read-only: true;
+    single-line: false;
+    wrap: word-wrap;
+    color: Theme.fg;
+    font-family: Theme.font;
+    font-size: Theme.text-body;
+    selection-background-color: Theme.accent;
+    selection-foreground-color: Theme.on-accent;
+    // Nothing is typed here, so the arrow keys leave no caret behind.
+    text-cursor-width: 0;
+    accessible-role: AccessibleRole.text;
+    accessible-label: self.text;
+}
