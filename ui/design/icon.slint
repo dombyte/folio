@@ -1,0 +1,19 @@
+import { Theme } from "tokens.slint";
+
+export component Icon inherits Image {
+    width: Theme.icon;
+    height: Theme.icon;
+    colorize: Theme.fg;
+}
+
+/// An icon on a tile in its category's colour.
+export component IconTile inherits Rectangle {
+    in property <image> icon;
+    in property <bool> coloured;
+    in property <color> tint;
+    width: Theme.control;
+    height: self.width;
+    border-radius: Theme.radius;
+    background: root.coloured ? Theme.category(root.tint).with-alpha(Theme.tint) : Theme.track;
+    Icon { source: root.icon; colorize: root.coloured ? Theme.category(root.tint) : Theme.mut; }
+}

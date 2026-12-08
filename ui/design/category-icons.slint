@@ -1,0 +1,73 @@
+// The icons a category can wear, drawn for Folio. A category stores a name; the app hands over its place here
+// (`CATEGORY_ICONS` in `crates/app/src/shell/transactions.rs`, in the same order).
+import { Dot } from "surface.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "icon.slint";
+
+export global CategoryIcons {
+    out property <[image]> all: [
+        @image-url("../assets/icons/category/cart.svg"),
+        @image-url("../assets/icons/category/home.svg"),
+        @image-url("../assets/icons/category/car.svg"),
+        @image-url("../assets/icons/category/train.svg"),
+        @image-url("../assets/icons/category/cup.svg"),
+        @image-url("../assets/icons/category/heart.svg"),
+        @image-url("../assets/icons/category/gift.svg"),
+        @image-url("../assets/icons/category/bolt.svg"),
+        @image-url("../assets/icons/category/phone.svg"),
+        @image-url("../assets/icons/category/book.svg"),
+        @image-url("../assets/icons/category/plane.svg"),
+        @image-url("../assets/icons/category/ticket.svg"),
+        @image-url("../assets/icons/category/paw.svg"),
+        @image-url("../assets/icons/category/tool.svg"),
+        @image-url("../assets/icons/category/bank.svg"),
+        @image-url("../assets/icons/category/tag.svg"),
+        @image-url("../assets/icons/category/food.svg"),
+        @image-url("../assets/icons/category/bag.svg"),
+        @image-url("../assets/icons/category/shirt.svg"),
+        @image-url("../assets/icons/category/fuel.svg"),
+        @image-url("../assets/icons/category/bike.svg"),
+        @image-url("../assets/icons/category/bus.svg"),
+        @image-url("../assets/icons/category/medical.svg"),
+        @image-url("../assets/icons/category/dumbbell.svg"),
+        @image-url("../assets/icons/category/music.svg"),
+        @image-url("../assets/icons/category/film.svg"),
+        @image-url("../assets/icons/category/game.svg"),
+        @image-url("../assets/icons/category/screen.svg"),
+        @image-url("../assets/icons/category/wifi.svg"),
+        @image-url("../assets/icons/category/drop.svg"),
+        @image-url("../assets/icons/category/flame.svg"),
+        @image-url("../assets/icons/category/leaf.svg"),
+        @image-url("../assets/icons/category/umbrella.svg"),
+        @image-url("../assets/icons/category/school.svg"),
+        @image-url("../assets/icons/category/work.svg"),
+        @image-url("../assets/icons/category/wallet.svg"),
+        @image-url("../assets/icons/category/coins.svg"),
+        @image-url("../assets/icons/category/shield.svg"),
+        @image-url("../assets/icons/category/scissors.svg"),
+        @image-url("../assets/icons/category/globe.svg"),
+    ];
+}
+
+// What leads an entry of a list: an account's kind (0 for none, else one past it), or a category's icon
+// (one past its place in `CategoryIcons.all`, 0 for a dot) in its colour. `under` is the own name of a
+// sub-category, which stands indented below its parent.
+export struct Lead { account: int, category: bool, icon: int, coloured: bool, color: color, under: string }
+
+export component LeadMark inherits Rectangle {
+    in property <Lead> lead;
+    width: Theme.icon;
+    if root.lead.account > 0: Icon {
+        source: root.lead.account == 1 ? Icons.bank : root.lead.account == 2 ? Icons.accounts : root.lead.account == 3 ? Icons.goals : Icons.wallet;
+        colorize: Theme.mut;
+    }
+    if root.lead.category && root.lead.icon > 0: Icon {
+        source: CategoryIcons.all[root.lead.icon - 1];
+        colorize: root.lead.coloured ? Theme.category(root.lead.color) : Theme.mut;
+    }
+    if root.lead.category && root.lead.icon == 0: Dot {
+        width: Theme.space-s;
+        background: root.lead.coloured ? Theme.category(root.lead.color) : Theme.faint;
+    }
+}
