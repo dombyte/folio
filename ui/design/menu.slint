@@ -1,0 +1,243 @@
+import { Shadowed } from "surface.slint";
+import { Press } from "press.slint";
+import { Theme } from "tokens.slint";
+import { Body } from "text.slint";
+import { Icon } from "icon.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Icons } from "icons.slint";
+import { SelectFace } from "select.slint";
+import { SearchField } from "transaction-list.slint";
+import { Lead, LeadMark } from "category-icons.slint";
+
+// Counts the popups that went away: the window takes the keyboard back.
+export global KeyReturn {
+    in-out property <int> wanted;
+}
+
+/// The app answers: Slint cannot search in a string.
+export global MenuSearch {
+    pure callback matches(string, string) -> bool;
+}
+
+component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <Lead> lead;
+    // Shown instead of `text`: a sub-category's own name, indented under its parent.
+    in property <string> under;
+    property <bool> led: root.lead.account > 0 || root.lead.category;
+    // What it does cannot be taken back.
+    in property <bool> danger;
+    in property <bool> current;
+    property <color> ink: root.danger ? Theme.neg : root.current ? Theme.accent : Theme.fg;
+    callback clicked();
+    // Long names wrap: cut off, two sub-categories of one parent would read the same.
+    min-height: max(Theme.control, row.preferred-height);
+    border-radius: Theme.radius;
+    background: touch.has-hover || focus.has-focus ? Theme.nav-hover : transparent;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    row := HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-m;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-s;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; colorize: root.danger ? Theme.neg : Theme.mut; }
+        }
+        if root.under != "": Rectangle { width: Theme.sub-indent; }
+        if root.led: VerticalLayout {
+            alignment: center;
+            LeadMark { lead: root.lead; height: Theme.icon; }
+        }
+        Body {
+            text: root.under != "" ? root.under : root.text;
+            color: root.ink;
+            font-weight: root.current ? Theme.semibold : Theme.regular;
+            vertical-alignment: center;
+            wrap: word-wrap;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
+
+component MenuPanel inherits Shadowed {
+    // Pictures for the fixed entries, and the one among them that removes something.
+    in property <[image]> icons;
+    in property <int> danger: -1;
+    in property <[string]> fixed;
+    in property <[string]> items;
+    // What leads each of the `items`, in their order.
+    in property <[Lead]> leads;
+    in property <int> current;
+    callback picked(int);
+    property <string> query;
+    private property <image> none;
+    private property <Lead> no-lead;
+    // A long list can be searched, unless it is one everybody knows.
+    in property <bool> known;
+    property <bool> long: !root.known && root.fixed.length + root.items.length > 8;
+    pure function shown(item: string) -> bool {
+        return self.query == "" || MenuSearch.matches(item, self.query);
+    }
+    background: Theme.pop;
+    border-color: Theme.line;
+    border-width: Theme.stroke;
+    border-radius: Theme.radius;
+    VerticalLayout {
+        padding: Theme.space-xs;
+        spacing: Theme.space-xs;
+        if root.long: SearchField {
+            min-width: 0;
+            label: @tr("Search");
+            init => { self.focus(); }
+            edited(text) => { root.query = text; }
+        }
+        Flickable {
+            mouse-drag-pan-enabled: false;
+            height: min(entries.preferred-height, Theme.menu-list);
+            content-height: entries.preferred-height;
+            entries := VerticalLayout {
+                for item[index] in root.fixed: VerticalLayout {
+                    if root.shown(item): MenuItem {
+                        text: item;
+                        icon: index < root.icons.length ? root.icons[index] : root.none;
+                        danger: index == root.danger;
+                        current: index == root.current;
+                        clicked => {
+                            root.picked(index);
+                        }
+                    }
+                }
+                for item[index] in root.items: VerticalLayout {
+                    if root.shown(item): MenuItem {
+                        property <Lead> own: index < root.leads.length ? root.leads[index] : root.no-lead;
+                        text: item;
+                        lead: self.own;
+                        // A search shows the full name: the parent may not be among the finds.
+                        under: root.query == "" ? self.own.under : "";
+                        current: root.fixed.length + index == root.current;
+                        clicked => {
+                            root.picked(root.fixed.length + index);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// A button that opens a list below it. `fixed` entries come first; indices count through both.
+export component MenuButton inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <image> icon;
+    in property <ButtonKind> kind: ghost;
+    in property <[string]> fixed;
+    in property <[string]> items;
+    in property <[Lead]> leads;
+    in property <[image]> icons;
+    in property <int> danger: -1;
+    in property <int> current: -1;
+    // For a button that names its choice.
+    in property <bool> chevron;
+    in property <length> text-limit;
+    // For long entries; names the user chose get the wider list too.
+    in property <bool> wide;
+    // No search however long: the same entries every time.
+    in property <bool> known;
+    // The pick opens another popup, which keeps the keyboard.
+    in property <bool> onward;
+    property <length> across: root.wide || root.text-limit > 0 ? Theme.menu-wide : Theme.menu;
+    private property <image> none;
+    callback picked(int);
+    property <bool> open: popup.is-open;
+    // The list went away, and a search field in it with the keyboard.
+    changed open => {
+        if !self.open && !root.onward { KeyReturn.wanted += 1; }
+    }
+
+    width: button.min-width;
+    height: Theme.control;
+    button := Button {
+        width: 100%;
+        text: root.text;
+        label: root.label;
+        icon: root.icon;
+        kind: root.kind;
+        trailing: root.chevron ? Icons.chev : root.none;
+        text-limit: root.text-limit;
+        clicked => { popup.show(); }
+    }
+    popup := PopupWindow {
+        // Ends where the button ends, unless that would start left of the window.
+        x: root.absolute-position.x + root.width < root.across ? 0 : root.width - root.across;
+        y: root.height + Theme.space-xs;
+        width: root.across;
+        // A click into the search field must not close it.
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        MenuPanel {
+            known: root.known;
+            fixed: root.fixed;
+            items: root.items;
+            leads: root.leads;
+            icons: root.icons;
+            danger: root.danger;
+            current: root.current;
+            picked(index) => {
+                root.picked(index);
+                popup.close();
+            }
+        }
+    }
+}
+
+/// A form's field with a list to choose from: bordered and as wide as it is given.
+export component SelectMenu inherits Rectangle {
+    in property <string> label;
+    in property <[string]> fixed;
+    in property <[string]> items;
+    in property <[Lead]> leads;
+    in property <int> current;
+    private property <Lead> no-lead;
+    callback picked(int);
+    property <bool> open: popup.is-open;
+    changed open => {
+        if !self.open { KeyReturn.wanted += 1; }
+    }
+    height: Theme.control;
+    horizontal-stretch: 1;
+    min-width: 0;
+    SelectFace {
+        label: root.label;
+        lead: root.current >= root.fixed.length && root.current - root.fixed.length < root.leads.length ? root.leads[root.current - root.fixed.length] : root.no-lead;
+        text: root.current < root.fixed.length ? root.fixed[root.current] : root.items[root.current - root.fixed.length];
+        clicked => { popup.show(); }
+    }
+    popup := PopupWindow {
+        property <length> across: max(root.width, Theme.menu);
+        x: root.absolute-position.x + root.width < self.across ? 0 : root.width - self.across;
+        y: root.height + Theme.space-xs;
+        width: self.across;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        MenuPanel {
+            fixed: root.fixed;
+            items: root.items;
+            leads: root.leads;
+            current: root.current;
+            picked(index) => {
+                root.picked(index);
+                popup.close();
+            }
+        }
+    }
+}

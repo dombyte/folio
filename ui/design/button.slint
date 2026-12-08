@@ -1,0 +1,158 @@
+import { Press } from "press.slint";
+import { Icon } from "icon.slint";
+import { Body, Caption } from "text.slint";
+import { Theme } from "tokens.slint";
+
+export enum ButtonKind { primary, secondary, ghost, danger }
+
+// The hint under the pointer and where its button ends. Drawn by `HintLayer`: a popup of its own does
+// not show everywhere.
+export global Hovering {
+    in-out property <string> text;
+    in-out property <length> x;
+    in-out property <length> y;
+}
+
+/// A tip beside what it names.
+export component Tip inherits Rectangle {
+    in property <string> text;
+    out property <length> natural: words.preferred-width;
+    width: self.natural;
+    height: words.preferred-height;
+    background: Theme.pop;
+    border-width: Theme.stroke;
+    border-color: Theme.line;
+    border-radius: Theme.radius-small;
+    words := HorizontalLayout {
+        padding: Theme.space-s;
+        Caption { text: root.text; color: Theme.fg; accessible-role: none; }
+    }
+}
+
+/// Lies over a whole window, last, and shows the hint.
+export component HintLayer inherits Rectangle {
+    if Hovering.text != "": Tip {
+        x: max(0, min(parent.width - self.width, Hovering.x - self.width / 2));
+        y: Hovering.y + Theme.space-xs + self.height <= parent.height ? Hovering.y + Theme.space-xs : Hovering.y - Theme.control - Theme.space-xs - self.height;
+        width: min(self.natural, parent.width);
+        text: Hovering.text;
+    }
+}
+
+export component Button inherits Rectangle {
+    in property <string> text;
+    // The accessible name of an icon-only button.
+    in property <string> label: self.text;
+    in property <image> icon;
+    // An icon after the text.
+    in property <image> trailing;
+    // A longer text is cut off with an ellipsis; 0 never cuts.
+    in property <length> text-limit;
+    // Shown on hover, also while disabled.
+    in property <string> hint;
+    in property <ButtonKind> kind: primary;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    property <color> ink: kind == ButtonKind.primary ? Theme.on-accent
+        : kind == ButtonKind.danger ? Theme.neg
+        : kind == ButtonKind.ghost ? Theme.mut : Theme.fg;
+    property <bool> hot: touch.has-hover && enabled;
+
+    height: Theme.control;
+    min-width: root.text == "" ? Theme.control : layout.min-width;
+    horizontal-stretch: 0;
+    border-radius: self.height / 2;
+    background: kind == ButtonKind.primary ? (hot ? Theme.accent.brighter(8%) : Theme.accent)
+        : hot ? Theme.nav-hover
+        : kind == ButtonKind.secondary ? Theme.card : transparent;
+    border-width: focus.has-focus ? Theme.focus
+        : kind == ButtonKind.secondary || kind == ButtonKind.danger ? Theme.stroke : 0;
+    border-color: focus.has-focus ? Theme.fg : Theme.c2;
+    opacity: enabled ? 1 : 0.5;
+
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.hint;
+    accessible-enabled: root.enabled;
+    accessible-action-default => {
+        if root.enabled {
+            root.clicked();
+        }
+    }
+
+    layout := HorizontalLayout {
+        padding-left: root.text == "" ? 0 : Theme.space-m;
+        padding-right: root.text == "" ? 0 : Theme.space-m;
+        spacing: Theme.space-s;
+        alignment: center;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; colorize: root.ink; }
+        }
+        if root.text != "": Body {
+            text: root.text;
+            color: root.ink;
+            font-weight: Theme.semibold;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            overflow: elide;
+            min-width: root.text-limit > 0 ? min(self.preferred-width, root.text-limit) : self.preferred-width;
+            max-width: self.min-width;
+            accessible-role: none;
+        }
+        if root.trailing.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.trailing; colorize: root.ink; width: Theme.icon-chip + Theme.space-xs / 2; height: self.width; }
+        }
+    }
+
+    // A disabled button listens too, for its hint.
+    touch := TouchArea {
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => {
+            if root.enabled {
+                Hovering.text = "";
+                root.clicked();
+            }
+        }
+        changed has-hover => {
+            if !self.has-hover && Hovering.text == root.hint { Hovering.text = ""; }
+        }
+    }
+    Timer {
+        interval: 400ms;
+        running: root.hint != "" && touch.has-hover && Hovering.text != root.hint;
+        triggered => {
+            Hovering.x = root.absolute-position.x + root.width / 2;
+            Hovering.y = root.absolute-position.y + root.height;
+            Hovering.text = root.hint;
+        }
+    }
+    focus := Press { enabled: root.enabled; press => { root.clicked(); } }
+}
+
+export component LinkButton inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.accent;
+    callback clicked();
+    height: label.preferred-height;
+    width: label.preferred-width;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    label := Body {
+        text: root.text;
+        color: root.ink;
+        font-weight: focus.has-focus ? Theme.bold : Theme.medium;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}

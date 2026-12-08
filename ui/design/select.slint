@@ -1,0 +1,48 @@
+// The face of a field that opens a list or a calendar.
+import { Press } from "press.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Body } from "text.slint";
+import { Icon } from "icon.slint";
+import { Lead, LeadMark } from "category-icons.slint";
+
+export component SelectFace inherits Rectangle {
+    in property <string> text;
+    in property <string> label;
+    in property <image> icon;
+    in property <Lead> lead;
+    callback clicked();
+    height: Theme.control;
+    border-radius: Theme.radius;
+    background: Theme.card;
+    border-width: focus.has-focus ? Theme.focus : Theme.stroke;
+    border-color: focus.has-focus ? Theme.accent : touch.has-hover ? Theme.c2 : Theme.line;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.text;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-s + Theme.space-xs;
+        spacing: Theme.space-s;
+        if root.icon.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; colorize: Theme.mut; }
+        }
+        if root.lead.account > 0 || root.lead.category: VerticalLayout {
+            alignment: center;
+            LeadMark { lead: root.lead; height: Theme.icon; }
+        }
+        Body { text: root.text; min-width: 0; horizontal-stretch: 1; wrap: no-wrap; overflow: elide; vertical-alignment: center; accessible-role: none; }
+        VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.chev; colorize: Theme.mut; width: Theme.icon-chip + Theme.space-xs / 2; height: self.width; }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
