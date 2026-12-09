@@ -1,0 +1,429 @@
+// The overview's and the reports' charts. Rust hands over shapes and fractions; labels are put together here.
+import { Dot, Shadowed } from "surface.slint";
+import { Theme } from "tokens.slint";
+import { Body, Caption, Title, Selectable } from "text.slint";
+import { Dates } from "dates.slint";
+
+// One column pair: its first day as year * 512 + month * 32 + day, and two heights as fractions of the axis.
+export struct BarPair { date: int, monthly: bool, yearly: bool, with-year: bool, first: float, second: float, first-text: string, second-text: string, net-text: string }
+
+// A gridline at a fraction of the axis. `scale`: what the number counts in, 0 ones, 1 thousands, 2 millions.
+export struct ChartTick { at: float, text: string, scale: int }
+
+// A point of a line: its day as year * 512 + month * 32 + day, how its stretch is named (0 a day, 1 a month,
+// 2 a month of a named year, 3 a year, 4 a day of a named year), its height as a fraction of the axis and its value. `unit`: 0 written
+// out already, 1 a percentage, 2 there is none.
+export struct LinePoint { date: int, kind: int, at: float, text: string, unit: int }
+
+// A line through evenly spaced points, drawn in a square of side 1000; `area` fills below it.
+export struct LinePlot { line: string, area: string, points: [LinePoint], ticks: [ChartTick] }
+
+global Names {
+    public pure function tick(tick: ChartTick) -> string {
+        return tick.scale == 1 ? @tr("axis" => "{}k", tick.text) : tick.scale == 2 ? @tr("axis" => "{}M", tick.text) : tick.text;
+    }
+    public pure function value(point: LinePoint) -> string {
+        return point.unit == 1 ? @tr("{} %", point.text) : point.unit == 2 ? "–" : point.text;
+    }
+    public pure function of(date: int, kind: int) -> string {
+        return kind == 4 ? @tr("date" => "{0} {1} {2}", mod(date, 32), Dates.short-month(floor(mod(date, 512) / 32)), floor(date / 512)) : kind == 3 ? "" + floor(date / 512)
+            : kind == 2 ? @tr("month" => "{0} {1}", Dates.short-month(floor(mod(date, 512) / 32)), floor(date / 512))
+            : kind == 1 ? Dates.short-month(floor(mod(date, 512) / 32))
+            : @tr("day" => "{0} {1}", mod(date, 32), Dates.short-month(floor(mod(date, 512) / 32)));
+    }
+}
+
+/// What the pointer is on, drawn in the chart itself: a popup of its own does not show everywhere.
+// Fills the plot, which counts 1000 by 1000: a line, unless it sets a fill.
+component PlotPath inherits Path {
+    width: 100%;
+    height: 100%;
+    viewbox-width: 1000;
+    viewbox-height: 1000;
+    fit: fill;
+    stroke-width: Theme.focus;
+    stroke-line-cap: round;
+    stroke-line-join: round;
+    fill: transparent;
+}
+
+component Hint inherits Shadowed {
+    in property <[string]> lines;
+    width: texts.preferred-width;
+    height: texts.preferred-height;
+    background: Theme.pop;
+    border-color: Theme.line;
+    border-width: Theme.stroke;
+    border-radius: Theme.space-xs;
+    texts := VerticalLayout {
+        padding: Theme.space-s;
+        for line[index] in root.lines: Caption {
+            text: line;
+            color: index == 0 ? Theme.mut : Theme.fg;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+}
+
+/// The gridlines of an axis with their values at the left.
+component Gridlines inherits Rectangle {
+    in property <[ChartTick]> ticks;
+    in property <length> head;
+    property <length> room: self.height - 2 * root.head;
+    for tick in root.ticks: Rectangle {
+        y: root.head + (1 - tick.at) * root.room;
+        x: Theme.axis;
+        width: parent.width - Theme.axis;
+        height: Theme.stroke;
+        background: Theme.line;
+    }
+    for tick in root.ticks: Caption {
+        x: 0;
+        y: root.head + (1 - tick.at) * root.room - self.height / 2;
+        width: Theme.axis - Theme.space-s;
+        text: Names.tick(tick);
+        wrap: no-wrap;
+        overflow: elide;
+        accessible-role: none;
+    }
+}
+
+/// A line over time with both axes; the point under the pointer is marked and named.
+export component TrendChart inherits VerticalLayout {
+    in property <LinePlot> plot;
+    in property <string> name;
+    in property <color> ink: Theme.accent;
+    in property <length> tall: Theme.chart;
+    property <int> count: root.plot.points.length;
+    property <length> head: Theme.space-s;
+    // As many dates as fit without touching, the first and the last among them.
+    property <int> labels: min(root.count, max(2, floor((self.width - Theme.axis) / (Theme.axis-label * 1.6))));
+    spacing: Theme.space-xs;
+    horizontal-stretch: 1;
+    min-width: 0;
+    preferred-width: 0;
+    area := Rectangle {
+        height: root.tall;
+        accessible-role: AccessibleRole.image;
+        accessible-label: root.name;
+        accessible-description: root.count == 0 ? "" : Names.value(root.plot.points[root.count - 1]);
+        Gridlines { width: 100%; height: 100%; ticks: root.plot.ticks; head: root.head; }
+        inner := Rectangle {
+            x: Theme.axis;
+            y: root.head;
+            width: parent.width - Theme.axis;
+            height: parent.height - 2 * root.head;
+            property <int> over: !touch.has-hover || root.count == 0 ? -1
+                : max(0, min(root.count - 1, round(touch.mouse-x / self.width * (root.count - 1))));
+            PlotPath {
+                commands: root.plot.area;
+                fill: @linear-gradient(180deg, root.ink.with-alpha(0.22) 0%, root.ink.with-alpha(0) 100%);
+                // The path is fitted inside its line width, which the filled area must not be.
+                stroke-width: 0;
+            }
+            PlotPath {
+                commands: root.plot.line;
+                stroke: root.ink;
+            }
+            touch := TouchArea { }
+            if inner.over >= 0: Rectangle {
+                property <LinePoint> point: root.plot.points[inner.over];
+                property <length> across: root.count < 2 ? parent.width / 2 : inner.over / (root.count - 1) * parent.width;
+                property <length> down: (1 - self.point.at) * parent.height;
+                Rectangle { x: parent.across; width: Theme.stroke; background: Theme.faint; }
+                Dot {
+                    x: parent.across - self.width / 2;
+                    y: parent.down - self.height / 2;
+                    width: Theme.chart-dot;
+                    background: Theme.card;
+                    border-color: root.ink;
+                    border-width: Theme.focus;
+                }
+                hint := Hint {
+                    x: max(0, min(parent.width - self.width, parent.across - self.width / 2));
+                    y: parent.down > self.height + Theme.space-s ? parent.down - self.height - Theme.space-s : parent.down + Theme.space-s;
+                    lines: [Names.of(parent.point.date, parent.point.kind), Names.value(parent.point)];
+                }
+            }
+        }
+    }
+    Rectangle {
+        height: probe.preferred-height;
+        probe := Caption { visible: false; text: "0"; accessible-role: none; }
+        for slot in root.labels: Caption {
+            property <int> at: root.labels < 2 ? root.count - 1 : round(slot * (root.count - 1) / (root.labels - 1));
+            property <LinePoint> point: root.plot.points[self.at];
+            x: max(0, min(parent.width - self.width, Theme.axis + (root.count < 2 ? 0.5 : self.at / (root.count - 1)) * (parent.width - Theme.axis) - self.width / 2));
+            width: self.preferred-width;
+            text: Names.of(self.point.date, self.point.kind);
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+}
+
+component Column inherits Rectangle {
+    in property <BarPair> pair;
+    in property <string> label;
+    in property <string> first-name;
+    in property <string> second-name;
+    // Where zero is, as a fraction of the axis from below.
+    in property <float> zero;
+    // Lines are drawn instead.
+    in property <bool> bare;
+    // Without a name for the second there is one column, in the middle.
+    property <bool> single: root.second-name == "";
+    property <length> bar: min(Theme.bar-wide, self.width * (root.single ? 0.5 : 0.3));
+    out property <bool> over: touch.has-hover;
+    horizontal-stretch: 1;
+    preferred-width: 0;
+    min-width: 0;
+    background: touch.has-hover ? Theme.nav-hover : transparent;
+    border-radius: Theme.radius-small;
+    accessible-role: AccessibleRole.image;
+    accessible-label: root.label;
+    accessible-description: root.first-name + " " + root.pair.first-text
+        + (root.single ? "" : ", " + root.second-name + " " + root.pair.second-text);
+    Rectangle {
+        x: root.single ? (parent.width - self.width) / 2 : parent.width / 2 - self.width - Theme.stroke;
+        // A negative one hangs from zero.
+        y: parent.height * (1 - root.zero) - (root.pair.first > 0 ? self.height : 0);
+        width: root.bar;
+        visible: !root.bare;
+        height: parent.height * abs(root.pair.first);
+        background: Theme.accent;
+        border-radius: Theme.space-xs;
+    }
+    Rectangle {
+        x: parent.width / 2 + Theme.stroke;
+        y: parent.height * (1 - root.zero) - self.height;
+        width: root.bar;
+        visible: !root.bare && !root.single;
+        height: parent.height * root.pair.second;
+        background: Theme.c2;
+        border-radius: Theme.space-xs;
+    }
+    touch := TouchArea { }
+}
+
+/// Two columns per stretch of time over gridlines, with a legend below. With a `net-name`, a line runs
+/// through the net of each stretch.
+export component PairChart inherits VerticalLayout {
+    in property <[BarPair]> columns;
+    in property <[ChartTick]> ticks;
+    in property <string> first-name;
+    in property <string> second-name;
+    in property <string> net-name;
+    in property <string> net-line;
+    in property <float> zero;
+    // Lines through the two values of each stretch, in a square of side 1000; with them there are no columns.
+    in property <string> first-line;
+    in property <string> second-line;
+    // The column under the pointer.
+    property <int> over: -1;
+    // Room above the top gridline for its label.
+    property <length> head: Theme.space-s;
+    // Every how many columns get a label, so that labels never touch.
+    property <int> every: max(1, ceil(root.columns.length / max(1, floor((self.width - Theme.axis) / Theme.axis-label))));
+    pure function name(pair: BarPair) -> string {
+        return Names.of(pair.date, pair.yearly ? 3 : pair.with-year ? 2 : pair.monthly ? 1 : 0);
+    }
+    changed columns => { self.over = -1; }
+    spacing: Theme.space-xs;
+    horizontal-stretch: 1;
+    plot := Rectangle {
+        height: Theme.chart;
+        Gridlines { width: 100%; height: 100%; ticks: root.ticks; head: root.head; }
+        inner := Rectangle {
+            x: Theme.axis;
+            y: root.head;
+            width: parent.width - Theme.axis;
+            height: parent.height - 2 * root.head;
+            HorizontalLayout {
+                for pair[index] in root.columns: Column {
+                    pair: pair;
+                    label: root.name(pair);
+                    first-name: root.first-name;
+                    second-name: root.second-name;
+                    zero: root.zero;
+                    bare: root.first-line != "";
+                    changed over => {
+                        if self.over { root.over = index; } else if root.over == index { root.over = -1; }
+                    }
+                }
+            }
+            for line[index] in root.first-line == "" ? [] : [root.first-line, root.second-line]: PlotPath {
+                commands: line;
+                stroke: index == 0 ? Theme.accent : Theme.c2;
+            }
+            if root.net-line != "": PlotPath {
+                commands: root.net-line;
+                stroke: Theme.fg;
+            }
+            if root.over >= 0 && root.over < root.columns.length: Hint {
+                property <BarPair> pair: root.columns[root.over];
+                property <length> middle: (root.over + 0.5) / root.columns.length * parent.width;
+                // Beside the column, so that it stays in view.
+                x: self.middle + Theme.space-m + self.width <= parent.width ? self.middle + Theme.space-m : self.middle - Theme.space-m - self.width;
+                y: 0;
+                lines: root.second-name == "" ? [root.name(self.pair), root.first-name + " " + self.pair.first-text]
+                    : root.net-name == ""
+                    ? [root.name(self.pair), root.first-name + " " + self.pair.first-text, root.second-name + " " + self.pair.second-text]
+                    : [root.name(self.pair), root.first-name + " " + self.pair.first-text, root.second-name + " " + self.pair.second-text,
+                       root.net-name + " " + self.pair.net-text];
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-left: Theme.axis;
+        for pair[index] in root.columns: Rectangle {
+            horizontal-stretch: 1;
+            preferred-width: 0;
+            min-width: 0;
+            height: probe.preferred-height;
+            probe := Caption { visible: false; text: "0"; accessible-role: none; }
+            if mod(index, root.every) == 0: Caption {
+                x: (parent.width - self.width) / 2;
+                width: self.preferred-width;
+                text: root.name(pair);
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+    // One series needs no legend.
+    if root.second-name != "": HorizontalLayout {
+        spacing: Theme.space-m;
+        padding-top: Theme.space-xs;
+        alignment: start;
+        for entry[index] in root.net-name == "" ? [root.first-name, root.second-name] : [root.first-name, root.second-name, root.net-name]: HorizontalLayout {
+            spacing: Theme.space-s;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: Theme.space-s;
+                    height: index == 2 ? Theme.focus : self.width;
+                    border-radius: self.height / 2;
+                    background: index == 0 ? Theme.accent : index == 1 ? Theme.c2 : Theme.fg;
+                }
+            }
+            Caption { text: entry; }
+        }
+    }
+}
+
+/// A share of something as a bar.
+export component Meter inherits Rectangle {
+    in property <float> fraction;
+    in property <color> ink: Theme.accent;
+    height: Theme.meter;
+    min-width: 0;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    background: Theme.track;
+    border-radius: self.height / 2;
+    Rectangle {
+        x: 0;
+        width: root.fraction > 0 ? max(parent.height, parent.width * min(1, root.fraction)) : 0;
+        background: root.ink;
+        border-radius: self.height / 2;
+    }
+}
+
+// A slice of a ring, from and to as fractions of the whole turn.
+export struct Slice { from: float, to: float, coloured: bool, color: color }
+
+component Arc inherits Path {
+    in property <Slice> slice;
+    in property <bool> faded;
+    in property <bool> picked;
+    // The pointer's place on the ring as a fraction of the turn; below zero when it is not on the ring.
+    in property <float> pointer;
+    out property <bool> under: root.pointer >= root.slice.from && root.pointer < root.slice.to;
+    // A gap between neighbours; a lone slice stops just short of closing, a full arc draws nothing.
+    property <float> turn: max(0.001, min(0.9999, root.slice.to - root.slice.from - 0.006));
+    property <angle> start: root.slice.from * 360deg;
+    property <angle> end: self.start + self.turn * 360deg;
+    property <float> middle: self.width / 1px / 2;
+    // Room is left for the picked slice to grow into.
+    property <float> radius: self.middle - Theme.donut-stroke / 1px / 2 - Theme.donut-grow / 1px;
+    viewbox-width: self.width / 1px;
+    viewbox-height: self.height / 1px;
+    stroke: root.slice.coloured ? Theme.category(root.slice.color) : Theme.faint;
+    opacity: root.faded ? 0.3 : 1;
+    stroke-width: root.picked ? Theme.donut-stroke + Theme.donut-grow : Theme.donut-stroke;
+    animate opacity, stroke-width { duration: Theme.motion; easing: ease; }
+    fill: transparent;
+    MoveTo { x: root.middle + root.radius * sin(root.start); y: root.middle - root.radius * cos(root.start); }
+    ArcTo {
+        radius-x: root.radius;
+        radius-y: root.radius;
+        x: root.middle + root.radius * sin(root.end);
+        y: root.middle - root.radius * cos(root.end);
+        sweep: true;
+        large-arc: root.turn > 0.5;
+    }
+}
+
+/// Shares of a whole as a ring with the whole in its middle. `hovered` is the slice picked out, by the
+/// pointer here or from outside; the others fade, and `value` and `caption` are expected to name it.
+export component Donut inherits Rectangle {
+    in property <[Slice]> slices;
+    in property <string> value;
+    in property <string> caption;
+    in-out property <int> hovered: -1;
+    property <length> dx: touch.mouse-x - self.width / 2;
+    property <length> dy: touch.mouse-y - self.height / 2;
+    property <length> out: sqrt(self.dx / 1px * (self.dx / 1px) + self.dy / 1px * (self.dy / 1px)) * 1px;
+    property <float> pointer: !touch.has-hover || self.out > self.width / 2 || self.out < self.width / 2 - Theme.donut-stroke * 1.5 ? -1
+        : mod(atan2(self.dx / 1px, -self.dy / 1px) / 360deg + 1, 1);
+    width: Theme.donut;
+    height: Theme.donut;
+    accessible-role: AccessibleRole.image;
+    accessible-label: root.caption + " " + root.value;
+    for slice[index] in root.slices: Arc {
+        width: root.width;
+        height: root.height;
+        slice: slice;
+        pointer: root.pointer;
+        faded: root.hovered >= 0 && root.hovered != index;
+        picked: root.hovered == index;
+        changed under => {
+            if self.under { root.hovered = index; } else if root.hovered == index { root.hovered = -1; }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        padding: Theme.donut-stroke;
+        Title { text: root.value; font-size: Theme.text-brand; horizontal-alignment: center; min-width: 0; overflow: elide; accessible-role: none; }
+        Caption { text: root.caption; horizontal-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+    }
+    touch := TouchArea { }
+}
+
+/// A row of a table: the first cell reads from the left and takes more room, figures from the right.
+/// `tone` colours the last cell: 0 plain, 1 good, 2 bad.
+export component TableLine inherits HorizontalLayout {
+    in property <[string]> cells;
+    in property <bool> head;
+    in property <bool> total;
+    in property <int> tone;
+    spacing: Theme.space-s;
+    padding-top: Theme.space-xs;
+    padding-bottom: Theme.space-xs;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.cells[0];
+    for cell[index] in root.cells: Selectable {
+        text: cell;
+        horizontal-stretch: index == 0 ? 3 : 2;
+        preferred-width: 0;
+        min-width: 0;
+        horizontal-alignment: index == 0 ? left : right;
+        color: root.head ? Theme.mut : index == root.cells.length - 1 && root.tone == 1 ? Theme.pos
+            : index == root.cells.length - 1 && root.tone == 2 ? Theme.neg : Theme.fg;
+        font-weight: root.head || root.total ? Theme.semibold : Theme.regular;
+        accessible-role: AccessibleRole.text;
+        accessible-label: cell;
+    }
+}

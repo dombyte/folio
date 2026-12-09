@@ -1,0 +1,35 @@
+// Month names, and dates put together from their parts: Rust passes numbers only.
+export global Dates {
+    public pure function month(m: int) -> string {
+        return m == 1 ? @tr("January") : m == 2 ? @tr("February") : m == 3 ? @tr("March") : m == 4 ? @tr("April")
+            : m == 5 ? @tr("May") : m == 6 ? @tr("June") : m == 7 ? @tr("July") : m == 8 ? @tr("August")
+            : m == 9 ? @tr("September") : m == 10 ? @tr("October") : m == 11 ? @tr("November") : @tr("December");
+    }
+    public pure function short-month(m: int) -> string {
+        return m == 1 ? @tr("Jan") : m == 2 ? @tr("Feb") : m == 3 ? @tr("Mar") : m == 4 ? @tr("Apr")
+            : m == 5 ? @tr("May") : m == 6 ? @tr("Jun") : m == 7 ? @tr("Jul") : m == 8 ? @tr("Aug")
+            : m == 9 ? @tr("Sep") : m == 10 ? @tr("Oct") : m == 11 ? @tr("Nov") : @tr("Dec");
+    }
+    // The date format of the settings: 0 `dd.mm.yyyy`, 1 `yyyy-mm-dd`, 2 `dd/mm/yyyy`, 3 `mm/dd/yyyy`.
+    in property <int> style;
+    pure function two(n: int) -> string {
+        return n < 10 ? "0" + n : "" + n;
+    }
+    // A day without its year, as the format writes it.
+    public pure function day-month(day: int, month: int) -> string {
+        return self.style == 1 ? self.two(month) + "-" + self.two(day) : self.style == 2 ? self.two(day) + "/" + self.two(month)
+            : self.style == 3 ? self.two(month) + "/" + self.two(day) : self.two(day) + "." + self.two(month) + ".";
+    }
+    public pure function long(day: int, month: int, year: int) -> string {
+        return self.style == 1 ? year + "-" + self.day-month(day, month) : self.style == 0 ? self.day-month(day, month) + year
+            : self.day-month(day, month) + "/" + year;
+    }
+    // A day as one number, year * 512 + month * 32 + day.
+    public pure function short(key: int) -> string {
+        return self.long(mod(key, 32), floor(mod(key, 512) / 32), floor(key / 512));
+    }
+    // From one day to another.
+    public pure function span(from: int, to: int) -> string {
+        return from == to ? self.short(from) : @tr("{0} – {1}", self.short(from), self.short(to));
+    }
+}

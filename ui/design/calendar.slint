@@ -1,0 +1,90 @@
+// The calendar's month grid: a day with dots or short lines for what happens on it.
+import { Dot } from "surface.slint";
+import { Press } from "press.slint";
+import { Theme } from "tokens.slint";
+import { Body, Caption } from "text.slint";
+
+/// `kind`: 0 recorded, 1 planned, 2 a notice deadline.
+export component DayDot inherits Dot {
+    in property <int> kind;
+    width: Theme.day-dot;
+    background: root.kind == 0 ? Theme.mut : root.kind == 2 ? Theme.warn : transparent;
+    border-width: root.kind == 1 ? Theme.focus : 0;
+    border-color: Theme.accent;
+}
+
+export struct DayLine { kind: int, text: string }
+
+/// `lines`: the first things of the day, `more` how many are left out; `dots` stands in where lines
+/// do not fit. `label` names the day for screen readers.
+export component DayCell inherits Rectangle {
+    in property <string> day;
+    in property <bool> today;
+    in property <bool> selected;
+    // A day of the month before or after.
+    in property <bool> outside;
+    // 0 narrow, 1 dots and the day's net, 2 lines.
+    in property <int> room: 1;
+    in property <[DayLine]> lines;
+    in property <int> more;
+    in property <[int]> dots;
+    in property <string> net;
+    in property <bool> positive;
+    in property <string> label;
+    callback clicked();
+    min-width: 0;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    min-height: root.room == 2 ? Theme.month-cell-lines : root.room == 1 ? Theme.month-cell : Theme.month-cell-narrow;
+    clip: true;
+    border-radius: Theme.radius;
+    border-width: focus.has-focus ? Theme.focus : root.selected ? Theme.focus : Theme.stroke;
+    border-color: focus.has-focus || root.selected ? Theme.accent : touch.has-hover ? Theme.faint : Theme.line;
+    background: root.selected ? Theme.card : Theme.bg;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.selected;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    focus := Press { press => { root.clicked(); } }
+    VerticalLayout {
+        padding: root.room == 0 ? Theme.space-xs : Theme.space-s;
+        spacing: Theme.space-xs;
+        alignment: start;
+        opacity: root.outside ? 0.45 : 1;
+        HorizontalLayout {
+            alignment: start;
+            Dot {
+                width: Theme.chip;
+                background: root.today ? Theme.accent : transparent;
+                Body { text: root.day; color: root.today ? Theme.on-accent : Theme.fg; font-weight: Theme.semibold; horizontal-alignment: center; vertical-alignment: center; accessible-role: none; }
+            }
+        }
+        if root.room < 2: HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-xs;
+            height: Theme.day-dot;
+            for kind in root.dots: DayDot { kind: kind; }
+        }
+        if root.room == 2: VerticalLayout {
+            for line in root.lines: HorizontalLayout {
+                height: Theme.day-line;
+                spacing: Theme.space-xs;
+                VerticalLayout { alignment: center; DayDot { kind: line.kind; } }
+                Caption { text: line.kind == 2 ? @tr("Cancel {}", line.text) : line.text; color: Theme.fg; wrap: no-wrap; overflow: elide; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; accessible-role: none; }
+            }
+            if root.more > 0: Caption { text: @tr("+{} more", root.more); wrap: no-wrap; accessible-role: none; }
+        }
+        if root.room > 0 && root.net != "": Caption {
+            text: root.net;
+            color: root.positive ? Theme.pos : Theme.mut;
+            font-weight: Theme.semibold;
+            wrap: no-wrap;
+            overflow: elide;
+            min-width: 0;
+            accessible-role: none;
+        }
+    }
+}

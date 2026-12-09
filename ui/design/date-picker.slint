@@ -1,0 +1,315 @@
+// A month to pick a range of days from. Days are numbers: year * 512 + month * 32 + day.
+import { Dot, Shadowed } from "surface.slint";
+import { Press } from "press.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Body, Caption } from "text.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Dates } from "dates.slint";
+import { SelectFace } from "select.slint";
+import { MenuButton, KeyReturn } from "menu.slint";
+
+export struct Month {
+    year: int,
+    month: int,
+    // Empty cells before the first day; weeks start on Monday.
+    lead: int,
+    days: int,
+}
+
+component Day inherits Rectangle {
+    in property <int> number;
+    in property <string> label;
+    // The first and the last day of what is picked; one day can be both.
+    in property <bool> start;
+    in property <bool> last;
+    in property <bool> between;
+    in property <bool> today;
+    callback clicked();
+    out property <bool> hovered: touch.has-hover;
+    property <bool> end: root.start || root.last;
+    // A range is one band: its days join, and only its two ends are round. A pointed day stands out round.
+    property <bool> joins-left: (root.between && !touch.has-hover) || (root.last && !root.start);
+    property <bool> joins-right: (root.between && !touch.has-hover) || (root.start && !root.last);
+    width: Theme.day-cell;
+    height: Theme.day-height;
+    border-top-left-radius: root.joins-left ? 0 : Theme.radius-small;
+    border-bottom-left-radius: self.border-top-left-radius;
+    border-top-right-radius: root.joins-right ? 0 : Theme.radius-small;
+    border-bottom-right-radius: self.border-top-right-radius;
+    background: root.end ? Theme.accent : touch.has-hover ? Theme.nav-hover : root.between ? Theme.accent-soft : transparent;
+    border-width: focus.has-focus ? Theme.focus : 0;
+    border-color: Theme.fg;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.end || root.between;
+    accessible-action-default => { root.clicked(); }
+    Body {
+        width: 100%;
+        height: 100%;
+        text: root.number;
+        color: root.end ? Theme.on-accent : Theme.fg;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        accessible-role: none;
+    }
+    if root.today: Dot {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - Theme.stroke;
+        width: Theme.today-dot;
+        background: root.end ? Theme.on-accent : Theme.accent;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
+
+export component MonthGrid inherits VerticalLayout {
+    in property <Month> month;
+    in property <int> today;
+    // The picked range; `to` is 0 while only its start is picked.
+    in property <int> from;
+    in property <int> to;
+    // The day under the pointer: until the end is picked, the range follows it.
+    in-out property <int> hover;
+    callback picked(int);
+    property <int> base: month.year * 512 + month.month * 32;
+    property <int> other: root.to != 0 ? root.to : root.from == 0 ? 0 : root.hover != 0 ? root.hover : root.from;
+    property <int> first: min(root.from, root.other);
+    property <int> last: max(root.from, root.other);
+    width: 7 * Theme.day-cell;
+    spacing: Theme.space-xs;
+    // As tall as the arrows beside it.
+    Body { height: Theme.control; text: @tr("{0} {1}", Dates.month(root.month.month), root.month.year); font-weight: Theme.semibold; horizontal-alignment: center; vertical-alignment: center; }
+    HorizontalLayout {
+        for name in [@tr("Mon"), @tr("Tue"), @tr("Wed"), @tr("Thu"), @tr("Fri"), @tr("Sat"), @tr("Sun")]: Caption {
+            width: Theme.day-cell;
+            text: name;
+            horizontal-alignment: center;
+            color: Theme.faint;
+        }
+    }
+    // Always six weeks, so paging never changes the height.
+    Rectangle {
+        property <length> week: Theme.day-height + Theme.week-gap;
+        height: 6 * self.week;
+        for i in root.month.days: Day {
+            property <int> key: root.base + i + 1;
+            x: mod(root.month.lead + i, 7) * Theme.day-cell;
+            y: floor((root.month.lead + i) / 7) * parent.week;
+            number: i + 1;
+            label: Dates.long(i + 1, root.month.month, root.month.year);
+            start: root.from != 0 && self.key == root.first;
+            last: root.from != 0 && self.key == root.last;
+            between: root.from != 0 && self.key > root.first && self.key < root.last;
+            today: self.key == root.today;
+            changed hovered => {
+                if self.hovered { root.hover = self.key; }
+            }
+            clicked => { root.picked(self.key); }
+        }
+    }
+}
+
+component Picked inherits Body {
+    in property <int> from;
+    in property <int> to;
+    text: @tr("{0} – {1}", root.from == 0 ? @tr("Start") : Dates.short(root.from), root.to == 0 ? @tr("End") : Dates.short(root.to));
+    font-weight: Theme.semibold;
+}
+
+/// Two months, or one where room is short, to pick a range from. Goes into a popup.
+export component RangePanel inherits Shadowed {
+    in property <[Month]> months;
+    in property <bool> two;
+    in property <int> today;
+    in property <int> from;
+    in property <int> to;
+    callback page(int);
+    callback picked(int);
+    callback apply();
+    callback cancel();
+    property <int> hover;
+    width: (root.two ? 14 : 7) * Theme.day-cell + (root.two ? Theme.space-l : 0) + 2 * Theme.space-m;
+    height: panel.preferred-height;
+    background: Theme.pop;
+    border-color: Theme.line;
+    border-width: Theme.stroke;
+    border-radius: Theme.radius-card;
+    accessible-role: groupbox;
+    accessible-label: @tr("Custom range");
+    panel := VerticalLayout {
+        padding: Theme.space-m;
+        spacing: Theme.space-s;
+        Rectangle {
+            height: grids.preferred-height;
+            grids := HorizontalLayout {
+                for month[index] in root.months: VerticalLayout {
+                    padding-left: index > 0 && root.two ? Theme.space-l : 0;
+                    if index == 0 || root.two: MonthGrid {
+                        month: month;
+                        today: root.today;
+                        from: root.from;
+                        to: root.to;
+                        hover <=> root.hover;
+                        picked(key) => { root.picked(key); }
+                    }
+                }
+            }
+            Button { x: 0; y: 0; width: Theme.control; height: Theme.control; icon: Icons.chev-left; label: @tr("Previous month"); kind: ghost; clicked => { root.page(-1); } }
+            Button { x: parent.width - self.width; y: 0; width: Theme.control; height: Theme.control; icon: Icons.chev-right; label: @tr("Next month"); kind: ghost; clicked => { root.page(1); } }
+        }
+        Rectangle { height: Theme.stroke; background: Theme.line; }
+        // Beside the buttons where two months give the room, else above them.
+        if root.two: HorizontalLayout {
+            spacing: Theme.space-s;
+            VerticalLayout { alignment: center; horizontal-stretch: 1; Picked { from: root.from; to: root.to; } }
+            Button { text: @tr("Cancel"); kind: ghost; clicked => { root.cancel(); } }
+            Button { text: @tr("Apply"); enabled: root.from != 0; clicked => { root.apply(); } }
+        }
+        if !root.two: Picked { from: root.from; to: root.to; horizontal-alignment: center; }
+        if !root.two: HorizontalLayout {
+            alignment: end;
+            spacing: Theme.space-s;
+            Button { text: @tr("Cancel"); kind: ghost; clicked => { root.cancel(); } }
+            Button { text: @tr("Apply"); enabled: root.from != 0; clicked => { root.apply(); } }
+        }
+    }
+}
+
+/// The period menu: named periods, then a range picked in a popup. `period` past the named ones is that
+/// range, from `custom-from` to `custom-to`.
+export component PeriodButton inherits Rectangle {
+    in property <[string]> periods;
+    in property <int> period;
+    in property <int> custom-from;
+    in property <int> custom-to;
+    in property <bool> two-months;
+    // Where the page ends, as the window counts.
+    in property <length> edge;
+    // The picker's months and the range picked in it so far.
+    in property <[Month]> months;
+    in property <int> today;
+    in property <int> from;
+    in property <int> to;
+    callback picked(int);
+    callback open-range(bool);
+    callback page-range(int);
+    callback pick-day(int);
+    callback apply();
+    // Opened a step after the menu has closed: one popup must not open from inside another.
+    property <bool> wanted;
+    property <bool> open: range.is-open;
+    // The picker ends where the button ends, but stays inside the window.
+    property <length> across: (root.two-months ? 14 : 7) * Theme.day-cell + (root.two-months ? Theme.space-l : 0) + 2 * Theme.space-m;
+    width: pick.width;
+    height: Theme.control;
+    changed wanted => {
+        if self.wanted {
+            self.wanted = false;
+            root.open-range(root.two-months);
+            range.show();
+        }
+    }
+    changed open => {
+        if !self.open { KeyReturn.wanted += 1; }
+    }
+    pick := MenuButton {
+        kind: secondary;
+        chevron: true;
+        icon: Icons.calendar;
+        label: @tr("Period");
+        text: root.period < root.periods.length ? root.periods[root.period] : Dates.span(root.custom-from, root.custom-to);
+        known: true;
+        fixed: root.periods;
+        items: [@tr("Custom range…")];
+        current: root.period;
+        onward: root.wanted || range.is-open;
+        picked(index) => {
+            if index == root.periods.length { root.wanted = true; } else { root.picked(index); }
+        }
+    }
+    range := PopupWindow {
+        x: max(-parent.absolute-position.x, min(parent.width - parent.across, root.edge - parent.absolute-position.x - parent.across));
+        y: parent.height + Theme.space-xs;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        RangePanel {
+            two: root.two-months;
+            months: root.months;
+            today: root.today;
+            from: root.from;
+            to: root.to;
+            page(by) => { root.page-range(by); }
+            picked(day) => { root.pick-day(day); }
+            apply => {
+                root.apply();
+                range.close();
+            }
+            cancel => { range.close(); }
+        }
+    }
+}
+
+/// A form's field for one day. `selected` is numbered like a range's days.
+export component DateField inherits Rectangle {
+    in property <string> label;
+    in property <string> text;
+    in property <Month> month;
+    in property <int> today;
+    in property <int> selected;
+    callback opening();
+    callback page(int);
+    callback picked(int);
+    property <bool> open: popup.is-open;
+    changed open => {
+        if !self.open { KeyReturn.wanted += 1; }
+    }
+    height: Theme.control;
+    horizontal-stretch: 1;
+    min-width: 0;
+    SelectFace {
+        text: root.text;
+        label: root.label;
+        icon: Icons.calendar;
+        clicked => {
+            root.opening();
+            popup.show();
+        }
+    }
+    popup := PopupWindow {
+        x: root.width - 7 * Theme.day-cell - 2 * Theme.space-m < 0 ? 0 : root.width - 7 * Theme.day-cell - 2 * Theme.space-m;
+        y: root.height + Theme.space-xs;
+        width: 7 * Theme.day-cell + 2 * Theme.space-m;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Shadowed {
+            background: Theme.pop;
+            border-color: Theme.line;
+            border-width: Theme.stroke;
+            border-radius: Theme.radius-card;
+            VerticalLayout {
+                padding: Theme.space-m;
+                Rectangle {
+                    height: grid.preferred-height;
+                    grid := MonthGrid {
+                        x: 0;
+                        y: 0;
+                        month: root.month;
+                        today: root.today;
+                        from: root.selected;
+                        to: root.selected;
+                        picked(key) => {
+                            root.picked(key);
+                            popup.close();
+                        }
+                    }
+                    Button { x: 0; y: 0; width: Theme.control; height: Theme.control; icon: Icons.chev-left; label: @tr("Previous month"); kind: ghost; clicked => { root.page(-1); } }
+                    Button { x: parent.width - self.width; y: 0; width: Theme.control; height: Theme.control; icon: Icons.chev-right; label: @tr("Next month"); kind: ghost; clicked => { root.page(1); } }
+                }
+            }
+        }
+    }
+}
