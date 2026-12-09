@@ -1,0 +1,47 @@
+// The message at the bottom of the window.
+import { Shadowed } from "surface.slint";
+import { Press } from "press.slint";
+import { Icon } from "icon.slint";
+import { Icons } from "icons.slint";
+import { Body } from "text.slint";
+import { Theme } from "tokens.slint";
+
+/// A short message at the bottom of the window, with one thing to do about it.
+export component ToastBar inherits Shadowed {
+    in property <string> text;
+    in property <bool> failed;
+    in property <string> action;
+    // The action has the keyboard.
+    out property <bool> focused;
+    callback act();
+    width: layout.preferred-width;
+    height: layout.preferred-height;
+    background: root.failed ? Theme.neg : Theme.fg;
+    border-radius: Theme.radius-row;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    layout := HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-m;
+        padding-top: Theme.space-s + Theme.space-xs / 2;
+        padding-bottom: self.padding-top;
+        spacing: Theme.space-s + Theme.space-xs / 2;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.failed ? Icons.alert : Icons.check; colorize: Theme.bg; }
+        }
+        Body { text: root.text; color: Theme.bg; font-weight: Theme.medium; vertical-alignment: center; horizontal-stretch: 1; accessible-role: none; }
+        if root.action != "": Rectangle {
+            init => { root.focused = false; }
+            width: label.preferred-width;
+            forward-focus: focus;
+            accessible-role: button;
+            accessible-label: root.action;
+            accessible-action-default => { root.act(); }
+            label := Body { height: 100%; text: root.action; color: Theme.bg; font-weight: focus.has-focus ? Theme.extrabold : Theme.semibold; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+            Rectangle { y: parent.height - self.height; height: Theme.stroke; background: Theme.bg; }
+            TouchArea { mouse-cursor: pointer; clicked => { root.act(); } }
+            focus := Press { changed has-focus => { root.focused = self.has-focus; } press => { root.act(); } }
+        }
+    }
+}

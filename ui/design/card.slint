@@ -1,0 +1,35 @@
+import { Caption, Title } from "text.slint";
+import { Theme } from "tokens.slint";
+
+export component Card inherits Rectangle {
+    // A card being moved or taken over is marked.
+    in property <color> edge: Theme.line;
+    in property <length> edge-width: Theme.stroke;
+    background: Theme.card;
+    border-color: root.edge;
+    border-width: root.edge-width;
+    border-radius: Theme.radius-card;
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-s;
+        @children
+    }
+}
+
+/// One number and what it counts; several share a row.
+export component Stat inherits Rectangle {
+    in property <string> value;
+    in property <string> label;
+    horizontal-stretch: 1;
+    height: layout.preferred-height;
+    background: Theme.track;
+    border-radius: Theme.radius;
+    accessible-role: text;
+    accessible-label: root.label;
+    accessible-value: root.value;
+    layout := VerticalLayout {
+        padding: Theme.space-xs;
+        Title { text: root.value; horizontal-alignment: center; accessible-role: none; }
+        Caption { text: root.label; horizontal-alignment: center; accessible-role: none; overflow: elide; wrap: no-wrap; }
+    }
+}

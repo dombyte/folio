@@ -1,0 +1,169 @@
+// Cards over a dimmed window.
+import { Shadowed } from "surface.slint";
+import { ButtonKind, Button } from "button.slint";
+import { Icons } from "icons.slint";
+import { Body, Caption, Title } from "text.slint";
+import { Theme } from "tokens.slint";
+
+/// A card over a dimmed window. A click beside it asks to be dismissed.
+export component Dialog inherits Rectangle {
+    callback dismissed();
+    background: Theme.scrim;
+    TouchArea {
+        clicked => { root.dismissed(); }
+        // Nothing underneath scrolls.
+        scroll-event => { accept }
+    }
+    Shadowed {
+        width: min(Theme.dialog, root.width - 2 * Theme.space-m);
+        height: min(content.preferred-height, root.height - 2 * Theme.space-m);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.pop;
+        border-width: Theme.stroke;
+        border-color: Theme.line;
+        border-radius: Theme.radius-dialog;
+        clip: true;
+        TouchArea { scroll-event => { accept } }
+        Flickable {
+            mouse-drag-pan-enabled: false;
+            content-width: self.width;
+            content-height: content.preferred-height;
+            content := VerticalLayout {
+                width: parent.width;
+                padding: Theme.space-l;
+                spacing: Theme.space-m;
+                @children
+            }
+        }
+    }
+}
+
+/// A form over the dimmed window: title and buttons stay, the fields
+/// between them scroll.
+/// A question before something happens: title, text, what the page adds, then the two buttons.
+export component ConfirmDialog inherits Dialog {
+    in property <string> title;
+    in property <string> text;
+    in property <string> confirm-text;
+    in property <bool> danger;
+    in property <bool> confirm-enabled: true;
+    callback confirmed();
+    Title { font-size: Theme.text-brand; text: root.title; wrap: word-wrap; min-width: 0; }
+    Body { text: root.text; wrap: word-wrap; min-width: 0; }
+    @children
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-s;
+        Button { text: @tr("Cancel"); kind: secondary; clicked => { root.dismissed(); } }
+        Button {
+            text: root.confirm-text;
+            kind: root.danger ? ButtonKind.danger : ButtonKind.primary;
+            enabled: root.confirm-enabled;
+            clicked => { root.confirmed(); }
+        }
+    }
+}
+
+export component FormDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <length> across: Theme.dialog;
+    // A popover: no shade, and its right upper corner at this point of the window, where there is room.
+    in property <bool> anchored;
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+    in property <string> save-text: @tr("Save");
+    in property <bool> save-enabled: true;
+    in property <bool> danger;
+    // A further action, at the other end of the footer.
+    in property <string> extra-text;
+    in property <bool> extra-enabled: true;
+    callback dismissed();
+    callback save();
+    callback extra();
+    // What Enter in a field does: the same as the save button.
+    public function submit() {
+        if root.save-enabled { root.save(); }
+    }
+    // Too little room for the footer in one row.
+    out property <bool> slim: root.width < root.across + 2 * Theme.space-m;
+    property <bool> floating: root.anchored && !root.slim;
+    background: root.floating ? transparent : Theme.scrim;
+    TouchArea {
+        clicked => { root.dismissed(); }
+        scroll-event => { accept }
+    }
+    Shadowed {
+        property <length> room: root.height - 2 * Theme.space-m;
+        property <length> frame: head.preferred-height + foot.preferred-height;
+        width: min(root.across, root.width - 2 * Theme.space-m);
+        height: min(self.frame + content.preferred-height, self.room);
+        x: root.floating ? clamp(root.anchor-x - self.width, Theme.space-m, root.width - self.width - Theme.space-m) : (root.width - self.width) / 2;
+        y: root.floating ? clamp(root.anchor-y, Theme.space-m, root.height - self.height - Theme.space-m) : (root.height - self.height) / 2;
+        background: Theme.pop;
+        border-width: Theme.stroke;
+        border-color: Theme.line;
+        border-radius: Theme.radius-dialog;
+        clip: true;
+        TouchArea { scroll-event => { accept } }
+        head := HorizontalLayout {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: self.preferred-height;
+            padding-left: Theme.space-l;
+            padding-right: Theme.space-m;
+            padding-top: Theme.space-m;
+            padding-bottom: Theme.space-s;
+            spacing: Theme.space-s;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Title { text: root.title; font-size: Theme.text-brand; min-width: 0; }
+                if root.hint != "": Caption { text: root.hint; wrap: word-wrap; min-width: 0; }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { width: Theme.control; icon: Icons.x; label: @tr("Close"); kind: ghost; clicked => { root.dismissed(); } }
+            }
+        }
+        Flickable {
+            mouse-drag-pan-enabled: false;
+            x: 0;
+            y: head.height;
+            width: parent.width;
+            height: max(0px, parent.height - parent.frame);
+            content-width: self.width;
+            content-height: content.preferred-height;
+            content := VerticalLayout {
+                width: parent.width;
+                padding-left: Theme.space-l;
+                padding-right: Theme.space-l;
+                padding-top: Theme.space-xs;
+                padding-bottom: Theme.space-xs;
+                spacing: Theme.space-m;
+                @children
+            }
+        }
+        foot := VerticalLayout {
+            x: 0;
+            y: parent.height - self.height;
+            width: parent.width;
+            height: self.preferred-height;
+            padding-left: Theme.space-l;
+            padding-right: Theme.space-l;
+            padding-top: Theme.space-m;
+            padding-bottom: Theme.space-m;
+            spacing: Theme.space-s;
+            if root.slim && root.extra-text != "": Button { text: root.extra-text; kind: ghost; enabled: root.extra-enabled; clicked => { root.extra(); } }
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                if !root.slim && root.extra-text != "": Button { text: root.extra-text; kind: ghost; enabled: root.extra-enabled; clicked => { root.extra(); } }
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: @tr("Cancel"); kind: secondary; clicked => { root.dismissed(); } }
+                Button { text: root.save-text; kind: root.danger ? ButtonKind.danger : ButtonKind.primary; enabled: root.save-enabled; clicked => { root.save(); } }
+            }
+        }
+    }
+}
