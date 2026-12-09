@@ -1,0 +1,307 @@
+// Dev only (`make dev ARGS=--gallery`): every component and state, light and dark. Not translated.
+import { Stat,
+    Theme, Icons, Body, Caption, Title, Display, Icon, Button, ButtonKind, Card, Field, MenuButton, Mark, Callout,
+    ActionRow, LinkButton, Spinner, StepLine, GateHead, Tone, NavItem, NavGroup, NavBrand, NoticeBar, StatusChip,
+    SearchField, Totals, DayHead, TxLine, TxNote, SkeletonLine, FloatingButton, ScrollList,
+    Dialog, ConfirmDialog, Eyebrow, LoadFailed, ShowAll, Tip, Checkbox, ToastBar, DetailRow, FileRow, BigAmount, Selectable, RangePanel,
+    FormDialog, Segmented, AmountField, Switch, Chip, Labelled, SelectMenu, DateField, TrendChart, PairChart, Meter, Grip, Corner, DragGhost, RowList, ListRow, EmptyState, ChoiceTiles, Disclosure, Swatches,
+    SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, ReaderDialog, MonthStepper, BudgetRow, GoalCard, ActionLine, DayCell, Donut, TableLine, PeriodButton, Stepper, FilePick, RadioRow, ReviewLine, SampleTable, PreviewRow, RuleBox,
+} from "index.slint";
+
+component Row inherits HorizontalLayout {
+    spacing: Theme.space-s;
+    alignment: start;
+}
+
+export component Gallery inherits Window {
+    title: "Folio components";
+    preferred-width: 640px;
+    preferred-height: 2400px;
+    background: Theme.bg;
+
+    VerticalLayout {
+        padding: Theme.space-xl;
+        spacing: Theme.space-m;
+        alignment: start;
+
+        Row {
+            Button { text: Theme.dark ? "Light" : "Dark"; icon: Theme.dark ? Icons.sun : Icons.moon; kind: secondary; clicked => { Theme.toggle-dark(); } }
+        }
+        Card {
+            Display { text: "1.234,56 €"; }
+            Title { text: "Title"; }
+            Body { text: "Body text"; }
+            Caption { text: "Caption"; }
+        }
+        for kind in [ButtonKind.primary, ButtonKind.secondary, ButtonKind.ghost, ButtonKind.danger]: Row {
+            Button { text: "Button"; kind: kind; }
+            Button { text: "With icon"; icon: Icons.plus; kind: kind; }
+            Button { text: "Disabled"; kind: kind; enabled: false; }
+            Button { icon: Icons.printer; label: "With hint"; hint: "Shown on hover"; kind: kind; }
+        }
+        Row {
+            Icon { source: Icons.overview; }
+            Icon { source: Icons.entries; }
+            Icon { source: Icons.reports; }
+            Icon { source: Icons.calendar; }
+            Icon { source: Icons.budgets; }
+            Icon { source: Icons.goals; }
+            Icon { source: Icons.contracts; }
+            Icon { source: Icons.accounts; }
+            Icon { source: Icons.categories; }
+            Icon { source: Icons.settings; }
+            Icon { source: Icons.lock; }
+            Icon { source: Icons.collapse; }
+            Icon { source: Icons.search; }
+            Icon { source: Icons.plus; }
+        }
+        Row {
+            Icon { source: Icons.menu; }
+            Icon { source: Icons.check; }
+            Icon { source: Icons.sun; }
+            Icon { source: Icons.info; }
+            Icon { source: Icons.alert; }
+            Icon { source: Icons.transfer; }
+            Icon { source: Icons.down; }
+            Icon { source: Icons.more; }
+            Icon { source: Icons.x; }
+        }
+        Row {
+            Icon { source: Icons.clip; }
+            Icon { source: Icons.repeat; }
+            Icon { source: Icons.undo; }
+            Stat { value: "12"; label: "Categories"; }
+            Icon { source: Icons.trash; }
+            Icon { source: Icons.receipt; }
+            Icon { source: Icons.chev; }
+            Icon { source: Icons.split; }
+            Icon { source: Icons.doc; }
+            Icon { source: Icons.image; }
+            Icon { source: Icons.download; }
+            Icon { source: Icons.bank; }
+            Icon { source: Icons.wallet; }
+            Icon { source: Icons.archive; }
+            Icon { source: Icons.merge; }
+            Icon { source: Icons.sparkle; }
+            Icon { source: Icons.tag; }
+            Icon { source: Icons.printer; }
+            Icon { source: Icons.paint; }
+            Icon { source: Icons.keyboard; }
+            Icon { source: Icons.workspace; }
+            Icon { source: Icons.moon; }
+            Icon { source: Icons.monitor; }
+            Icon { source: Icons.folder; }
+            Icon { source: Icons.copy; }
+            Icon { source: Icons.globe; }
+            Icon { source: Icons.edit; }
+        }
+        Row {
+            Mark { }
+            Mark { intro: true; busy: true; }
+            MenuButton { text: "Menu"; label: "Menu"; icon: Icons.globe; items: ["First", "Second"]; current: 0; }
+            LinkButton { text: "Link"; }
+            Spinner { }
+        }
+        Field { label: "Field"; placeholder: "Placeholder"; }
+        for tone in [Tone.accent, Tone.warn, Tone.neg]: Callout { title: "Callout"; text: "What it says."; tone: tone; }
+        ActionRow { icon: Icons.folder; title: "Action"; text: "What it does"; }
+        Eyebrow { name: "Eyebrow"; }
+        HorizontalLayout { alignment: start; Tip { text: "A hint"; } }
+        LoadFailed { error: "What went wrong."; }
+        ShowAll { count: 12; icon: Icons.chev; }
+        ShowAll { count: 12; all: true; }
+        StepLine { text: "Done"; state: done; }
+        StepLine { text: "Running"; state: running; }
+        StepLine { text: "Waiting"; state: waiting; }
+        GateHead { icon: Icons.folder; title: "Head"; text: "Under the title"; tone: warn; }
+        for mini in [false, true]: Row {
+            NavBrand { mini: mini; }
+            NavGroup { text: "Group"; mini: mini; width: Theme.nav-mini; }
+            NavItem { icon: Icons.overview; text: "Current"; mini: mini; current: true; width: mini ? Theme.nav-mini : Theme.nav; }
+            NavItem { icon: Icons.entries; text: "Entry"; mini: mini; width: mini ? Theme.nav-mini : Theme.nav; }
+        }
+        Row {
+            StatusChip { text: "Checking …"; busy: true; }
+            StatusChip { text: "Checked"; }
+        }
+        SearchField { label: "Search"; }
+        SearchField { label: "Searching"; busy: true; }
+        Row { FloatingButton { text: "Back to top"; icon: Icons.to-top; } }
+        Totals { lines: 2; items: [{ label: "Income", value: "+1.00 €\n+2.00 USD", tone: 1 }]; }
+        Totals { items: [{ label: "Income", value: "+1.00 €", tone: 1 }, { label: "Net", value: "−1.00 €", tone: 2 }]; }
+        VerticalLayout {
+            DayHead { title: "Today"; net: "−64.20 €"; }
+            TxLine { icon: Icons.receipt; title: "Supermarket"; amount: "−64.20 €"; TxNote { text: "Groceries"; dot: true; dot-color: Theme.k1; } TxNote { text: "1"; has-icon: true; icon: Icons.clip; } TxNote { has-icon: true; icon: Icons.repeat; } }
+            TxLine { icon: Icons.transfer; transfer: true; title: "Reversed"; amount: "+400.00 €"; positive: true; struck: true; TxNote { text: "reversed"; warn: true; } }
+            TxLine { icon: Icons.receipt; title: "Selected"; amount: "−1.00 €"; selected: true; TxNote { text: "edited"; pill: true; } }
+            SkeletonLine { last: true; }
+        }
+        Row { RangePanel { two: true; months: [{ year: 2026, month: 11, lead: 6, days: 30 }, { year: 2026, month: 12, lead: 1, days: 31 }]; today: 1037699; from: 1037674; to: 1037699; } }
+        TrendChart {
+            name: "Net worth";
+            plot: {
+                line: "M 0 900 L 250 600 L 500 700 L 750 300 L 1000 100 ",
+                area: "M 0 900 L 250 600 L 500 700 L 750 300 L 1000 100 L 1000 1000 L 0 1000 Z",
+                points: [{ date: 2026 * 512 + 33, kind: 1, at: 0.1, text: "1 €" }, { date: 2026 * 512 + 65, kind: 1, at: 0.9, text: "9 €" }],
+                ticks: [{ at: 0, text: "0" }, { at: 1, text: "10" }],
+            };
+        }
+        PairChart {
+            columns: [
+                { date: 1037665, monthly: true, first: 0.8, second: 0.5, first-text: "+4,000.00 €", second-text: "−2,500.00 €" },
+                { date: 1037697, monthly: true, first: 0.6, second: 0.7, first-text: "+3,000.00 €", second-text: "−3,500.00 €" },
+            ];
+            ticks: [{ at: 0, text: "0" }, { at: 0.5, text: "2,500" }, { at: 1, text: "5,000" }];
+            first-name: "Income";
+            second-name: "Expenses";
+        }
+        // One series, below and above zero.
+        PairChart {
+            columns: [
+                { date: 1037665, monthly: true, first: 0.6, first-text: "+3,000.00 €" },
+                { date: 1037697, monthly: true, first: -0.2, first-text: "−1,000.00 €" },
+            ];
+            ticks: [{ at: 0, text: "−1,000" }, { at: 0.25, text: "0" }, { at: 1, text: "3,000" }];
+            zero: 0.25;
+            first-name: "Net";
+        }
+        Meter { fraction: 0.4; }
+        Meter { fraction: 0; }
+        RowList {
+            ListRow { icon: Icons.bank; title: "Giro"; meta: "Checking · EUR · •••• 3000"; value: "2,184.60 €"; }
+            ListRow { icon: Icons.accounts; title: "Card"; meta: "Credit card · EUR"; value: "−312.40 €"; negative: true; }
+            ListRow { icon: Icons.doc; title: "Gym"; meta: "Monthly · Giro"; chip: "Cancel by 16.01.2027"; chip-warn: true; value: "−29.90 €"; }
+            ListRow { icon: Icons.wallet; title: "Old cash box"; meta: "Cash · EUR"; value: "0.00 €"; dim: true; }
+        }
+        EmptyState { icon: Icons.wallet; title: "No accounts yet"; text: "Add the accounts you want to keep track of."; }
+        ChoiceTiles { tiles: [{ icon: Icons.bank, text: "Checking" }, { icon: Icons.accounts, text: "Credit card" }, { icon: Icons.goals, text: "Savings" }, { icon: Icons.wallet, text: "Cash" }]; current: 0; }
+        Disclosure { text: "Archived (2)"; }
+        RowList {
+            ListRow { folding: true; foldable: true; open: true; fold-label: "Collapse Groceries"; icon: Icons.tag; coloured: true; tint: Theme.k1; title: "Groceries"; meta: "12 transactions · 1 sub-category"; }
+            ListRow { folding: true; sub: true; coloured: true; tint: Theme.k1; title: "Bakery"; value: "4"; }
+        }
+        Swatches { colours: [Theme.k1, Theme.k2, Theme.k3]; current: 0; }
+        Row {
+            Grip { label: "Move Net worth"; }
+            Corner { label: "Width of Net worth"; }
+            DragGhost { text: "Net worth"; }
+        }
+        Segmented { label: "Type"; options: ["Expense", "Income", "Transfer"]; current: 0; }
+        AmountField { label: "Amount"; currency: "€"; sign: 2; text: "84,00"; }
+        AmountField { label: "Empty amount"; currency: "CHF"; }
+        Checkbox { text: "Counted"; checked: true; asks: true; }
+        Checkbox { text: "The last counted"; checked: true; fixed: true; }
+        Switch { text: "Switch off"; }
+        Switch { text: "Switch on"; checked: true; }
+        Row {
+            Chip { text: "5,00 € left to assign"; }
+            Chip { text: "2,00 € too much"; ink: Theme.neg; }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Labelled { label: "Account"; SelectMenu { label: "Account"; items: ["Giro", "Cash"]; current: 0; } }
+            Labelled { label: "Date"; DateField { label: "Date"; text: "3 December 2026"; month: { year: 2026, month: 12, lead: 1, days: 31 }; today: 1037699; selected: 1037699; } }
+        }
+        FormDialog { height: 260px; title: "A form"; hint: "What saving does."; extra-text: "Save and add another"; Field { label: "Name"; } }
+        BigAmount { text: "−1.234.567.890.123.456,78 USD"; }
+        Selectable { text: "DE89 3704 0044 0532 0130 00: text worth copying can be selected"; }
+        Checkbox { text: "I understand"; }
+        Checkbox { text: "Ticked"; checked: true; }
+        Row { ToastBar { text: "Reversed."; action: "Undo"; } }
+        Row { ToastBar { text: "That did not work."; failed: true; } }
+        VerticalLayout {
+            DetailRow { label: "Account"; value: "Giro"; }
+            DetailRow { label: "Category"; value: "Health"; dot: true; dot-color: Theme.k2; }
+        }
+        FileRow { icon: Icons.doc; name: "invoice.pdf"; Button { icon: Icons.eye; label: "View"; kind: ghost; } }
+        FileRow { icon: Icons.image; name: "receipt.jpg"; warning: "The file is missing."; }
+        Dialog { height: 220px; Body { text: "A question?"; } Button { text: "Yes"; } }
+        ConfirmDialog { height: 220px; title: "Delete it?"; text: "This cannot be undone."; confirm-text: "Delete"; danger: true; }
+        for tone in [Tone.accent, Tone.warn, Tone.neg]: NoticeBar { tone: tone; title: "Notice"; text: "What to know."; action: "Act"; dismiss-label: "Dismiss"; }
+        for narrow in [false, true]: SettingCard {
+            SettingRow {
+                first: true;
+                narrow: narrow;
+                title: "Location";
+                hint: "The folder that holds your data.";
+                PathCopy { path: "/home/someone/Documents/Household"; label: "Copy location"; }
+            }
+            SettingRow {
+                narrow: narrow;
+                title: "Redo";
+                KeyCaps { keys: ["Ctrl", "Shift", "Z"]; }
+            }
+        }
+        Row { SlintBadge { } }
+        ReaderDialog {
+            height: 240px;
+            title: "A long text";
+            back-label: "All licenses";
+            blocks: [{ text: "A heading", heading: true }, { text: "A paragraph of the text.", heading: false }];
+        }
+        for narrow in [false, true]: Stepper { steps: ["File", "Bank profile", "Review", "Done"]; current: 1; narrow: narrow; }
+        FilePick { title: "Choose a file"; text: "What it may be."; }
+        for on in [true, false]: RadioRow {
+            title: "My bank";
+            meta: "4 rules · “;” · UTF-8";
+            on: on;
+            Button { icon: Icons.edit; label: "Edit"; kind: ghost; }
+        }
+        for narrow in [false, true]: ReviewLine {
+            narrow: narrow;
+            included: !narrow;
+            include-label: "Include Café";
+            title: "Café Linde";
+            detail: "28.11.2026 · Card payment";
+            warning: narrow ? "Possibly already recorded" : "";
+            amount: "−9.80 €";
+            MenuButton { kind: secondary; chevron: true; label: "Category"; text: "Eating out"; items: ["Eating out"]; }
+            MenuButton { label: "More"; icon: Icons.more; fixed: ["Rule from this row"]; }
+        }
+        Checkbox { bare: true; text: "Only the box"; checked: true; }
+        SampleTable {
+            columns: [
+                { number: 1, name: "Datum", date: true },
+                { number: 2, name: "Betrag", amount: true },
+                { number: 3, name: "Text" },
+            ];
+            lines: [
+                { number: 1, cells: ["Datum", "Betrag", "Text"], header: true },
+                { number: 2, cells: ["30.11.2026", "-64,20", "Card payment"] },
+            ];
+        }
+        PreviewRow { date: "30.11.2026"; title: "SUPERMARKET"; detail: "Card payment"; amount: "−64.20 €"; }
+        RuleBox { number: 1; Field { label: "Search text"; text: "SUPERMARKET"; } }
+        MonthStepper { text: "December 2026"; }
+        BudgetRow { title: "Groceries"; budgeted: true; value: "108.00 € left"; fraction: 0.8; state: 1; start: "412.00 € of 520.00 €"; end: "80 %"; }
+        BudgetRow { title: "Eating out"; budgeted: true; value: "36.00 € over"; fraction: 1.2; state: 2; start: "186.00 € of 150.00 €"; end: "124 %"; }
+        BudgetRow { title: "Groceries › Organic"; sub: "Organic"; budgeted: true; value: "20.00 € left"; fraction: 0.6; start: "30.00 € of 50.00 €"; end: "60 %"; }
+        BudgetRow { title: "Health"; value: "No budget"; start: "63.00 € spent"; end: "Set budget"; }
+        GoalCard { title: "New car"; source: "Savings"; source-icon: Icons.goals; saved: "7,200.00 €"; of: "of 20,000.00 €"; note: "1,067.00 € a month to reach it"; fraction: 0.36; percent: "36 %"; menu-label: "More"; menu: ["Edit", "Delete"]; }
+        GoalCard { title: "Holiday"; source: "Holiday"; source-icon: Icons.tag; saved: "3,000.00 €"; of: "of 3,000.00 €"; note: "Reached"; done: true; fraction: 1; percent: "100 %"; menu-label: "More"; menu: ["Edit", "Delete"]; }
+        ActionLine { icon: Icons.repeat; title: "Internet"; meta: "3 days overdue · 01.12.2026"; tone: 2; amount: "−39.95 €"; quiet: "Already recorded"; main: "Record"; strong: true; }
+        ActionLine { icon: Icons.repeat; title: "Disney+"; meta: "Every month · 7 payments"; amount: "−8.99 €"; quiet: "Dismiss"; main: "Add"; narrow: true; }
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            DayCell { day: "1"; label: "1"; room: 2; lines: [{ kind: 0, text: "Bakery" }, { kind: 1, text: "Rent" }, { kind: 2, text: "Cancel Gym" }]; more: 2; net: "−12.40 €"; }
+            DayCell { day: "2"; label: "2"; today: true; dots: [0, 1, 2]; net: "+20.00 €"; positive: true; }
+            DayCell { day: "3"; label: "3"; selected: true; room: 0; dots: [0]; }
+            DayCell { day: "30"; label: "30"; outside: true; room: 1; }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Donut { slices: [{ from: 0, to: 0.6, coloured: true, color: #4a8f5a }, { from: 0.6, to: 1 }]; value: "1,240 €"; caption: "spent"; }
+        }
+        TableLine { cells: ["Month", "Income", "Expenses", "Net"]; head: true; }
+        TableLine { cells: ["December 2026", "+3,480.00 €", "−1,200.00 €", "+2,280.00 €"]; tone: 1; }
+        TableLine { cells: ["Total", "+3,480.00 €", "−4,000.00 €", "−520.00 €"]; total: true; tone: 2; }
+        HorizontalLayout { alignment: start; PeriodButton { periods: ["This month", "This year"]; period: 1; } }
+        Card {
+            height: Theme.chart;
+            ScrollList {
+                top-text: "Back to top";
+                for n in 20: Body { text: "Line " + (n + 1); }
+            }
+        }
+    }
+}
