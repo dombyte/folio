@@ -1,0 +1,311 @@
+// Lists of things the workspace holds.
+import { Dot } from "surface.slint";
+import { Press } from "press.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Icon, IconTile } from "icon.slint";
+import { Body, Caption, Title } from "text.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Chip } from "form.slint";
+import { CategoryIcons } from "category-icons.slint";
+
+/// A card holding rows edge to edge.
+export component RowList inherits Rectangle {
+    background: Theme.card;
+    border-color: Theme.line;
+    border-width: Theme.stroke;
+    border-radius: Theme.radius-card;
+    VerticalLayout {
+        padding: Theme.space-xs;
+        @children
+    }
+}
+
+/// One thing: what it is, a second line and a figure. A press opens it; its menu goes in the children.
+export component ListRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> meta;
+    // The second line asks for attention.
+    in property <bool> warn;
+    // A short state after the second line; `chip-warn` colours it.
+    in property <string> chip;
+    in property <bool> chip-warn;
+    in property <string> value;
+    in property <bool> negative;
+    in property <bool> dim;
+    // The tile in a colour of its own.
+    in property <bool> coloured;
+    in property <color> tint;
+    // A row under another one: a dot instead of the tile, and its figure is quiet.
+    in property <bool> sub;
+    // The rows of this list can be folded: room for the button, which is there when `foldable`.
+    in property <bool> folding;
+    in property <bool> foldable;
+    in property <bool> open;
+    in property <string> fold-label;
+    callback fold();
+    // Only shows what a form is about to make.
+    in property <bool> inert;
+    callback clicked();
+    min-width: 0;
+    HorizontalLayout {
+        spacing: Theme.space-xs;
+        padding-right: Theme.space-s;
+        if root.folding: VerticalLayout {
+            width: Theme.control;
+            alignment: center;
+            if root.foldable: Button {
+                icon: root.open ? Icons.chev : Icons.chev-right;
+                label: root.fold-label;
+                kind: ghost;
+                clicked => { root.fold(); }
+            }
+        }
+        body := Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0;
+            height: root.sub ? Theme.row-sub : Theme.row;
+            border-radius: Theme.radius;
+            background: !root.inert && touch.has-hover ? Theme.nav-hover : transparent;
+            border-width: focus.has-focus ? Theme.focus : 0;
+            border-color: Theme.accent;
+            forward-focus: focus;
+            accessible-role: button;
+            accessible-enabled: !root.inert;
+            accessible-label: root.title;
+            accessible-description: root.meta + (root.chip == "" ? "" : ", " + root.chip) + ", " + root.value;
+            accessible-action-default => {
+                if !root.inert { root.clicked(); }
+            }
+            touch := TouchArea {
+                enabled: !root.inert;
+                mouse-cursor: root.inert ? MouseCursor.default : MouseCursor.pointer;
+                clicked => { root.clicked(); }
+            }
+            focus := Press { enabled: !root.inert; press => { root.clicked(); } }
+            HorizontalLayout {
+                padding-left: Theme.space-s + Theme.space-xs + (root.sub ? Theme.sub-indent : 0);
+                padding-right: Theme.space-s;
+                spacing: Theme.space-m - Theme.space-xs;
+                opacity: root.dim ? 0.7 : 1;
+                if !root.sub: VerticalLayout {
+                    alignment: center;
+                    IconTile { icon: root.icon; coloured: root.coloured; tint: root.tint; }
+                }
+                if root.sub: VerticalLayout {
+                    alignment: center;
+                    Dot {
+                        width: Theme.row-dot;
+                        background: root.coloured ? Theme.category(root.tint) : Theme.faint;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Body { text: root.title; font-weight: root.sub ? Theme.medium : Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                    if root.meta != "": HorizontalLayout {
+                        spacing: Theme.space-s;
+                        Caption { text: root.meta; color: root.warn ? Theme.warn : Theme.mut; vertical-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                        if root.chip != "": Chip { text: root.chip; ink: root.chip-warn ? Theme.warn : Theme.mut; }
+                        Rectangle { preferred-width: 0; horizontal-stretch: 1; }
+                    }
+                }
+                if root.value != "": Body {
+                    text: root.value;
+                    color: root.sub ? Theme.mut : root.negative ? Theme.neg : Theme.fg;
+                    font-weight: root.sub ? Theme.regular : Theme.semibold;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+            }
+        }
+        @children
+    }
+}
+
+/// Nothing here yet, and what to do about it (buttons go in the children).
+export component EmptyState inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    padding: Theme.space-xl;
+    spacing: Theme.space-s;
+    HorizontalLayout {
+        alignment: center;
+        Icon { source: root.icon; colorize: Theme.faint; width: Theme.icon-empty; height: self.width; }
+    }
+    Body { text: root.title; font-weight: Theme.semibold; horizontal-alignment: center; min-width: 0; }
+    Body { text: root.text; color: Theme.mut; horizontal-alignment: center; min-width: 0; }
+    HorizontalLayout {
+        alignment: center;
+        spacing: Theme.space-s;
+        @children
+    }
+}
+
+component ChoiceTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    in property <bool> on;
+    callback clicked();
+    height: Theme.choice-tile;
+    min-width: 0;
+    border-radius: Theme.radius-row;
+    background: root.on ? Theme.accent-soft : Theme.card;
+    border-width: focus.has-focus ? Theme.focus : Theme.stroke;
+    border-color: focus.has-focus || root.on ? Theme.accent : touch.has-hover ? Theme.c2 : Theme.line;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    VerticalLayout {
+        alignment: center;
+        spacing: Theme.space-s;
+        HorizontalLayout {
+            alignment: center;
+            Icon { source: root.icon; colorize: root.on ? Theme.accent : Theme.mut; width: Theme.icon-tile; height: self.width; }
+        }
+        Caption { text: root.text; color: Theme.fg; font-weight: Theme.medium; horizontal-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
+
+export struct Tile { icon: image, text: string }
+
+/// One of a few kinds, each with a picture; two to a row where there is little room.
+export component ChoiceTiles inherits Rectangle {
+    in property <[Tile]> tiles;
+    in property <int> current;
+    callback picked(int);
+    property <int> columns: self.width < Theme.choice-narrow ? 2 : max(1, root.tiles.length);
+    property <length> cell: (self.width - (root.columns - 1) * Theme.space-s) / root.columns;
+    height: ceil(root.tiles.length / root.columns) * (Theme.choice-tile + Theme.space-s) - Theme.space-s;
+    min-width: 0;
+    preferred-width: 0;
+    for tile[index] in root.tiles: ChoiceTile {
+        x: mod(index, root.columns) * (root.cell + Theme.space-s);
+        y: floor(index / root.columns) * (Theme.choice-tile + Theme.space-s);
+        width: root.cell;
+        icon: tile.icon;
+        text: tile.text;
+        on: index == root.current;
+        clicked => { root.picked(index); }
+    }
+}
+
+/// A heading that folds what belongs to it, which goes below under an `if` on `open`.
+export component Disclosure inherits HorizontalLayout {
+    in property <string> text;
+    in-out property <bool> open;
+    alignment: start;
+    Button {
+        text: root.text;
+        icon: root.open ? Icons.chev : Icons.chev-right;
+        kind: ghost;
+        hint: "";
+        clicked => { root.open = !root.open; }
+    }
+}
+
+component Swatch inherits Rectangle {
+    in property <color> colour;
+    in property <string> label;
+    in property <bool> on;
+    callback clicked();
+    width: Theme.swatch;
+    height: Theme.swatch;
+    border-radius: self.width / 2;
+    background: Theme.category(root.colour);
+    border-width: root.on || focus.has-focus ? Theme.focus : 0;
+    border-color: Theme.fg;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    if root.on: Icon { source: Icons.check; colorize: Theme.bg; }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
+
+/// A colour out of a few.
+export component Swatches inherits Rectangle {
+    in property <[color]> colours;
+    in property <int> current;
+    callback picked(int);
+    property <length> step: Theme.swatch + Theme.space-xs;
+    // As many side by side as there is room for.
+    property <int> across: max(1, floor((self.width + Theme.space-xs) / self.step));
+    height: ceil(root.colours.length / root.across) * self.step - Theme.space-xs;
+    min-width: Theme.swatch;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    for colour[index] in root.colours: Swatch {
+        x: mod(index, root.across) * root.step;
+        y: floor(index / root.across) * root.step;
+        colour: colour;
+        label: @tr("Colour {}", index + 1);
+        on: index == root.current;
+        clicked => { root.picked(index); }
+    }
+}
+
+component IconTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> label;
+    in property <bool> on;
+    callback clicked();
+    width: Theme.control;
+    height: Theme.control;
+    border-radius: Theme.radius;
+    background: root.on ? Theme.accent-soft : touch.has-hover ? Theme.nav-hover : Theme.card;
+    border-width: focus.has-focus ? Theme.focus : Theme.stroke;
+    border-color: focus.has-focus ? Theme.fg : root.on ? Theme.accent : Theme.line;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checkable: true;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    if root.icon.width > 0: Icon { source: root.icon; colorize: root.on ? Theme.accent : Theme.mut; }
+    if root.icon.width == 0: Rectangle { width: Theme.space-s; height: self.width; border-radius: self.width / 2; background: root.on ? Theme.accent : Theme.faint; }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
+
+/// A category's icon: none (a dot), or one of the set. `current` and `picked` count 0 for none.
+export component IconChoice inherits Rectangle {
+    in property <int> current;
+    callback picked(int);
+    private property <image> none;
+    property <length> step: Theme.control + Theme.space-xs;
+    property <int> across: max(1, floor((self.width + Theme.space-xs) / self.step));
+    height: ceil((CategoryIcons.all.length + 1) / root.across) * self.step - Theme.space-xs;
+    min-width: Theme.control;
+    preferred-width: 0;
+    horizontal-stretch: 1;
+    IconTile { x: 0; y: 0; icon: root.none; label: @tr("No icon"); on: root.current == 0; clicked => { root.picked(0); } }
+    for icon[index] in CategoryIcons.all: IconTile {
+        x: mod(index + 1, root.across) * root.step;
+        y: floor((index + 1) / root.across) * root.step;
+        icon: icon;
+        label: @tr("Icon {}", index + 1);
+        on: root.current == index + 1;
+        clicked => { root.picked(index + 1); }
+    }
+}

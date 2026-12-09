@@ -1,0 +1,117 @@
+import { Shadowed } from "surface.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Body, Caption, Title, Heading } from "text.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Badge, Mark, Tone } from "status.slint";
+
+component Point inherits HorizontalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    spacing: Theme.space-m;
+    VerticalLayout {
+        alignment: start;
+        Badge { icon: root.icon; }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Body { text: root.title; font-weight: Theme.semibold; }
+        Caption { text: root.text; }
+    }
+}
+
+component Brand inherits HorizontalLayout {
+    in property <string> tagline;
+    in property <bool> compact;
+    spacing: Theme.space-m;
+    Mark { intro: true; y: (parent.height - self.height) / 2; }
+    VerticalLayout {
+        alignment: center;
+        Heading { text: "Folio"; }
+        if !root.compact: Body { text: root.tagline; color: Theme.mut; }
+    }
+}
+
+/// The card of a start screen, scrolling when the window is low.
+export component GateCard inherits Flickable {
+    mouse-drag-pan-enabled: false;
+    in property <bool> narrow;
+    in property <length> card-width: min(self.narrow ? Theme.gate-card-narrow : Theme.gate-card, self.width - 2 * Theme.space-m);
+    content-width: self.width;
+    content-height: max(self.height, card.preferred-height + 2 * Theme.space-xl);
+    card := Shadowed {
+        x: (parent.width - self.width) / 2;
+        y: max(Theme.space-xl, (root.height - self.height) / 2);
+        width: root.card-width;
+        height: content.preferred-height;
+        background: Theme.card;
+        border-color: Theme.line;
+        border-width: Theme.stroke;
+        border-radius: Theme.radius-gate;
+        content := VerticalLayout {
+            padding: Theme.space-xl;
+            spacing: Theme.space-m;
+            @children
+        }
+    }
+}
+
+/// Brand panel left, content right; stacked below `Theme.gate-break`.
+export component GateLayout inherits Rectangle {
+    in property <string> tagline;
+    in property <[{icon: image, title: string, text: string}]> points;
+    property <bool> narrow: self.width < Theme.gate-break;
+    property <length> side: self.narrow ? 0 : self.width * 5 / 11;
+    property <length> top: self.narrow ? Theme.mark + 2 * Theme.space-m : 0;
+    background: Theme.bg;
+
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: root.narrow ? root.width : root.side;
+        height: root.narrow ? root.top : root.height;
+        background: @radial-gradient(circle, Theme.accent.with-alpha(0.12), Theme.bg);
+        Rectangle {
+            x: root.narrow ? 0 : parent.width - self.width;
+            y: root.narrow ? parent.height - self.height : 0;
+            width: root.narrow ? parent.width : Theme.stroke;
+            height: root.narrow ? Theme.stroke : parent.height;
+            background: Theme.line;
+        }
+        VerticalLayout {
+            padding-left: root.narrow ? Theme.space-l : Theme.space-xl * 2;
+            padding-right: Theme.space-xl;
+            alignment: center;
+            spacing: Theme.space-xl;
+            Brand { tagline: root.tagline; compact: root.narrow; }
+            if !root.narrow: VerticalLayout {
+                spacing: Theme.space-l;
+                max-width: Theme.gate-points;
+                for point in root.points: Point { icon: point.icon; title: point.title; text: point.text; }
+            }
+        }
+    }
+    Rectangle {
+        x: root.side;
+        y: root.top;
+        width: root.width - root.side;
+        height: root.height - root.top;
+        @children
+    }
+}
+
+/// Icon, title and a line under it, centred: the head of a start card.
+export component GateHead inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    in property <Tone> tone;
+    spacing: Theme.space-xs;
+    HorizontalLayout {
+        alignment: center;
+        Badge { icon: root.icon; tone: root.tone; size: Theme.mark; }
+    }
+    Title { text: root.title; horizontal-alignment: center; }
+    if root.text != "": Caption { text: root.text; horizontal-alignment: center; }
+}

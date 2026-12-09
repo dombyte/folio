@@ -1,0 +1,147 @@
+// The frame of the main window: sidebar entries, the top bar's scrim and the notices.
+import { Press } from "press.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Body, Caption } from "text.slint";
+import { Icon } from "icon.slint";
+import { Button, ButtonKind, Tip } from "button.slint";
+import { Mark, Tone } from "status.slint";
+
+/// The name of the collapsed entry under the pointer. The window shows it: the sidebar's scroll area would cut it off.
+export global NavTip {
+    in-out property <string> text;
+    in-out property <length> center;
+}
+
+export component NavTipBubble inherits Tip {
+    y: NavTip.center - self.height / 2;
+    text: NavTip.text;
+}
+
+/// One entry of the sidebar; only its icon when `mini`.
+export component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> text;
+    // The accessible name and the tip when it says more than `text`.
+    in property <string> label: self.text;
+    in property <bool> mini;
+    in property <bool> current;
+    callback clicked();
+
+    height: Theme.control;
+    border-radius: Theme.radius;
+    background: root.current ? Theme.nav-on : touch.has-hover ? Theme.nav-hover : transparent;
+    border-width: focus.has-focus ? Theme.focus : root.current ? Theme.stroke : 0;
+    border-color: focus.has-focus ? Theme.accent : Theme.line;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-checked: root.current;
+    accessible-action-default => { root.clicked(); }
+
+    HorizontalLayout {
+        padding-left: root.mini ? 0 : Theme.space-s + Theme.space-xs;
+        padding-right: root.mini ? 0 : Theme.space-s + Theme.space-xs;
+        spacing: Theme.space-s + Theme.space-xs;
+        alignment: root.mini ? center : start;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; colorize: root.current ? Theme.accent : touch.has-hover ? Theme.fg : Theme.mut; }
+        }
+        if !root.mini: Body {
+            text: root.text;
+            color: root.current || touch.has-hover ? Theme.fg : Theme.mut;
+            font-weight: Theme.medium;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+        changed has-hover => {
+            if self.has-hover && root.mini {
+                NavTip.text = root.label;
+                NavTip.center = root.absolute-position.y + root.height / 2;
+            } else if NavTip.text == root.label {
+                NavTip.text = "";
+            }
+        }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
+
+/// The heading of a group of entries; a line when `mini`.
+export component NavGroup inherits Rectangle {
+    in property <string> text;
+    in property <bool> mini;
+    height: root.mini ? Theme.space-l : Theme.control;
+    if root.mini: Rectangle {
+        width: parent.width - 2 * Theme.space-s;
+        height: Theme.stroke;
+        background: Theme.line;
+    }
+    if !root.mini: Caption {
+        x: Theme.space-s + Theme.space-xs;
+        y: parent.height - self.height - Theme.space-xs;
+        text: root.text.to-uppercase();
+        color: Theme.faint;
+        font-size: Theme.text-group;
+        font-weight: Theme.semibold;
+    }
+}
+
+export component NavBrand inherits HorizontalLayout {
+    in property <bool> mini;
+    height: Theme.control;
+    spacing: Theme.space-s;
+    padding-left: root.mini ? 0 : Theme.space-s;
+    alignment: root.mini ? center : start;
+    Mark { size: Theme.mark-nav; y: (parent.height - self.height) / 2; }
+    if !root.mini: Body { text: "Folio"; font-size: Theme.text-brand; font-weight: Theme.bold; vertical-alignment: center; }
+}
+
+/// Something to know, shown above every page until dismissed.
+export component NoticeBar inherits Rectangle {
+    in property <Tone> tone;
+    in property <string> title;
+    in property <string> text;
+    in property <string> action;
+    in property <string> dismiss-label;
+    callback act();
+    callback dismiss();
+    property <color> ink: tone == Tone.warn ? Theme.warn : tone == Tone.neg ? Theme.neg : tone == Tone.pos ? Theme.pos : Theme.accent;
+
+    height: layout.preferred-height;
+    border-radius: Theme.radius-card;
+    background: root.tone == Tone.accent ? Theme.accent-soft : Theme.card.mix(root.ink, 0.89);
+    border-width: Theme.stroke;
+    border-color: root.tone == Tone.accent ? transparent : root.tone == Tone.neg ? Theme.neg.with-alpha(0.3) : Theme.line;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title;
+    accessible-description: root.text;
+    layout := HorizontalLayout {
+        padding: Theme.space-s + Theme.space-xs;
+        padding-left: Theme.space-m;
+        spacing: Theme.space-s + Theme.space-xs;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.tone == Tone.accent ? Icons.info : Icons.alert; colorize: root.ink; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Body { text: root.title; font-weight: Theme.semibold; accessible-role: none; }
+            if root.text != "": Caption { text: root.text; accessible-role: none; }
+        }
+        if root.action != "": VerticalLayout {
+            alignment: center;
+            Button { text: root.action; kind: secondary; clicked => { root.act(); } }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button { icon: Icons.x; label: root.dismiss-label; kind: ghost; clicked => { root.dismiss(); } }
+        }
+    }
+}

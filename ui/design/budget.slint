@@ -1,0 +1,111 @@
+// A month to step through and a category with what it spent of its budget.
+import { Dot } from "surface.slint";
+import { Press } from "press.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Icon, IconTile } from "icon.slint";
+import { Body, Caption } from "text.slint";
+import { Button, ButtonKind } from "button.slint";
+import { Meter } from "chart.slint";
+
+export component MonthStepper inherits Rectangle {
+    in property <string> text;
+    callback step(int);
+    height: Theme.control;
+    border-width: Theme.stroke;
+    border-color: Theme.line;
+    border-radius: self.height / 2;
+    background: Theme.card;
+    HorizontalLayout {
+        Button { width: Theme.control; icon: Icons.chev-left; label: @tr("Previous month"); kind: ghost; clicked => { root.step(-1); } }
+        Body {
+            min-width: Theme.month-label;
+            text: root.text;
+            font-weight: Theme.semibold;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: no-wrap;
+        }
+        Button { width: Theme.control; icon: Icons.chev-right; label: @tr("Next month"); kind: ghost; clicked => { root.step(1); } }
+    }
+}
+
+/// `state`: 0 within the budget, 1 close to it, 2 over. Without a budget there is no bar and `end` is a link.
+export component BudgetRow inherits Rectangle {
+    in property <string> title;
+    // A row under its parent's: shown indented under this name, with a dot instead of the tile.
+    in property <string> sub;
+    in property <bool> coloured;
+    in property <color> tint;
+    in property <bool> budgeted;
+    in property <string> value;
+    in property <int> state;
+    in property <float> fraction;
+    in property <string> start;
+    in property <string> end;
+    // The row's lower right corner in the window, for the popover.
+    callback clicked(length, length);
+    function press() { root.clicked(self.absolute-position.x + self.width, self.absolute-position.y + self.height); }
+    min-width: 0;
+    border-radius: Theme.radius;
+    background: touch.has-hover ? Theme.nav-hover : transparent;
+    border-width: focus.has-focus ? Theme.focus : 0;
+    border-color: Theme.accent;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.value + ", " + root.start + ", " + root.end;
+    accessible-action-default => { root.press(); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.press(); }
+    }
+    focus := Press { press => { root.press(); } }
+    HorizontalLayout {
+        padding: Theme.space-s + Theme.space-xs;
+        padding-left: Theme.space-s + Theme.space-xs + (root.sub == "" ? 0 : Theme.sub-indent);
+        spacing: Theme.space-m - Theme.space-xs;
+        if root.sub != "": VerticalLayout {
+            alignment: center;
+            Dot {
+                width: Theme.row-dot;
+                background: root.coloured ? Theme.category(root.tint) : Theme.faint;
+            }
+        }
+        if root.sub == "": VerticalLayout {
+            alignment: center;
+            IconTile { icon: Icons.tag; coloured: root.coloured; tint: root.tint; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: Theme.space-s;
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Body { horizontal-stretch: 1; text: root.sub == "" ? root.title : root.sub; font-weight: root.sub == "" ? Theme.semibold : Theme.medium; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                Body {
+                    text: root.value;
+                    color: !root.budgeted ? Theme.mut : root.state == 2 ? Theme.neg : Theme.fg;
+                    font-weight: root.budgeted ? Theme.semibold : Theme.regular;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+            }
+            if root.budgeted: Meter {
+                fraction: root.fraction;
+                ink: root.state == 2 ? Theme.neg : root.state == 1 ? Theme.warn : Theme.accent;
+            }
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Caption { horizontal-stretch: 1; text: root.start; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                Caption {
+                    text: root.end;
+                    color: root.budgeted ? Theme.mut : Theme.accent;
+                    font-weight: root.budgeted ? Theme.regular : Theme.semibold;
+                    wrap: no-wrap;
+                    accessible-role: none;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,79 @@
+// Arranging cards: the grip that moves one and the corner that sets its width; and one box of a card's settings.
+import { Theme } from "tokens.slint";
+import { Body, Caption } from "text.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "icon.slint";
+
+/// A handle dragged with the pointer or stepped with the arrow keys. It only says whether the pointer is on it:
+/// the drag is taken by whoever holds all the cards.
+component Handle inherits Rectangle {
+    in property <string> label;
+    in property <bool> upright;
+    // Where the pointer is in the window.
+    in property <length> pointer-x: -1phx;
+    in property <length> pointer-y: -1phx;
+    out property <bool> hot: root.pointer-x >= root.absolute-position.x && root.pointer-x < root.absolute-position.x + root.width
+        && root.pointer-y >= root.absolute-position.y && root.pointer-y < root.absolute-position.y + root.height;
+    callback stepped(int);
+    width: Theme.control;
+    height: Theme.control;
+    border-radius: Theme.radius-small;
+    background: root.hot ? Theme.nav-hover : transparent;
+    border-width: focus.has-focus ? Theme.focus : 0;
+    border-color: Theme.accent;
+    forward-focus: focus;
+    accessible-role: slider;
+    accessible-label: root.label;
+    accessible-action-increment => { root.stepped(1); }
+    accessible-action-decrement => { root.stepped(-1); }
+    focus := FocusScope {
+        width: 0;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if event.text == (root.upright ? Key.UpArrow : Key.LeftArrow) {
+                root.stepped(-1);
+                return accept;
+            }
+            if event.text == (root.upright ? Key.DownArrow : Key.RightArrow) {
+                root.stepped(1);
+                return accept;
+            }
+            reject
+        }
+    }
+    @children
+}
+
+export component Grip inherits Handle {
+    upright: true;
+    Icon { source: Icons.grip; colorize: Theme.mut; }
+}
+
+export component Corner inherits Handle {
+    width: Theme.corner;
+    height: Theme.corner;
+    Rectangle { x: parent.width - self.width - Theme.space-xs; y: parent.height - self.height - Theme.space-xs; width: Theme.corner / 2; height: Theme.focus; background: Theme.accent; }
+    Rectangle { x: parent.width - self.width - Theme.space-xs; y: parent.height - self.height - Theme.space-xs; width: Theme.focus; height: Theme.corner / 2; background: Theme.accent; }
+}
+
+/// What follows the pointer while a card is dragged: the card lifted off, an outline with its name.
+export component DragGhost inherits Rectangle {
+    in property <string> text;
+    width: Theme.menu;
+    height: Theme.chart-small;
+    background: Theme.card.with-alpha(0.82);
+    border-color: Theme.accent;
+    border-width: Theme.focus;
+    border-radius: Theme.radius-row;
+    VerticalLayout {
+        alignment: start;
+        padding: Theme.space-m;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            VerticalLayout { alignment: center; Icon { source: Icons.grip; colorize: Theme.accent; } }
+            Body { text: root.text; font-weight: Theme.semibold; vertical-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; }
+        }
+    }
+}
+
+export struct ChoiceCheck { text: string, on: bool, fixed: bool }

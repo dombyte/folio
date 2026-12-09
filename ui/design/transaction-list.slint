@@ -1,0 +1,414 @@
+// The pieces of a long list grouped into cards and the totals above it.
+import { BaseInput } from "text.slint";
+import { Shadowed } from "surface.slint";
+import { Press } from "press.slint";
+import { ListView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Body, Caption, Selectable } from "text.slint";
+import { Icon } from "icon.slint";
+import { Spinner } from "status.slint";
+import { Button, ButtonKind } from "button.slint";
+
+// Virtualized: only the rows in view exist. Pages take it from here.
+export { ListView }
+
+/// A one-line search box. `edited` follows the user's typing, not changes to `text` from outside.
+export component SearchField inherits Rectangle {
+    in property <string> label;
+    // A search that takes a moment.
+    in property <bool> busy;
+    in-out property <string> text <=> input.text;
+    out property <bool> focused: input.has-focus;
+    callback edited(string);
+
+    height: Theme.control;
+    min-width: Theme.search-min;
+    horizontal-stretch: 1;
+    border-radius: self.height / 2;
+    background: Theme.card;
+    border-width: input.has-focus ? Theme.focus : Theme.stroke;
+    border-color: input.has-focus ? Theme.accent : touch.has-hover ? Theme.c2 : Theme.line;
+    forward-focus: input;
+    accessible-role: text-input;
+    accessible-label: root.label;
+    accessible-value <=> input.text;
+    accessible-action-set-value(value) => {
+        input.text = value;
+        root.edited(value);
+    }
+    accessible-action-default => { input.focus(); }
+
+    touch := TouchArea {
+        mouse-cursor: MouseCursor.text;
+        clicked => { input.focus(); }
+    }
+    HorizontalLayout {
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-m;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.search; colorize: Theme.faint; }
+        }
+        Rectangle {
+            clip: true;
+            if input.text == "": Body {
+                width: 100%;
+                height: 100%;
+                text: root.label;
+                color: Theme.faint;
+                wrap: no-wrap;
+                overflow: elide;
+                vertical-alignment: center;
+                accessible-role: none;
+            }
+            input := BaseInput {
+                width: 100%;
+                height: 100%;
+                font-size: Theme.text-body;
+                single-line: true;
+                vertical-alignment: center;
+                accessible-role: none;
+                edited => { root.edited(self.text); }
+            }
+        }
+        if root.busy: VerticalLayout {
+            alignment: center;
+            Spinner { }
+        }
+    }
+}
+
+export struct Total {
+    label: string,
+    value: string,
+    // 0 plain, 1 positive, 2 negative.
+    tone: int,
+}
+
+/// Totals in tiles side by side; when `narrow` two to a row, or one if the count is odd. A value may have a line per currency.
+export component Totals inherits Rectangle {
+    in property <[Total]> items;
+    in property <bool> narrow;
+    in property <int> lines: 1;
+    property <length> tile: Theme.total + (max(1, root.lines) - 1) * Theme.total-line;
+    property <int> columns: !root.narrow ? max(1, root.items.length) : mod(root.items.length, 2) == 0 ? 2 : 1;
+    property <length> cell: (self.width - (root.columns + 1) * Theme.stroke) / root.columns;
+
+    height: ceil(root.items.length / root.columns) * (root.tile + Theme.stroke) + Theme.stroke;
+    background: Theme.line;
+    border-radius: Theme.radius-card;
+    clip: true;
+    for item[index] in root.items: tile-box := Rectangle {
+        x: Theme.stroke + mod(index, root.columns) * (root.cell + Theme.stroke);
+        y: Theme.stroke + floor(index / root.columns) * (root.tile + Theme.stroke);
+        width: root.cell;
+        height: root.tile;
+        background: Theme.card;
+        accessible-role: AccessibleRole.text;
+        accessible-label: item.label;
+        accessible-description: item.value;
+        // Money is never cut off: long amounts get smaller instead.
+        property <length> room: self.width - Theme.space-m - Theme.space-s;
+        measure := Body {
+            visible: false;
+            width: self.preferred-width;
+            text: item.value;
+            font-size: Theme.text-total;
+            font-weight: Theme.bold;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: Theme.space-xs;
+            padding-left: Theme.space-m;
+            padding-right: Theme.space-s;
+            Caption { text: item.label.to-uppercase(); font-size: Theme.text-group; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; accessible-role: none; }
+            Selectable {
+                text: item.value;
+                color: item.tone == 1 ? Theme.pos : item.tone == 2 ? Theme.neg : Theme.fg;
+                font-size: Theme.text-total * min(1, tile-box.room / max(Theme.stroke, measure.preferred-width));
+                font-weight: Theme.bold;
+                // A smaller amount keeps its tile's label in line with the others.
+                height: measure.preferred-height;
+                vertical-alignment: center;
+                single-line: true;
+                wrap: no-wrap;
+                accessible-role: none;
+            }
+        }
+    }
+}
+
+// One slice of a card that spans several rows: the first rounds its top, the last its bottom.
+component CardSlice inherits Rectangle {
+    in property <bool> top;
+    in property <bool> bottom;
+    background: Theme.line;
+    border-top-left-radius: root.top ? Theme.radius-card : 0;
+    border-top-right-radius: self.border-top-left-radius;
+    border-bottom-left-radius: root.bottom ? Theme.radius-card : 0;
+    border-bottom-right-radius: self.border-bottom-left-radius;
+    Rectangle {
+        x: Theme.stroke;
+        y: root.top ? Theme.stroke : 0;
+        width: parent.width - 2 * Theme.stroke;
+        height: parent.height - (root.top ? Theme.stroke : 0) - (root.bottom ? Theme.stroke : 0);
+        background: Theme.card;
+        border-top-left-radius: root.top ? Theme.radius-card - Theme.stroke : 0;
+        border-top-right-radius: self.border-top-left-radius;
+        border-bottom-left-radius: root.bottom ? Theme.radius-card - Theme.stroke : 0;
+        border-bottom-right-radius: self.border-bottom-left-radius;
+    }
+}
+
+/// The top of a day's card, with the gap to the card before.
+export component DayHead inherits Rectangle {
+    in property <string> title;
+    in property <string> net;
+    height: Theme.day-gap + Theme.day-head;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title;
+    accessible-description: root.net;
+    CardSlice {
+        y: Theme.day-gap;
+        height: Theme.day-head;
+        top: true;
+    }
+    HorizontalLayout {
+        y: Theme.day-gap;
+        height: Theme.day-head;
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-l;
+        spacing: Theme.space-s;
+        Caption { text: root.title.to-uppercase(); font-size: Theme.text-group; font-weight: Theme.semibold; vertical-alignment: center; horizontal-stretch: 1; wrap: no-wrap; overflow: elide; accessible-role: none; }
+        Caption { text: root.net; font-size: Theme.text-group; font-weight: Theme.semibold; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+    }
+}
+
+// Slint's Text has no line-through.
+component Struck inherits Rectangle {
+    in property <string> text;
+    in property <bool> struck;
+    in property <color> ink;
+    in property <int> weight;
+    horizontal-stretch: 0;
+    min-width: 0;
+    preferred-width: label.preferred-width;
+    preferred-height: label.preferred-height;
+    label := Body {
+        width: 100%;
+        text: root.text;
+        color: root.ink;
+        font-weight: root.weight;
+        wrap: no-wrap;
+        overflow: elide;
+        accessible-role: none;
+    }
+    if root.struck: Rectangle {
+        x: 0;
+        y: parent.height / 2;
+        width: min(label.preferred-width, parent.width);
+        height: Theme.stroke;
+        background: root.ink;
+    }
+}
+
+/// A transaction in its day's card. `@children` are the notes under the title.
+export component TxLine inherits Rectangle {
+    in property <image> icon;
+    // The icon in a category's colour.
+    in property <bool> tinted;
+    in property <color> tint;
+    in property <bool> transfer;
+    in property <string> title;
+    in property <string> amount;
+    in property <bool> positive;
+    // Reversed: struck through and muted.
+    in property <bool> struck;
+    in property <bool> last;
+    // What the notes say, for screen readers.
+    in property <string> description;
+    in property <bool> selected;
+    out property <bool> focused: focus.has-focus;
+    callback clicked();
+
+    height: Theme.tx-height + (root.last ? Theme.space-s : 0);
+    accessible-role: AccessibleRole.list-item;
+    accessible-label: root.title + ", " + root.amount;
+    accessible-description: root.description;
+    accessible-item-selectable: true;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: focus;
+    CardSlice { bottom: root.last; }
+    Rectangle {
+        x: Theme.row-inset;
+        width: parent.width - 2 * Theme.row-inset;
+        height: Theme.tx-height;
+        border-radius: Theme.radius-row;
+        background: root.selected ? Theme.accent-soft : touch.has-hover ? Theme.nav-hover : transparent;
+        border-width: focus.has-focus ? Theme.focus : root.selected ? Theme.stroke : 0;
+        border-color: focus.has-focus ? Theme.accent : Theme.accent.with-alpha(0.35);
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+    HorizontalLayout {
+        height: Theme.tx-height;
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-l;
+        spacing: Theme.space-m - Theme.space-xs / 2;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Theme.mark-small;
+                height: Theme.mark-small;
+                border-radius: Theme.radius;
+                background: root.transfer ? Theme.accent-soft : root.tinted ? Theme.category(root.tint).with-alpha(0.12) : Theme.track;
+                Icon { source: root.icon; colorize: root.transfer ? Theme.accent : root.tinted ? Theme.category(root.tint) : Theme.mut; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: Theme.space-xs / 2;
+            Struck { text: root.title; struck: root.struck; ink: Theme.fg; weight: Theme.semibold; }
+            HorizontalLayout {
+                alignment: start;
+                spacing: Theme.space-s + Theme.space-xs / 2;
+                @children
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Struck {
+                text: root.amount;
+                struck: root.struck;
+                ink: root.struck ? Theme.mut : root.positive ? Theme.pos : Theme.fg;
+                weight: Theme.semibold;
+            }
+        }
+    }
+}
+
+/// A note under a transaction's title: text, led by a colour dot or a small icon.
+export component TxNote inherits HorizontalLayout {
+    in property <string> text;
+    in property <bool> dot;
+    in property <color> dot-color;
+    in property <image> icon;
+    in property <bool> has-icon;
+    in property <bool> warn;
+    // A quiet label, such as "edited".
+    in property <bool> pill;
+    spacing: Theme.space-xs + Theme.space-xs / 2;
+    if root.dot: VerticalLayout {
+        alignment: center;
+        Rectangle { width: Theme.space-s; height: Theme.space-s; border-radius: self.height / 2; background: Theme.category(root.dot-color); }
+    }
+    if root.has-icon: VerticalLayout {
+        alignment: center;
+        Icon { source: root.icon; colorize: Theme.mut; width: Theme.icon-chip + Theme.stroke; height: self.width; }
+    }
+    if root.text != "" && !root.pill: Caption { text: root.text; color: root.warn ? Theme.warn : Theme.mut; wrap: no-wrap; overflow: elide; accessible-role: none; }
+    if root.pill: Rectangle {
+        width: chip.preferred-width;
+        border-radius: self.height / 2;
+        background: Theme.track;
+        chip := HorizontalLayout {
+            padding-left: Theme.space-s;
+            padding-right: Theme.space-s;
+            Caption { text: root.text; font-size: Theme.text-group; wrap: no-wrap; vertical-alignment: center; accessible-role: none; }
+        }
+    }
+}
+
+/// Holds the place of a transaction that is still loading.
+export component SkeletonLine inherits Rectangle {
+    in property <bool> last;
+    height: Theme.tx-height + (root.last ? Theme.space-s : 0);
+    CardSlice { bottom: root.last; }
+    Rectangle {
+        x: Theme.space-l;
+        y: (Theme.tx-height - self.height) / 2;
+        width: Theme.mark-small;
+        height: Theme.mark-small;
+        border-radius: Theme.radius;
+        background: Theme.track;
+    }
+    Rectangle {
+        x: Theme.space-l + Theme.mark-small + Theme.space-m;
+        y: (Theme.tx-height - self.height) / 2;
+        width: parent.width * 0.4;
+        height: Theme.icon-chip;
+        border-radius: self.height / 2;
+        background: Theme.track;
+    }
+}
+
+/// A button floating over a list. Hide it with `visible`, not `if`: keys are lost when a focused control goes away.
+export component FloatingButton inherits Shadowed {
+    in property <string> text;
+    in property <image> icon;
+    callback clicked();
+    width: button.min-width;
+    height: button.height;
+    border-radius: self.height / 2;
+    background: Theme.pop;
+    button := Button {
+        width: 100%;
+        text: root.text;
+        icon: root.icon;
+        kind: secondary;
+        clicked => { root.clicked(); }
+    }
+}
+
+/// Content that scrolls inside a fixed height, with "back to top" once it is half a height down. Without a
+/// fixed height give it `min-height: self.needed` and it shows everything.
+export component ScrollList inherits Rectangle {
+    in property <string> top-text;
+    // Room beside the content for the bar.
+    in property <bool> bar: true;
+    // Another value scrolls back up.
+    in property <string> shows;
+    // There is room for the button.
+    property <bool> down: -scroll.content-y > self.height / 2;
+    out property <length> needed: body.preferred-height;
+    min-height: 0;
+    preferred-height: 0;
+    vertical-stretch: 1;
+    changed shows => { scroll.content-y = 0; }
+    scroll := Flickable {
+        mouse-drag-pan-enabled: false;
+        content-width: self.width;
+        content-height: max(self.height, body.preferred-height);
+        body := VerticalLayout {
+            width: scroll.width - (root.bar ? Theme.scroll-room : 0);
+            alignment: start;
+            spacing: Theme.space-s;
+            @children
+        }
+    }
+    if root.needed > root.height: Rectangle {
+        x: parent.width - self.width;
+        y: -scroll.content-y / root.needed * parent.height;
+        width: Theme.space-xs;
+        height: parent.height / root.needed * parent.height;
+        border-radius: self.width / 2;
+        background: Theme.track;
+    }
+    FloatingButton {
+        visible: root.down;
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height;
+        text: root.top-text;
+        icon: Icons.to-top;
+        clicked => { scroll.content-y = 0; }
+    }
+}

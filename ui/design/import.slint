@@ -1,0 +1,410 @@
+// The import wizard's own pieces.
+import { Dot } from "surface.slint";
+import { Press } from "press.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Icon } from "icon.slint";
+import { Body, Caption } from "text.slint";
+import { Checkbox } from "form.slint";
+import { Button, ButtonKind } from "button.slint";
+import { MenuButton } from "menu.slint";
+
+/// Where the wizard stands: a numbered step each; the ones behind are checked off. When `narrow` only the current one is named.
+export component Stepper inherits HorizontalLayout {
+    in property <[string]> steps;
+    in property <int> current;
+    in property <bool> narrow;
+    spacing: Theme.space-s;
+    for step[index] in root.steps: HorizontalLayout {
+        horizontal-stretch: index == 0 ? 0 : 1;
+        spacing: Theme.space-s;
+        if index > 0: VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Rectangle {
+                height: Theme.stroke;
+                min-width: Theme.space-s;
+                background: Theme.line;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Theme.chip;
+                height: Theme.chip;
+                border-radius: self.height / 2;
+                border-width: Theme.stroke;
+                border-color: index <= root.current ? Theme.accent : Theme.c2;
+                background: index == root.current ? Theme.accent : transparent;
+                if index < root.current: Icon { source: Icons.check; colorize: Theme.accent; width: Theme.icon-chip; height: self.width; }
+                if index >= root.current: Caption {
+                    text: index + 1;
+                    width: 100%;
+                    height: 100%;
+                    color: index == root.current ? Theme.on-accent : Theme.mut;
+                    font-weight: Theme.bold;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                    accessible-role: none;
+                }
+            }
+        }
+        if !root.narrow || index == root.current: Body {
+            text: step;
+            color: index == root.current ? Theme.fg : Theme.mut;
+            font-weight: Theme.medium;
+            vertical-alignment: center;
+            wrap: no-wrap;
+        }
+    }
+}
+
+/// A large place to press that asks for a file.
+export component FilePick inherits Rectangle {
+    in property <string> title;
+    in property <string> text;
+    callback clicked();
+    height: layout.preferred-height;
+    min-width: 0;
+    border-radius: Theme.radius-row;
+    border-width: focus.has-focus ? Theme.focus : Theme.stroke;
+    border-color: focus.has-focus || touch.has-hover ? Theme.accent : Theme.c2;
+    background: touch.has-hover ? Theme.nav-hover : transparent;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.text;
+    accessible-action-default => { root.clicked(); }
+    layout := VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-xs;
+        HorizontalLayout {
+            alignment: center;
+            Icon { source: Icons.download; colorize: Theme.mut; width: Theme.icon-empty; height: self.width; }
+        }
+        Body { text: root.title; font-weight: Theme.semibold; horizontal-alignment: center; wrap: word-wrap; min-width: 0; accessible-role: none; }
+        Caption { text: root.text; horizontal-alignment: center; wrap: word-wrap; min-width: 0; accessible-role: none; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
+
+/// One of several things to choose, with a second line; its own buttons go in the children.
+export component RadioRow inherits Rectangle {
+    in property <string> title;
+    in property <string> meta;
+    in property <bool> on;
+    callback clicked();
+    min-width: 0;
+    height: Theme.row;
+    border-radius: Theme.radius-row;
+    border-width: Theme.stroke;
+    border-color: root.on ? Theme.accent : Theme.line;
+    background: root.on ? Theme.accent.with-alpha(Theme.tint) : transparent;
+    HorizontalLayout {
+        padding-right: Theme.space-s;
+        spacing: Theme.space-s;
+        body := Rectangle {
+            horizontal-stretch: 1;
+            min-width: 0;
+            border-radius: Theme.radius-row;
+            border-width: focus.has-focus ? Theme.focus : 0;
+            border-color: Theme.fg;
+            forward-focus: focus;
+            accessible-role: button;
+            accessible-label: root.title;
+            accessible-description: root.meta;
+            accessible-checkable: true;
+            accessible-checked: root.on;
+            accessible-action-default => { root.clicked(); }
+            TouchArea {
+                mouse-cursor: pointer;
+                clicked => { root.clicked(); }
+            }
+            focus := Press { press => { root.clicked(); } }
+            HorizontalLayout {
+                padding-left: Theme.space-m;
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    alignment: center;
+                    Dot {
+                        width: Theme.check-box;
+                        border-width: Theme.stroke;
+                        border-color: root.on ? Theme.accent : Theme.c2;
+                        background: Theme.card;
+                        if root.on: Dot {
+                            width: Theme.row-dot;
+                            background: Theme.accent;
+                        }
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Body { text: root.title; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                    Caption { text: root.meta; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                }
+            }
+        }
+        @children
+    }
+}
+
+/// A row of a statement: whether it is taken, what it says and its amount. Its category and menu go in the children,
+/// which stand under the text when `narrow`.
+export component ReviewLine inherits Rectangle {
+    in property <bool> included;
+    in property <string> include-label;
+    in property <string> title;
+    in property <string> detail;
+    in property <string> warning;
+    in property <string> amount;
+    in property <bool> positive;
+    in property <bool> narrow;
+    in property <bool> last;
+    callback toggle();
+    height: root.narrow ? Theme.row + Theme.control + Theme.space-s : Theme.row + Theme.space-s;
+    background: root.warning != "" ? Theme.card.mix(Theme.warn, 0.93) : Theme.card;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.title;
+    accessible-description: root.detail + ", " + root.amount + (root.warning == "" ? "" : ", " + root.warning);
+    if !root.last: Rectangle {
+        y: parent.height - self.height;
+        height: Theme.stroke;
+        background: Theme.line;
+    }
+    // The row above; the children stand beside it, or below it when narrow.
+    property <length> line: Theme.row + Theme.space-s;
+    HorizontalLayout {
+        y: 0;
+        height: root.line;
+        padding-left: Theme.space-m;
+        padding-right: Theme.space-s + (root.narrow ? 0 : Theme.review-picks + Theme.space-s);
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: center;
+            Checkbox {
+                bare: true;
+                text: root.include-label;
+                checked: root.included;
+                toggled => { root.toggle(); }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            opacity: root.included ? 1 : 0.6;
+            Body { text: root.title; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                if root.warning != "": Caption { text: root.warning; color: Theme.warn; font-weight: Theme.semibold; wrap: no-wrap; accessible-role: none; }
+                Caption { text: root.detail; wrap: no-wrap; overflow: elide; min-width: 0; horizontal-stretch: 1; accessible-role: none; }
+            }
+        }
+        Body {
+            min-width: Theme.amount-column;
+            text: root.amount;
+            color: root.positive ? Theme.pos : Theme.fg;
+            font-weight: Theme.semibold;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            opacity: root.included ? 1 : 0.6;
+            accessible-role: none;
+        }
+    }
+    property <length> indent: Theme.space-m + Theme.check-box + Theme.space-s;
+    property <length> picks: root.narrow ? root.width - root.indent - Theme.space-s : Theme.review-picks;
+    HorizontalLayout {
+        x: root.narrow ? root.indent : root.width - root.picks - Theme.space-s;
+        y: root.narrow ? root.line - Theme.space-xs : (root.line - Theme.control) / 2;
+        width: root.picks;
+        height: Theme.control;
+        alignment: end;
+        spacing: Theme.space-s;
+        @children
+    }
+}
+
+// A column of the sample file and what it holds; several things at once are possible.
+export struct SampleColumn {
+    number: int,
+    // Empty when the file names none.
+    name: string,
+    date: bool,
+    amount: bool,
+    description: bool,
+    counterparty: bool,
+    reference: bool,
+    balance: bool,
+    iban: bool,
+    bank-category: bool,
+}
+
+export struct SampleLine {
+    number: int,
+    cells: [string],
+    // The line with the column names, and those above it.
+    header: bool,
+    skipped: bool,
+}
+
+component Roles inherits MenuButton {
+    in property <SampleColumn> column;
+    property <string> date: column.date ? @tr("Date") + " " : "";
+    property <string> amount: column.amount ? @tr("Amount") + " " : "";
+    property <string> description: column.description ? @tr("Description") + " " : "";
+    property <string> counterparty: column.counterparty ? @tr("csv" => "Counterparty") + " " : "";
+    property <string> reference: column.reference ? @tr("Bank reference") + " " : "";
+    property <string> balance: column.balance ? @tr("column" => "Balance") + " " : "";
+    property <string> iban: column.iban ? @tr("IBAN") + " " : "";
+    property <string> bank-category: column.bank-category ? @tr("Bank category") + " " : "";
+    property <string> all: self.date + self.amount + self.description + self.counterparty + self.reference + self.balance + self.iban + self.bank-category;
+    property <bool> set: self.all != "";
+    kind: secondary;
+    chevron: true;
+    wide: true;
+    text-limit: Theme.sample-column - Theme.control - 2 * Theme.space-m;
+    text: self.set ? self.all : @tr("Ignore");
+    label: @tr("What column {} holds", column.number);
+    fixed: [@tr("Date"), @tr("Amount"), @tr("Description (several allowed)"), @tr("csv" => "Counterparty"), @tr("Bank reference"), @tr("column" => "Balance"), @tr("IBAN"), @tr("Bank category"), @tr("Ignore this column")];
+    current: column.date ? 0 : column.amount ? 1 : column.description ? 2 : column.counterparty ? 3 : column.reference ? 4 : column.balance ? 5 : column.iban ? 6 : column.bank-category ? 7 : self.set ? -1 : 8;
+}
+
+/// The sample file as a table that scrolls sideways: a column's head says what it holds, a line's number makes it the
+/// line with the column names.
+export component SampleTable inherits Flickable {
+    in property <[SampleColumn]> columns;
+    in property <[SampleLine]> lines;
+    callback assign(int, int);
+    callback pick-header(int);
+    property <length> number: Theme.control + Theme.space-s;
+    height: Theme.control + Theme.space-s + Theme.control + root.lines.length * Theme.sample-row;
+    min-width: 0;
+    content-width: max(self.width, root.number + root.columns.length * Theme.sample-column);
+    content-height: self.height;
+    for column[index] in root.columns: Rectangle {
+        x: root.number + index * Theme.sample-column;
+        y: 0;
+        width: Theme.sample-column;
+        height: 2 * Theme.control + Theme.space-s;
+        VerticalLayout {
+            padding-right: Theme.space-s;
+            spacing: Theme.space-s;
+            HorizontalLayout {
+                alignment: start;
+                Roles {
+                    column: column;
+                    picked(role) => { root.assign(index, role); }
+                }
+            }
+            Caption {
+                height: Theme.control;
+                text: column.name != "" ? column.name : @tr("Column {}", column.number);
+                font-weight: Theme.semibold;
+                vertical-alignment: center;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+    }
+    for line[row] in root.lines: Rectangle {
+        x: 0;
+        y: 2 * Theme.control + Theme.space-s + row * Theme.sample-row;
+        width: root.content-width;
+        height: Theme.sample-row;
+        background: line.header ? Theme.track : transparent;
+        Rectangle { y: 0; height: Theme.stroke; background: Theme.line; }
+        Button {
+            x: 0;
+            y: 0;
+            width: Theme.control;
+            height: parent.height;
+            kind: line.header ? secondary : ghost;
+            text: line.number;
+            label: @tr("Line {} holds the column names", line.number);
+            clicked => { root.pick-header(line.number); }
+        }
+        for cell[index] in line.cells: Rectangle {
+            property <SampleColumn> column: root.columns[index];
+            property <bool> used: column.date || column.amount || column.description || column.counterparty || column.reference
+                || column.balance || column.iban || column.bank-category;
+            x: root.number + index * Theme.sample-column;
+            width: Theme.sample-column;
+            height: Theme.sample-row;
+            background: self.used && !line.header && !line.skipped ? Theme.accent.with-alpha(Theme.tint / 2) : transparent;
+            Caption {
+                x: Theme.space-xs;
+                width: parent.width - Theme.space-s;
+                height: parent.height;
+                text: cell;
+                color: line.skipped ? Theme.faint : Theme.fg;
+                font-weight: line.header ? Theme.semibold : Theme.regular;
+                vertical-alignment: center;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+    }
+}
+
+/// A row as the profile reads it.
+export component PreviewRow inherits Rectangle {
+    in property <string> date;
+    in property <string> title;
+    in property <string> detail;
+    in property <string> amount;
+    in property <bool> positive;
+    height: Theme.row;
+    min-width: 0;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.title;
+    accessible-description: root.date + ", " + root.detail + ", " + root.amount;
+    Rectangle { y: 0; height: Theme.stroke; background: Theme.line; }
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        Caption { width: Theme.date-column; text: root.date; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Body { text: root.title; font-weight: Theme.medium; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+            if root.detail != "": Caption { text: root.detail; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+        }
+        Body { text: root.amount; color: root.positive ? Theme.pos : Theme.fg; font-weight: Theme.semibold; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+    }
+}
+
+/// One numbered rule; its fields go in the children.
+export component RuleBox inherits Rectangle {
+    in property <int> number;
+    height: layout.preferred-height;
+    min-width: 0;
+    border-radius: Theme.radius-row;
+    border-width: Theme.stroke;
+    border-color: Theme.line;
+    background: Theme.bg;
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: @tr("Rule {}", root.number);
+    layout := HorizontalLayout {
+        padding: Theme.space-m;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: start;
+            Rectangle {
+                width: Theme.chip;
+                height: Theme.chip;
+                border-radius: self.height / 2;
+                background: Theme.track;
+                Caption { text: root.number; width: 100%; height: 100%; font-weight: Theme.bold; horizontal-alignment: center; vertical-alignment: center; accessible-role: none; }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: Theme.space-s;
+            @children
+        }
+    }
+}

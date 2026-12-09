@@ -1,0 +1,91 @@
+// What a transaction's details are made of.
+import { Icon } from "icon.slint";
+import { Body, Caption, Display, Selectable } from "text.slint";
+import { Theme } from "tokens.slint";
+
+/// A large amount. Money is never cut off: a long one gets smaller.
+export component BigAmount inherits Rectangle {
+    in property <string> text;
+    in property <color> ink: Theme.fg;
+    height: measure.preferred-height;
+    horizontal-stretch: 1;
+    measure := Display {
+        visible: false;
+        width: self.preferred-width;
+        text: root.text;
+        wrap: no-wrap;
+        accessible-role: none;
+    }
+    Selectable {
+        // Placed by hand: the size it gets must not depend on the one it asks for.
+        x: 0;
+        y: 0;
+        width: 100%;
+        height: 100%;
+        text: root.text;
+        color: root.ink;
+        font-size: Theme.text-display * min(1, root.width / max(Theme.stroke, measure.preferred-width));
+        font-weight: Theme.bold;
+        vertical-alignment: center;
+        single-line: true;
+        wrap: no-wrap;
+    }
+}
+
+/// A label and its value on a ruled line, led by a colour dot if there is one.
+export component DetailRow inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    in property <bool> dot;
+    in property <color> dot-color;
+    height: layout.preferred-height;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label == "" ? root.value : root.label;
+    accessible-description: root.value;
+    Rectangle { y: 0; height: Theme.stroke; background: Theme.line; }
+    layout := HorizontalLayout {
+        padding-top: Theme.space-s + Theme.space-xs / 2;
+        padding-bottom: self.padding-top;
+        spacing: Theme.space-s;
+        if root.label != "": Body { text: root.label; color: Theme.mut; wrap: no-wrap; vertical-alignment: center; accessible-role: none; }
+        if root.label != "": Rectangle { min-width: Theme.space-s; horizontal-stretch: root.dot ? 1 : 0; }
+        if root.dot: VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 0;
+            Rectangle { width: Theme.space-s; height: Theme.space-s; border-radius: self.height / 2; background: Theme.category(root.dot-color); }
+        }
+        // Beside its dot a value takes only its own room, so the two stay together.
+        // A long word without spaces breaks instead of widening the card.
+        Selectable { min-width: 0; text: root.value; horizontal-stretch: root.label != "" && root.dot ? 0 : 1; horizontal-alignment: root.label == "" ? left : right; vertical-alignment: center; accessible-role: none; }
+        @children
+    }
+}
+
+/// An attachment: its name, a warning if something is wrong with the file, and what can be done.
+export component FileRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> name;
+    in property <string> warning;
+    height: max(layout.preferred-height, Theme.control + 2 * Theme.space-s);
+    border-width: Theme.stroke;
+    border-color: Theme.line;
+    border-radius: Theme.radius-row;
+    layout := HorizontalLayout {
+        padding-left: Theme.space-s + Theme.space-xs / 2;
+        padding-right: Theme.space-s;
+        padding-top: Theme.space-s;
+        padding-bottom: Theme.space-s;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: root.icon; colorize: root.warning == "" ? Theme.mut : Theme.neg; }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Body { text: root.name; font-weight: Theme.medium; wrap: no-wrap; overflow: elide; }
+            if root.warning != "": Caption { text: root.warning; color: Theme.neg; }
+        }
+        @children
+    }
+}

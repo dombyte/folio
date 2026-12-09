@@ -1,0 +1,179 @@
+// Clickable rows, and something that asks for one of two answers: a payment coming up, or a hint at one.
+import { Press } from "press.slint";
+import { ButtonKind, Button } from "button.slint";
+import { Icon } from "icon.slint";
+import { Badge, Callout, Tone } from "status.slint";
+import { Body, Caption } from "text.slint";
+import { Theme } from "tokens.slint";
+
+component Answers inherits HorizontalLayout {
+    in property <string> quiet;
+    in property <string> quiet-label;
+    in property <string> main;
+    in property <string> main-label;
+    in property <bool> strong;
+    callback decline();
+    callback accept();
+    alignment: end;
+    spacing: Theme.space-s;
+    if root.quiet != "": VerticalLayout {
+        alignment: center;
+        Button { text: root.quiet; label: root.quiet-label; kind: ghost; clicked => { root.decline(); } }
+    }
+    if root.main != "": VerticalLayout {
+        alignment: center;
+        Button { text: root.main; label: root.main-label; kind: root.strong ? ButtonKind.primary : ButtonKind.secondary; clicked => { root.accept(); } }
+    }
+}
+
+/// `tone`: of the second line, 0 quiet, 1 soon, 2 late. The `-label`s name the answers for this row.
+export component ActionLine inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> meta;
+    in property <int> tone;
+    in property <string> amount;
+    in property <bool> positive;
+    in property <string> quiet;
+    in property <string> quiet-label;
+    in property <string> main;
+    in property <string> main-label;
+    in property <bool> strong;
+    // Too little room: the answers go below.
+    in property <bool> narrow;
+    callback decline();
+    callback accept();
+    accessible-role: AccessibleRole.groupbox;
+    accessible-label: root.title;
+    accessible-description: root.meta + ", " + root.amount;
+    padding: Theme.space-s;
+    spacing: Theme.space-xs;
+    HorizontalLayout {
+        spacing: Theme.space-m - Theme.space-xs;
+        padding-left: Theme.space-xs;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Theme.control;
+                height: self.width;
+                border-radius: Theme.radius;
+                background: Theme.track;
+                Icon { source: root.icon; colorize: Theme.mut; }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Body { text: root.title; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+            Caption {
+                text: root.meta;
+                color: root.tone == 2 ? Theme.neg : root.tone == 1 ? Theme.warn : Theme.mut;
+                wrap: no-wrap;
+                overflow: elide;
+                min-width: 0;
+                accessible-role: none;
+            }
+        }
+        Body {
+            text: root.amount;
+            color: root.positive ? Theme.pos : Theme.fg;
+            font-weight: Theme.semibold;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+        if !root.narrow && (root.quiet != "" || root.main != ""): Answers {
+            quiet: root.quiet;
+            quiet-label: root.quiet-label;
+            main: root.main;
+            main-label: root.main-label;
+            strong: root.strong;
+            decline => { root.decline(); }
+            accept => { root.accept(); }
+        }
+    }
+    if root.narrow && (root.quiet != "" || root.main != ""): Answers {
+        quiet: root.quiet;
+        quiet-label: root.quiet-label;
+        main: root.main;
+        main-label: root.main-label;
+        strong: root.strong;
+        decline => { root.decline(); }
+        accept => { root.accept(); }
+    }
+}
+
+/// A clickable row: badge, title and a muted line, and whatever the caller puts at its end.
+/// In place of a page that could not be loaded.
+export component LoadFailed inherits VerticalLayout {
+    in property <string> error;
+    callback retry();
+    spacing: Theme.space-s;
+    Callout { tone: Tone.neg; title: @tr("This page couldn’t be loaded"); text: root.error; }
+    HorizontalLayout {
+        alignment: start;
+        Button { text: @tr("Try again"); kind: secondary; clicked => { root.retry(); } }
+    }
+}
+
+/// "Show all" under a list that shows only its start.
+export component ShowAll inherits HorizontalLayout {
+    in property <int> count;
+    in property <bool> all;
+    in property <image> icon;
+    // Says what is shown, when the button's own text does not.
+    in property <string> more-label: button.text;
+    in property <string> fewer-label: button.text;
+    callback toggle();
+    alignment: start;
+    button := Button {
+        kind: ghost;
+        icon: root.icon;
+        text: root.all ? @tr("Show fewer") : @tr("Show all {}", root.count);
+        label: root.all ? root.fewer-label : root.more-label;
+        clicked => { root.toggle(); }
+    }
+}
+
+export component ActionRow inherits Rectangle {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    in property <string> trailing;
+    in property <bool> enabled: true;
+    // Shows `text` whole, over several lines.
+    in property <bool> wrap-text;
+    callback clicked();
+
+    height: layout.preferred-height;
+    horizontal-stretch: 1;
+    border-radius: Theme.radius-card;
+    border-width: focus.has-focus ? Theme.focus : Theme.stroke;
+    border-color: focus.has-focus || touch.has-hover ? Theme.accent : Theme.line;
+    background: touch.has-hover ? Theme.accent-soft : transparent;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.title;
+    accessible-description: root.text;
+    accessible-action-default => { if root.enabled { root.clicked(); } }
+
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    layout := HorizontalLayout {
+        padding: Theme.space-m;
+        spacing: Theme.space-m;
+        Badge { icon: root.icon; y: (parent.height - self.height) / 2; }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Body { text: root.title; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; accessible-role: none; }
+            if root.text != "": Caption { text: root.text; wrap: root.wrap-text ? word-wrap : no-wrap; overflow: elide; accessible-role: none; }
+            if root.trailing != "": Caption { text: root.trailing; wrap: no-wrap; overflow: elide; }
+        }
+        @children
+    }
+    focus := Press { enabled: root.enabled; press => { root.clicked(); } }
+}

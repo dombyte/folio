@@ -1,0 +1,207 @@
+// What the settings are made of.
+import { BaseInput } from "text.slint";
+import { Shadowed } from "surface.slint";
+import { AboutSlint, ListView } from "std-widgets.slint";
+import { Theme } from "tokens.slint";
+import { Icons } from "icons.slint";
+import { Body, Caption, Title } from "text.slint";
+import { Button, ButtonKind } from "button.slint";
+import { ListRow } from "rows.slint";
+
+/// A card of settings; its rows rule themselves off.
+export component SettingCard inherits Rectangle {
+    background: Theme.card;
+    border-color: Theme.line;
+    border-width: Theme.stroke;
+    border-radius: Theme.radius-card;
+    VerticalLayout {
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-l;
+        padding-top: Theme.space-xs;
+        padding-bottom: Theme.space-xs;
+        @children
+    }
+}
+
+/// One setting: what it is, a hint and its controls, which go below when `narrow`.
+export component SettingRow inherits Rectangle {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> narrow;
+    in property <bool> first;
+    height: grid.preferred-height;
+    min-width: 0;
+    if !root.first: Rectangle { y: 0; height: Theme.stroke; background: Theme.line; }
+    grid := GridLayout {
+        padding-top: Theme.space-m;
+        padding-bottom: Theme.space-m;
+        spacing: Theme.space-m;
+        VerticalLayout {
+            row: 0;
+            col: 0;
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: Theme.space-xs;
+            Body { text: root.title; font-weight: Theme.semibold; min-width: 0; }
+            if root.hint != "": Caption { text: root.hint; min-width: 0; }
+        }
+        HorizontalLayout {
+            row: root.narrow ? 1 : 0;
+            col: root.narrow ? 0 : 1;
+            alignment: root.narrow ? start : end;
+            horizontal-stretch: 0;
+            spacing: Theme.space-s;
+            @children
+        }
+    }
+}
+
+/// Keys pressed together.
+export component KeyCaps inherits HorizontalLayout {
+    in property <[string]> keys;
+    spacing: Theme.space-xs;
+    for key[index] in root.keys: HorizontalLayout {
+        spacing: Theme.space-xs;
+        if index > 0: Caption { text: "+"; vertical-alignment: center; }
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                background: Theme.track;
+                border-color: Theme.line;
+                border-width: Theme.stroke;
+                border-radius: Theme.radius-small;
+                HorizontalLayout {
+                    padding-left: Theme.space-s;
+                    padding-right: Theme.space-s;
+                    padding-top: Theme.space-xs;
+                    padding-bottom: Theme.space-xs;
+                    Caption { text: key; color: Theme.fg; font-weight: Theme.semibold; wrap: no-wrap; horizontal-alignment: center; }
+                }
+            }
+        }
+    }
+}
+
+/// A folder's path with a button that copies it.
+export component PathCopy inherits HorizontalLayout {
+    in property <string> path;
+    in property <string> label;
+    spacing: Theme.space-s;
+    property <bool> copied;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: Theme.path;
+            height: input.preferred-height + 2 * Theme.space-s;
+            background: Theme.track;
+            border-radius: Theme.radius-small;
+            input := BaseInput {
+                x: Theme.space-s;
+                y: Theme.space-s;
+                width: parent.width - 2 * Theme.space-s;
+                text: root.path;
+                read-only: true;
+                single-line: false;
+                wrap: char-wrap;
+                font-size: Theme.text-caption;
+                accessible-role: AccessibleRole.text;
+                accessible-label: root.path;
+            }
+        }
+    }
+    VerticalLayout {
+        alignment: center;
+        Button {
+            width: Theme.control;
+            icon: root.copied ? Icons.check : Icons.copy;
+            label: root.label;
+            hint: root.label;
+            kind: ghost;
+            clicked => {
+                input.select-all();
+                input.copy();
+                input.clear-selection();
+                root.copied = true;
+            }
+        }
+    }
+}
+
+/// The attribution the Slint license asks for.
+export component SlintBadge inherits VerticalLayout {
+    width: Theme.badge;
+    AboutSlint { }
+}
+
+export struct TextBlock { text: string, heading: bool }
+
+/// A long text read in a window of its own; only the blocks in view exist. `back-label` shows a way back.
+// A component in the list of licenses.
+export struct LicenseRow { name: string, version: string, license: string }
+
+export component ReaderDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> back-label;
+    in property <[TextBlock]> blocks;
+    // A list to pick from instead of a text.
+    in property <[LicenseRow]> entries;
+    callback picked(int);
+    callback back();
+    callback dismissed();
+    background: Theme.scrim;
+    TouchArea {
+        clicked => { root.dismissed(); }
+        scroll-event => { accept }
+    }
+    Shadowed {
+        width: min(Theme.reader, root.width - 2 * Theme.space-m);
+        height: root.height - 2 * Theme.space-m;
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.pop;
+        border-width: Theme.stroke;
+        border-color: Theme.line;
+        border-radius: Theme.radius-dialog;
+        clip: true;
+        TouchArea { scroll-event => { accept } }
+        VerticalLayout {
+            padding: Theme.space-m;
+            spacing: Theme.space-s;
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                if root.back-label != "": Button { width: Theme.control; icon: Icons.chev-left; label: root.back-label; kind: ghost; clicked => { root.back(); } }
+                Title { text: root.title; font-size: Theme.text-brand; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; }
+                Button { width: Theme.control; icon: Icons.x; label: @tr("Close"); kind: ghost; clicked => { root.dismissed(); } }
+            }
+            if root.entries.length > 0: ListView {
+                mouse-drag-pan-enabled: false;
+                vertical-stretch: 1;
+                for entry[index] in root.entries: VerticalLayout {
+                    padding-right: Theme.scroll-room;
+                    ListRow {
+                        icon: Icons.doc;
+                        title: entry.name;
+                        meta: entry.version;
+                        value: entry.license;
+                        clicked => { root.picked(index); }
+                    }
+                }
+            }
+            if root.entries.length == 0: ListView {
+                mouse-drag-pan-enabled: false;
+                vertical-stretch: 1;
+                for block in root.blocks: VerticalLayout {
+                    padding-right: Theme.scroll-room;
+                    padding-bottom: Theme.space-s;
+                    Body {
+                        text: block.text;
+                        font-size: Theme.text-caption;
+                        font-weight: block.heading ? Theme.semibold : Theme.regular;
+                        color: block.heading ? Theme.fg : Theme.mut;
+                        min-width: 0;
+                    }
+                }
+            }
+        }
+    }
+}
