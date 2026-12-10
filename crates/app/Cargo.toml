@@ -1,0 +1,48 @@
+[package]
+name = "folio"
+description = "Folio desktop app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+directories.workspace = true
+folio-core.workspace = true
+folio-workflow.workspace = true
+harfrust.workspace = true
+krilla.workspace = true
+rfd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+slint.workspace = true
+# Private folder for the PDFs opened to print.
+tempfile.workspace = true
+time.workspace = true
+uuid.workspace = true
+
+[target.'cfg(windows)'.build-dependencies]
+winresource.workspace = true
+
+[target."cfg(unix)".dependencies]
+signal-hook.workspace = true
+
+[dev-dependencies]
+i-slint-backend-testing.workspace = true
+
+[lints]
+workspace = true
+
+# Windows setup, built by .github/workflows/windows.yml with `cargo packager --release -f nsis`.
+# Paths are relative to this crate; the binary comes from target/release.
+[package.metadata.packager]
+product-name = "Folio"
+identifier = "io.github.dombyte.folio"
+publisher = "dombyte"
+license-file = "../../LICENSE"
+icons = ["assets/icons/windows/folio.ico"]
+binaries = [{ path = "folio", main = true }]
+formats = ["nsis"]
+# Installed beside folio.exe; windows.yml writes the notices first (packaging/notices.sh).
+resources = ["../../LICENSE", "../../NOTICE", "../../target/THIRD-PARTY-LICENSES.txt"]
