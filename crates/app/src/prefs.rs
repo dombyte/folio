@@ -1,0 +1,102 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+//! Preferences of this device, as JSON in the config folder; nothing in them comes from inside a workspace.
+
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use folio_workflow as wf;
+use serde::{Deserialize, Serialize};
+
+const MAX_RECENT: usize = 5;
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Recent {
+    pub path: PathBuf,
+    /// Seconds since 1970 of the last time it was opened.
+    pub used: u64,
+}
+
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Prefs {
+    /// 0 follows the system, 1 light, 2 dark.
+    pub theme: i32,
+    /// 0 follows the system, 1 German, 2 English.
+    pub language: i32,
+    /// The sidebar: 0 follows the window's width, 1 open, 2 collapsed.
+    pub sidebar: i32,
+    /// How dates written in numbers look; below `format::DATE_STYLES`.
+    pub date_style: u8,
+    /// The overview's period: 0 not picked, 1 month, 2 quarter, 3 year, 4 30 days, 5 6 months, 6 2 years.
+    pub overview_period: u8,
+    /// The setup reminder on the overview was dismissed.
+    pub overview_steps_hidden: bool,
+    /// Recently opened workspace folders, newest first.
+    pub recent: Vec<Recent>,
+}
+
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
+}
+
+pub fn file() -> Option<PathBuf> {
+    // `FOLIO_CONFIG` keeps development runs away from the real preferences.
+    if let Some(dir) = std::env::var_os("FOLIO_CONFIG") {
+        return Some(PathBuf::from(dir).join("preferences.json"));
+    }
+    directories::ProjectDirs::from("io.github", "dombyte", "folio").map(|d| d.config_dir().join("preferences.json"))
+}
+
+impl Prefs {
+    /// A missing or unreadable file gives the defaults. Workspaces that are gone are left out of the list.
+    pub fn load(file: &Path) -> Self {
+        let mut prefs: Self = std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        prefs.recent.retain(|r| r.path.join("folio.db").exists());
+        // Edited by hand: the date controls and the written dates must agree.
+        prefs.date_style = prefs.date_style.min(crate::format::DATE_STYLES - 1);
+        prefs
+    }
+
+    pub fn save(&self, file: &Path) -> wf::Result<()> {
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
+        Ok(wf::write_atomic(file, &bytes)?)
+    }
+
+    pub fn remember(&mut self, path: &Path) {
+        self.forget(path);
+        self.recent.insert(0, Recent { path: path.to_owned(), used: now() });
+        self.recent.truncate(MAX_RECENT);
+    }
+
+    pub fn forget(&mut self, path: &Path) {
+        self.recent.retain(|r| r.path != path);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saved_preferences_come_back_without_vanished_workspaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("sub/preferences.json");
+        assert_eq!(Prefs::load(&file), Prefs::default());
+        let workspace = dir.path().join("Workspace");
+        std::fs::create_dir_all(&workspace).unwrap();
+        std::fs::write(workspace.join("folio.db"), "").unwrap();
+        let mut prefs = Prefs { theme: 2, language: 1, ..Prefs::default() };
+        prefs.remember(&dir.path().join("gone"));
+        prefs.remember(&workspace);
+        prefs.remember(&workspace);
+        prefs.save(&file).unwrap();
+        let back = Prefs::load(&file);
+        assert_eq!((back.theme, back.language), (2, 1));
+        assert_eq!(back.recent.iter().map(|r| &r.path).collect::<Vec<_>>(), [&workspace]);
+    }
+}
