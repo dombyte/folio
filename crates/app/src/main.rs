@@ -3,4 +3,6 @@
 
 //! Folio desktop app: the thin shell around the Slint UI.
 
+mod format;
+
 fn main() {}
