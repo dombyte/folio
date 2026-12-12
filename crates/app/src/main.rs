@@ -5,6 +5,7 @@
 
 mod files;
 mod format;
+mod licenses;
 mod pdf;
 mod prefs;
 mod viewer;
