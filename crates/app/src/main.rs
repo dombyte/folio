@@ -3,6 +3,7 @@
 
 //! Folio desktop app: the thin shell around the Slint UI.
 
+mod desktop;
 mod files;
 mod format;
 mod licenses;
