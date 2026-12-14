@@ -1,0 +1,107 @@
+import { TxRow, DateParts, PlainExport } from "../shared/types.slint";
+import { Lead } from "../../design/index.slint";
+
+// The transaction list; `crates/app` fills it in. Rust passes values, codes and formatted numbers, never texts.
+
+export enum ListState { loading, ready, nothing-found, no-transactions, failed }
+
+export struct DetailPart { categorised: bool, category: string, coloured: bool, category-color: color, amount: string }
+
+export struct DetailFile { name: string, image: bool, missing: bool, damaged: bool }
+
+export struct TxDetail {
+    // As the list shows it.
+    row: TxRow,
+    // When it was reversed.
+    reversed-on: DateParts,
+    edited-on: DateParts,
+    date: DateParts,
+    parts: [DetailPart],
+    payee: string,
+    description: string,
+    iban: string,
+    files: [DetailFile],
+}
+
+export enum Question { none, delete, delete-file, reverse, undo-reversal }
+
+// The transaction picked in the list.
+export global Detail {
+    // Its id; empty when none is picked.
+    in property <string> selected;
+    in property <bool> loaded;
+    in property <TxDetail> data;
+    in property <string> file-name;
+    in-out property <Question> question;
+    // The box to tick before deleting.
+    in-out property <bool> understood;
+
+    callback open(string);
+    callback close();
+    callback reverse();
+    callback undo-reversal();
+    callback ask-delete();
+    callback delete();
+    callback view-file(int);
+    callback save-file(int);
+    callback ask-delete-file(int);
+    callback delete-file();
+}
+
+export global Transactions {
+    in property <[TxRow]> rows;
+    in property <ListState> state;
+    // What the system reported when reading failed.
+    in property <string> error;
+    // The totals of everything that matches, per currency.
+    in property <string> income;
+    in property <string> expenses;
+    in property <string> net;
+    in property <int> net-tone;
+    in property <string> count;
+    // How many lines the totals need: one per currency.
+    in property <int> currencies: 1;
+    // The list is being read again.
+    in property <bool> busy;
+    // Counts new filters: each starts at the top.
+    in property <int> epoch;
+    // What the import is called whose transactions are listed; empty otherwise.
+    in property <string> import;
+    // A row has the keyboard.
+    in-out property <bool> row-focused;
+
+    // The names to pick from; 0 is "all" in both, 1 is "no category".
+    in property <[string]> accounts;
+    in property <[Lead]> account-leads;
+    in property <[string]> categories;
+    in property <[Lead]> category-leads;
+    in property <int> account;
+    in property <int> category;
+    // This month, last month, this quarter, last 3 months, this year, last year, a picked range.
+    in property <int> period: 2;
+    // Days as one number, year * 512 + month * 32 + day.
+    in property <int> custom-from;
+    in property <int> custom-to;
+    in-out property <string> search;
+    in property <bool> all-history;
+
+    callback shown();
+    callback pick-account(int);
+    callback pick-category(int);
+    callback pick-period(int);
+    callback apply-range();
+    callback search-edited();
+    callback search-everywhere(bool);
+    callback clear();
+
+    // How many transactions match.
+    in property <int> total;
+    in-out property <PlainExport> asked;
+    // The file's name, column heads and the words for income, expense and transfer.
+    callback export(string, [string], [string]);
+
+    // Above this many, the list is not printed.
+    out property <int> print-limit: 10000;
+    // Title, how many and "printed on", five column heads, then transfer, income and expenses.
+    callback print([string]);
+}

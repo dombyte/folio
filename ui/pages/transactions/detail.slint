@@ -1,0 +1,177 @@
+import { Words } from "../shared/words.slint";
+import { DateParts } from "../shared/types.slint";
+import { Editor } from "../editor/state.slint";
+import { Theme, Icons, Body, Caption, Title, BigAmount, Dates, Icon, Button, ButtonKind, Callout, Tone, Checkbox, Dialog, DetailRow, FileRow, Selectable, Eyebrow, ConfirmDialog } from "../../design/index.slint";
+import { Detail, TxDetail, DetailPart, Question } from "state.slint";
+
+// "Wednesday, 12 November 2026", from the parts.
+component LongDate inherits DetailRow {
+    in property <DateParts> date;
+    property <string> weekday: Words.weekday(date.weekday);
+    in property <bool> with-weekday;
+    value: root.with-weekday ? @tr("{0}, {1}", root.weekday, Dates.long(date.day, date.month, date.year))
+        : Dates.long(date.day, date.month, date.year);
+}
+
+/// The details of the picked transaction, in the panel beside the list or in a dialog.
+export component DetailView inherits VerticalLayout {
+    // The panel beside the list is too narrow for all actions in one row.
+    in property <bool> slim;
+    property <TxDetail> tx: Detail.data;
+    property <string> kind: Words.entry-kind(tx.row.entry-kind);
+    property <bool> inactive: tx.row.reversed || tx.row.reversal;
+    alignment: start;
+    spacing: Theme.space-s;
+
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: Theme.mark-medium;
+                height: Theme.mark-medium;
+                border-radius: Theme.radius-row;
+                background: root.tx.row.entry-kind == 2 ? Theme.accent-soft : Theme.track;
+                Icon {
+                    source: root.tx.row.entry-kind == 2 ? Icons.transfer : root.tx.parts.length > 0 ? Icons.split : root.tx.row.entry-kind == 1 ? Icons.down : Icons.receipt;
+                    colorize: root.tx.row.entry-kind == 2 ? Theme.accent : Theme.mut;
+                }
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Eyebrow { name: root.tx.row.recurring ? @tr("{} · recurring", root.kind) : root.kind; }
+            Selectable { min-width: 0; text: root.tx.row.title != "" ? root.tx.row.title : root.kind; font-size: Theme.text-brand; font-weight: Theme.bold; }
+        }
+        VerticalLayout {
+            alignment: start;
+            Button { icon: Icons.x; label: @tr("Close"); kind: ghost; clicked => { Detail.close(); } }
+        }
+    }
+    BigAmount {
+        text: root.tx.row.amount;
+        ink: root.inactive ? Theme.mut : root.tx.row.positive ? Theme.pos : Theme.fg;
+    }
+    if root.tx.row.reversed: Callout {
+        tone: Tone.warn;
+        title: @tr("Reversed.");
+        text: @tr("A counter-entry cancels it. The history keeps both.");
+    }
+    if root.tx.row.reversal: Callout {
+        tone: Tone.accent;
+        title: @tr("Reversal.");
+        text: @tr("Created when the original was reversed.");
+    }
+    VerticalLayout {
+        LongDate { label: @tr("Date"); date: root.tx.date; with-weekday: true; }
+        DetailRow { label: root.tx.row.entry-kind == 2 ? @tr("From") : @tr("Account"); value: root.tx.row.account; }
+        if root.tx.row.entry-kind == 2: DetailRow { label: @tr("To"); value: root.tx.row.other; }
+        if root.tx.row.entry-kind != 2 && root.tx.parts.length == 0: DetailRow {
+            label: @tr("Category");
+            value: root.tx.row.categorised ? root.tx.row.category : @tr("No category");
+            dot: true;
+            dot-color: root.tx.row.coloured ? root.tx.row.category-color : Theme.faint;
+        }
+        if root.tx.payee != "": DetailRow { label: root.tx.row.entry-kind == 1 ? @tr("Payer") : @tr("Payee"); value: root.tx.payee; }
+        if root.tx.description != "": DetailRow { label: @tr("Description"); value: root.tx.description; }
+        if root.tx.iban != "": DetailRow { label: @tr("IBAN"); value: root.tx.iban; }
+        if root.tx.edited-on.day != 0: LongDate { label: @tr("Last edited"); date: root.tx.edited-on; }
+        if root.tx.reversed-on.day != 0: LongDate { label: @tr("Reversed on"); date: root.tx.reversed-on; }
+    }
+    if root.tx.parts.length > 0: VerticalLayout {
+        padding-top: Theme.space-s;
+        Eyebrow { name: @tr("Split into categories"); }
+        for part in root.tx.parts: DetailRow {
+            value: part.categorised ? part.category : @tr("No category");
+            dot: true;
+            dot-color: part.coloured ? part.category-color : Theme.faint;
+            Selectable { text: part.amount; horizontal-stretch: 0; wrap: no-wrap; }
+        }
+    }
+    if root.tx.files.length > 0: VerticalLayout {
+        padding-top: Theme.space-s;
+        spacing: Theme.space-s;
+        Eyebrow { name: @tr("Attachments"); }
+        for file[index] in root.tx.files: FileRow {
+            icon: file.image ? Icons.image : Icons.doc;
+            name: file.name;
+            warning: file.missing ? @tr("The file is missing.") : file.damaged ? @tr("The file is damaged.") : "";
+            if !file.missing && !file.damaged: VerticalLayout {
+                alignment: center;
+                Button { icon: Icons.eye; label: @tr("View attachment"); kind: ghost; clicked => { Detail.view-file(index); } }
+            }
+            if !file.missing && !file.damaged: VerticalLayout {
+                alignment: center;
+                Button { icon: Icons.download; label: @tr("Save attachment as"); kind: ghost; clicked => { Detail.save-file(index); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { icon: Icons.trash; label: @tr("Delete attachment"); kind: ghost; clicked => { Detail.ask-delete-file(index); } }
+            }
+        }
+    }
+    HorizontalLayout {
+        padding-top: Theme.space-m;
+        spacing: Theme.space-s;
+        // Comes with the edit dialog.
+        Button {
+            icon: Icons.edit;
+            text: @tr("Edit");
+            kind: secondary;
+            // A reversed transaction and its reversal stay as they are.
+            enabled: !Detail.data.row.reversed && !Detail.data.row.reversal;
+            clicked => { Editor.edit(); }
+        }
+        Button {
+            icon: Icons.undo;
+            text: root.inactive ? @tr("Undo reversal") : @tr("Reverse");
+            kind: secondary;
+            clicked => {
+                Detail.question = root.inactive ? Question.undo-reversal : Question.reverse;
+            }
+        }
+        Rectangle { horizontal-stretch: 1; }
+        if !root.slim: Button { icon: Icons.trash; text: @tr("Delete"); kind: danger; clicked => { Detail.ask-delete(); } }
+    }
+    if root.slim: HorizontalLayout {
+        alignment: start;
+        Button { icon: Icons.trash; text: @tr("Delete"); kind: danger; clicked => { Detail.ask-delete(); } }
+    }
+    Caption { text: @tr("Edits are saved as a reversal plus a new transaction, so the history stays."); }
+}
+
+/// Asks before reversing a transaction or taking that back.
+export component ReversalQuestion inherits ConfirmDialog {
+    property <bool> undo: Detail.question == Question.undo-reversal;
+    title: root.undo ? @tr("Undo this reversal?") : @tr("Reverse this transaction?");
+    text: root.undo ? @tr("The reversal is removed and the original transaction counts again.")
+        : @tr("A counter-entry cancels it out. Both stay visible, and you can undo this.");
+    confirm-text: root.undo ? @tr("Undo reversal") : @tr("Reverse");
+    dismissed => { Detail.question = Question.none; }
+    confirmed => {
+        if root.undo { Detail.undo-reversal(); } else { Detail.reverse(); }
+        Detail.question = Question.none;
+    }
+}
+
+/// Asks before something that cannot be taken back.
+export component QuestionDialog inherits ConfirmDialog {
+    property <bool> file: Detail.question == Question.delete-file;
+    property <bool> reversal: Detail.data.row.reversal;
+    property <bool> edited: Detail.data.edited-on.day != 0;
+    title: root.file ? @tr("Delete attachment “{}”?", Detail.file-name)
+        : root.reversal ? @tr("Delete this reversal permanently?") : @tr("Delete this transaction permanently?");
+    text: root.file ? @tr("The file is removed. The transaction does not change.")
+        : root.reversal ? @tr("Only the reversal is removed, so the original transaction counts again. This cannot be undone.")
+        : @tr("The transaction is removed together with its reversal, the other half of a transfer and its attachments. This cannot be undone. To keep a visible correction, reverse it instead.");
+    confirm-text: root.file ? @tr("Delete attachment") : @tr("Delete permanently");
+    danger: true;
+    confirm-enabled: root.file || Detail.understood;
+    dismissed => { Detail.question = Question.none; }
+    confirmed => {
+        if root.file { Detail.delete-file(); } else { Detail.delete(); }
+    }
+    if !root.file && root.edited: Body { text: @tr("Its earlier versions are removed too."); }
+    if !root.file: Checkbox { text: @tr("I understand: deleting cannot be undone."); checked <=> Detail.understood; }
+}

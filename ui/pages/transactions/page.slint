@@ -1,0 +1,304 @@
+import { RangePick } from "../shared/range.slint";
+import { Words } from "../shared/words.slint";
+import { RowKind, TxRow } from "../shared/types.slint";
+import { PeriodNames } from "../shared/periods.slint";
+import {
+    Theme, Icons, Body, Button, ButtonKind, Card, LinkButton, Spinner, MenuButton, Badge, Tone, ListView, SearchField, Totals,
+    DayHead, TxLine, TxNote, SkeletonLine, FloatingButton, Dates, PeriodButton, CategoryIcons, } from "../../design/index.slint";
+import { Main, ToastKind, Page } from "../shell/state.slint";
+import { Transactions, ListState, Detail } from "state.slint";
+import { DetailView } from "detail.slint";
+
+component Day inherits DayHead {
+    in property <TxRow> tx;
+    property <string> weekday: Words.short-weekday(tx.weekday);
+    title: tx.relative == 1 ? @tr("Today") : tx.relative == 2 ? @tr("Yesterday")
+        : @tr("{0}, {1}", self.weekday, tx.year == 0 ? Dates.day-month(tx.day, tx.month) : Dates.long(tx.day, tx.month, tx.year));
+    net: tx.net;
+}
+
+component Line inherits TxLine {
+    in property <TxRow> tx;
+    property <string> kind: Words.entry-kind(tx.entry-kind);
+    property <string> category: tx.parts > 0 ? @tr("{n} part" | "{n} parts" % tx.parts)
+        : tx.categorised ? tx.category : @tr("No category");
+    property <string> where: tx.entry-kind == 2 ? @tr("{0} → {1}", tx.account, tx.other) : tx.account;
+    property <string> state: tx.reversed ? @tr("reversed") : tx.reversal ? @tr("reversal") : "";
+    property <bool> marked: tx.entry-kind != 2 && tx.parts == 0 && tx.icon > 0;
+    icon: tx.entry-kind == 2 ? Icons.transfer : tx.parts > 0 ? Icons.split : self.marked ? CategoryIcons.all[tx.icon - 1]
+        : tx.entry-kind == 1 ? Icons.down : Icons.receipt;
+    tinted: self.marked && tx.coloured;
+    tint: tx.category-color;
+    transfer: tx.entry-kind == 2;
+    title: tx.title != "" ? tx.title : self.kind;
+    amount: tx.amount;
+    positive: tx.positive;
+    struck: tx.reversed;
+    last: tx.last;
+    property <string> repeats: tx.recurring ? @tr("recurring") : "";
+    property <string> changed-mark: tx.edited ? @tr("edited") : "";
+    description: (tx.entry-kind == 2 ? "" : self.category + ", ") + self.where + (self.repeats == "" ? "" : ", " + self.repeats)
+        + (self.changed-mark == "" ? "" : ", " + self.changed-mark) + (self.state == "" ? "" : ", " + self.state);
+    selected: tx.id == Detail.selected;
+    clicked => { Detail.open(tx.id); }
+    changed focused => { Transactions.row-focused = self.focused; }
+
+    if tx.entry-kind != 2: TxNote { text: root.category; dot: tx.parts == 0; dot-color: root.tx.coloured ? root.tx.category-color : Theme.faint; }
+    if tx.share != "": TxNote { text: @tr("{} in this category", tx.share); }
+    TxNote { text: root.where; }
+    if tx.attachments > 0: TxNote { text: tx.attachments; has-icon: true; icon: Icons.clip; }
+    if tx.recurring: TxNote { has-icon: true; icon: Icons.repeat; }
+    if tx.edited: TxNote { text: root.changed-mark; pill: true; }
+    if root.state != "": TxNote { text: root.state; warn: true; }
+}
+
+component Empty inherits VerticalLayout {
+    in property <image> icon;
+    in property <string> title;
+    in property <string> text;
+    in property <string> action;
+    callback act();
+    alignment: start;
+    padding-top: Theme.space-xl;
+    spacing: Theme.space-s;
+    HorizontalLayout {
+        alignment: center;
+        Badge { icon: root.icon; tone: Tone.accent; }
+    }
+    Body { text: root.title; font-weight: Theme.semibold; horizontal-alignment: center; }
+    Body { text: root.text; color: Theme.mut; horizontal-alignment: center; }
+    if root.action != "": HorizontalLayout {
+        alignment: center;
+        Button { text: root.action; kind: secondary; clicked => { root.act(); } }
+    }
+}
+
+component Filters inherits HorizontalLayout {
+    in property <[string]> periods;
+    in property <bool> clearable;
+    in property <length> name-limit;
+    in property <bool> two-months;
+    // Where the page ends, as the window counts.
+    in property <length> edge;
+    alignment: start;
+    spacing: Theme.space-s;
+    MenuButton {
+        kind: secondary;
+        chevron: true;
+        text-limit: root.name-limit;
+        label: @tr("Account");
+        text: Transactions.account == 0 ? @tr("All accounts") : Transactions.accounts[Transactions.account - 1];
+        fixed: [@tr("All accounts")];
+        items: Transactions.accounts;
+        leads: Transactions.account-leads;
+        current: Transactions.account;
+        picked(index) => { Transactions.pick-account(index); }
+    }
+    MenuButton {
+        kind: secondary;
+        chevron: true;
+        text-limit: root.name-limit;
+        label: @tr("Category");
+        text: Transactions.category == 0 ? @tr("All categories")
+            : Transactions.category == 1 ? @tr("No category") : Transactions.categories[Transactions.category - 2];
+        fixed: [@tr("All categories"), @tr("No category")];
+        items: Transactions.categories;
+        leads: Transactions.category-leads;
+        current: Transactions.category;
+        picked(index) => { Transactions.pick-category(index); }
+    }
+    PeriodButton {
+        periods: root.periods;
+        period: Transactions.period;
+        custom-from: Transactions.custom-from;
+        custom-to: Transactions.custom-to;
+        two-months: root.two-months;
+        edge: root.edge;
+        months: RangePick.months;
+        today: RangePick.today;
+        from: RangePick.from;
+        to: RangePick.to;
+        picked(index) => { Transactions.pick-period(index); }
+        open-range(two) => { RangePick.open(two, Transactions.custom-from, Transactions.custom-to); }
+        page-range(by) => { RangePick.page(by); }
+        pick-day(day) => { RangePick.pick-day(day); }
+        apply => { Transactions.apply-range(); }
+    }
+    // An icon only: the row must have room for it whatever is picked.
+    if root.clearable: Button { icon: Icons.x; label: @tr("Clear"); kind: ghost; clicked => { Transactions.clear(); } }
+}
+
+export component TransactionsPage inherits VerticalLayout {
+    in property <length> gutter;
+    // Set from the window: asking the own width would loop through the layout.
+    in property <bool> narrow;
+    in property <length> available;
+    // The details have their place beside the list.
+    in property <bool> wide;
+    // Decided by the width alone, so picking a filter never moves the list.
+    property <bool> stacked: root.available < Theme.break-toolbar;
+    property <length> beside: root.stacked ? 0 : Theme.search-min + Theme.space-s;
+    property <bool> set: Transactions.account != 0 || Transactions.category != 0 || Transactions.period != 2 || Transactions.search != ""
+        || Transactions.import != "";
+    property <[string]> periods: PeriodNames.all;
+    padding-left: root.gutter;
+    padding-right: root.gutter;
+    spacing: Theme.space-s;
+
+    // Only a wait worth mentioning shows the spinner.
+    property <bool> busy: Transactions.busy;
+    property <bool> slow;
+    changed busy => {
+        if !self.busy {
+            self.slow = false;
+        }
+    }
+    Timer {
+        interval: 250ms;
+        running: root.busy && !root.slow;
+        triggered => { root.slow = true; }
+    }
+
+    Rectangle {
+        height: root.stacked ? 2 * Theme.control + Theme.space-s : Theme.control;
+        search := SearchField {
+            x: 0;
+            y: 0;
+            width: root.stacked ? parent.width : parent.width - bar.width - Theme.space-s;
+            busy: root.slow;
+            label: @tr("Search payee, category, description");
+            text <=> Transactions.search;
+            edited => { Transactions.search-edited(); }
+        }
+        // What still does not fit can be swiped.
+        bar := Flickable {
+            x: root.stacked ? 0 : parent.width - self.width;
+            y: root.stacked ? Theme.control + Theme.space-s : 0;
+            width: root.stacked ? parent.width : filters.preferred-width;
+            height: Theme.control;
+            content-width: max(self.width, filters.preferred-width);
+            filters := Filters {
+                periods: root.periods;
+                clearable: root.set;
+                two-months: root.available >= Theme.break-range;
+                edge: root.absolute-position.x + root.gutter + root.available;
+                name-limit: clamp((root.available - root.beside - Theme.filters-rest) / 2, Theme.filter-text-min, Theme.filter-text-max);
+            }
+        }
+    }
+    if Transactions.import != "": HorizontalLayout {
+        spacing: Theme.space-s;
+        Body { text: @tr("Imported on {}", Transactions.import); font-weight: Theme.semibold; horizontal-stretch: 1; min-width: 0; }
+        LinkButton { text: @tr("Back to import history"); clicked => { Transactions.clear(); Main.go(Page.imports); } }
+    }
+    if Transactions.search != "": HorizontalLayout {
+        alignment: end;
+        LinkButton {
+            text: Transactions.all-history ? @tr("Search the selected period only") : @tr("Search all history");
+            clicked => { Transactions.search-everywhere(!Transactions.all-history); }
+        }
+    }
+    if Transactions.state == ListState.ready: Totals {
+        narrow: root.narrow;
+        lines: Transactions.currencies;
+        items: [
+            { label: @tr("Income"), value: Transactions.income, tone: 1 },
+            { label: @tr("Expenses"), value: Transactions.expenses, tone: 0 },
+            { label: @tr("Net"), value: Transactions.net, tone: Transactions.net-tone },
+            { label: @tr("Transactions"), value: Transactions.count, tone: 0 },
+        ];
+    }
+    if Transactions.state == ListState.ready: HorizontalLayout {
+        vertical-stretch: 1;
+        spacing: Theme.detail-gap;
+        Rectangle {
+            horizontal-stretch: 1;
+            // A focused row that scrolls away or is replaced would take the keyboard with it.
+            function keep-keys() {
+                if Transactions.row-focused {
+                    Transactions.row-focused = false;
+                    Main.keys-wanted += 1;
+                }
+            }
+            // Wider than the page's content, so the scrollbar sits beside the cards.
+            list := ListView {
+                mouse-drag-pan-enabled: false;
+                x: 0;
+                width: parent.width + Theme.scroll-room;
+                height: parent.height;
+                property <int> epoch: Transactions.epoch;
+                changed epoch => { self.content-y = 0; }
+                property <[TxRow]> shown: Transactions.rows;
+                changed shown => { parent.keep-keys(); }
+                changed content-y => {
+                    parent.keep-keys();
+                }
+                for row in Transactions.rows: VerticalLayout {
+                    padding-right: Theme.scroll-room;
+                    if row.kind == RowKind.day: Day { tx: row; }
+                    if row.kind == RowKind.entry: Line { tx: row; }
+                    if row.kind == RowKind.loading: SkeletonLine { last: row.last; }
+                }
+            }
+            FloatingButton {
+                // A screen further down; a message takes its place for a moment.
+                visible: -list.content-y > list.height && Main.toast.kind == ToastKind.none;
+                x: (parent.width - self.width) / 2;
+                y: parent.height - self.height - Theme.space-m;
+                text: @tr("Back to top");
+                icon: Icons.to-top;
+                clicked => { list.content-y = 0; }
+            }
+        }
+        // The whole card scrolls: one that goes on is cut by the window's edge.
+        if root.wide: Flickable {
+            mouse-drag-pan-enabled: false;
+            width: Theme.detail;
+            horizontal-stretch: 0;
+            content-width: self.width;
+            content-height: max(self.height, side.preferred-height);
+            property <string> selected: Detail.selected;
+            changed selected => { self.content-y = 0; }
+            side := VerticalLayout {
+                width: parent.width;
+                padding-top: Theme.day-gap;
+                padding-bottom: Theme.space-m;
+                Card {
+                    vertical-stretch: 1;
+                    if Detail.loaded: DetailView { slim: true; }
+                    if !Detail.loaded: Empty {
+                        icon: Icons.receipt;
+                        title: @tr("Select a transaction");
+                        text: @tr("Details, attachments and actions appear here.");
+                    }
+                }
+            }
+        }
+    }
+    if Transactions.state != ListState.ready: VerticalLayout {
+        vertical-stretch: 1;
+        alignment: start;
+        if Transactions.state == ListState.loading: HorizontalLayout {
+            alignment: center;
+            padding-top: Theme.space-xl;
+            Spinner { }
+        }
+        if Transactions.state == ListState.nothing-found: Empty {
+            icon: Icons.receipt;
+            title: @tr("No transactions found");
+            text: @tr("Try another period or clear the filters.");
+            action: root.set ? @tr("Clear filters") : "";
+            act => { Transactions.clear(); }
+        }
+        if Transactions.state == ListState.no-transactions: Empty {
+            icon: Icons.receipt;
+            title: @tr("No transactions yet");
+            text: @tr("Your transactions will show here.");
+        }
+        if Transactions.state == ListState.failed: Empty {
+            icon: Icons.alert;
+            title: @tr("The transactions could not be read.");
+            text: Transactions.error;
+        }
+    }
+}

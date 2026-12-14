@@ -1,0 +1,39 @@
+import { PlainExport } from "../shared/types.slint";
+import { Theme, Body, Title, Button, ButtonKind, Dialog } from "../../design/index.slint";
+import { Transactions } from "state.slint";
+
+/// Asks before the list leaves the workspace as a plain file or a page to print.
+export component ExportDialog inherits Dialog {
+    property <bool> printing: Transactions.asked == PlainExport.print;
+    dismissed => { Transactions.asked = PlainExport.none; }
+    Title { text: root.printing ? @tr("Print as PDF") : @tr("Export transactions as CSV"); font-size: Theme.text-brand; }
+    Body {
+        text: root.printing
+            ? @tr("{n} transaction of the current view (filters applied) as a PDF to print or keep. The temporary file is deleted when you close the workspace." | "{n} transactions of the current view (filters applied) as a PDF to print or keep. The temporary file is deleted when you close the workspace." % Transactions.total)
+            : @tr("{n} transaction of the current view (filters applied), as CSV for spreadsheets." | "{n} transactions of the current view (filters applied), as CSV for spreadsheets." % Transactions.total);
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-s;
+        Button { text: @tr("Cancel"); kind: secondary; clicked => { Transactions.asked = PlainExport.none; } }
+        Button {
+            text: root.printing ? @tr("Open PDF") : @tr("Export");
+            clicked => {
+                if root.printing {
+                    Transactions.print([
+                        @tr("Transactions"),
+                        @tr("{n} transaction, printed on" | "{n} transactions, printed on" % Transactions.total),
+                        @tr("Date"), @tr("Account"), @tr("Description"), @tr("Category"), @tr("Amount"),
+                        @tr("Transfer"), @tr("Income"), @tr("Expenses"),
+                    ]);
+                } else {
+                    Transactions.export(@tr("Transactions.csv"),
+                        [@tr("Date"), @tr("Account"), @tr("Type"), @tr("Amount"), @tr("Currency"), @tr("Description"), @tr("Category"), @tr("csv" => "Counterparty"), @tr("IBAN"), @tr("ID"), @tr("Reverses")],
+                        [@tr("kind" => "Income"), @tr("Expense"), @tr("Transfer")]);
+                }
+                Transactions.asked = PlainExport.none;
+            }
+        }
+    }
+}
