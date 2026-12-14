@@ -1,0 +1,546 @@
+import { PlainExport } from "../shared/types.slint";
+import { OverviewPage, OverviewActions } from "../overview/page.slint";
+import { CardSettings, CustomCardDialog } from "../overview/settings.slint";
+import { AccountsPage } from "../accounts/page.slint";
+import { AccountForm, AccountQuestion } from "../accounts/dialogs.slint";
+import { Accounts, AccountDialog } from "../accounts/state.slint";
+import { CategoriesPage } from "../categories/page.slint";
+import { CategoryForm, CategoryQuestion } from "../categories/dialogs.slint";
+import { Categories, CategoryDialog } from "../categories/state.slint";
+import { ImportPage, ImportReview, ProfileQuestion, RollBackQuestion } from "../import/page.slint";
+import { Importer } from "../import/state.slint";
+import { BudgetsPage, BudgetForm, BudgetMonth } from "../budgets/page.slint";
+import { Budgets, BudgetsState } from "../budgets/state.slint";
+import { GoalsPage, GoalForm, GoalQuestion } from "../goals/page.slint";
+import { Goals, GoalDialog } from "../goals/state.slint";
+import { ContractsPage } from "../contracts/page.slint";
+import { CalendarPage, CalendarMonth, DayDialog } from "../calendar/page.slint";
+import { Agenda } from "../calendar/state.slint";
+import { ReportsPage, ReportControls } from "../reports/page.slint";
+import { ReportExport } from "../reports/export.slint";
+import { Reports } from "../reports/state.slint";
+import { ContractForm, ContractQuestion } from "../contracts/dialogs.slint";
+import { Contracts, ContractDialog } from "../contracts/state.slint";
+import { Overview, OverviewState } from "../overview/state.slint";
+import { SettingsPage } from "../settings/page.slint";
+import { LicenseList, LicenseText, RestoreVersionDialog, RemoveMirrorQuestion, ExportZipDialog, ProfileDialog } from "../settings/dialogs.slint";
+import { Settings, SettingsDialog, SettingsSection } from "../settings/state.slint";
+import { HintLayer, Theme, Icons, Body, Title, Button, ButtonKind, NavItem, NavGroup, NavBrand, NoticeBar, NavTip, NavTipBubble, Tone, StatusChip, Dialog, ToastBar, KeyReturn } from "../../design/index.slint";
+import { Gate } from "../gate/state.slint";
+import { Main, Page, NoticeKind, Notice, FullCheckState, ToastKind, Toast } from "state.slint";
+import { TransactionsPage } from "../transactions/page.slint";
+import { Transactions, Detail, Question } from "../transactions/state.slint";
+import { ExportDialog } from "../transactions/export.slint";
+import { Editor } from "../editor/state.slint";
+import { EditorDialog, DropFilesQuestion } from "../editor/dialog.slint";
+import { DetailView, QuestionDialog, ReversalQuestion } from "../transactions/detail.slint";
+
+component Message inherits ToastBar {
+    property <Toast> toast: Main.toast;
+    text: toast.kind == ToastKind.reversed ? @tr("Reversed.")
+        : toast.kind == ToastKind.reversal-undone ? @tr("Reversal undone.")
+        : toast.kind == ToastKind.deleted ? @tr("{n} transaction deleted." | "{n} transactions deleted." % toast.count)
+        : toast.kind == ToastKind.attachment-deleted ? @tr("Attachment deleted.")
+        : toast.kind == ToastKind.attachment-saved ? @tr("Attachment saved.")
+        : toast.kind == ToastKind.attachment-missing ? @tr("The file is missing.")
+        : toast.kind == ToastKind.attachment-damaged ? @tr("The file is damaged.")
+        : toast.kind == ToastKind.exported ? @tr("Export saved.")
+        : toast.kind == ToastKind.saved ? @tr("Transaction saved.")
+        : toast.kind == ToastKind.edited ? @tr("Saved as a reversal plus a new transaction.")
+        : toast.kind == ToastKind.file-not-attached ? @tr("A file could not be attached. Nothing was saved.")
+        : toast.kind == ToastKind.no-account ? @tr("Add an account first.")
+        : toast.kind == ToastKind.account-saved ? @tr("Account saved.")
+        : toast.kind == ToastKind.account-created ? @tr("Account created.")
+        : toast.kind == ToastKind.account-archived ? @tr("Account archived.")
+        : toast.kind == ToastKind.account-restored ? @tr("Account restored.")
+        : toast.kind == ToastKind.account-deleted ? @tr("Account deleted.")
+        : toast.kind == ToastKind.category-saved ? @tr("Category saved.")
+        : toast.kind == ToastKind.category-created ? @tr("Category created.")
+        : toast.kind == ToastKind.category-archived ? @tr("Category archived.")
+        : toast.kind == ToastKind.category-restored ? @tr("Category restored.")
+        : toast.kind == ToastKind.category-deleted ? @tr("Category deleted.")
+        : toast.kind == ToastKind.category-merged ? (toast.undo ? @tr("Merged. Ctrl+Z undoes it.") : @tr("Merged."))
+        : toast.kind == ToastKind.merge-undone ? @tr("Merge undone.")
+        : toast.kind == ToastKind.categories-added ? @tr("Suggested categories added.")
+        : toast.kind == ToastKind.version-saved ? @tr("Version saved.")
+        : toast.kind == ToastKind.mirror-set ? @tr("Second location set up; the first backup is there.")
+        : toast.kind == ToastKind.mirror-removed ? @tr("Second location removed; existing backups stay.")
+        : toast.kind == ToastKind.backed-up ? @tr("Backup saved to the second location.")
+        : toast.kind == ToastKind.version-restored ? @tr("Version restored.")
+        : toast.kind == ToastKind.rules-saved ? @tr("Rules saved.")
+        : toast.kind == ToastKind.profile-deleted ? @tr("Bank profile deleted.")
+        : toast.kind == ToastKind.import-rolled-back ? @tr("Import undone.")
+        : toast.kind == ToastKind.budget-saved ? @tr("Budget saved.")
+        : toast.kind == ToastKind.budget-removed ? @tr("Budget removed.")
+        : toast.kind == ToastKind.goal-saved ? @tr("Savings goal saved.")
+        : toast.kind == ToastKind.goal-deleted ? @tr("Savings goal deleted.")
+        : toast.kind == ToastKind.item-saved ? @tr("Recurring item saved.")
+        : toast.kind == ToastKind.item-deleted ? @tr("Recurring item deleted.")
+        : toast.kind == ToastKind.ticked-off ? @tr("Marked as recorded.")
+        : toast.kind == ToastKind.unsettled ? @tr("Undone. The due date is open again.")
+        : toast.kind == ToastKind.hint-dismissed ? @tr("Hint dismissed.")
+        : toast.kind == ToastKind.hint-restored ? @tr("The hint shows again.")
+        : toast.kind == ToastKind.rule-added ? @tr("Rule added to {0}: “{1}”.", Importer.profile-name, toast.detail)
+        : toast.kind == ToastKind.profile-saved ? @tr("Profile saved.")
+        : toast.kind == ToastKind.app-menu-added ? @tr("Added to the app menu.")
+        : toast.kind == ToastKind.app-menu-removed ? @tr("Removed from the app menu.")
+        : toast.kind == ToastKind.profile-applied ? @tr("Profile applied.")
+        : toast.kind == ToastKind.check-found ? @tr("The data check found errors. See the notices.")
+        : toast.kind == ToastKind.database-changed ? @tr("Not done: the database was changed outside Folio.")
+        : @tr("The action failed: {}", toast.detail);
+    failed: toast.kind == ToastKind.failed || toast.kind == ToastKind.attachment-missing || toast.kind == ToastKind.attachment-damaged
+        || toast.kind == ToastKind.file-not-attached || toast.kind == ToastKind.no-account || toast.kind == ToastKind.check-found
+        || toast.kind == ToastKind.database-changed;
+    action: toast.undo ? @tr("Undo") : "";
+    act => { Main.undo(); }
+}
+
+component Sidebar inherits Rectangle {
+    in property <bool> mini;
+    // As a drawer it has no collapse button: it closes instead.
+    in property <bool> drawer;
+    background: Theme.bg;
+    VerticalLayout {
+        padding: Theme.space-s + Theme.space-xs;
+        spacing: Theme.space-xs;
+        NavBrand { mini: root.mini; }
+        Rectangle { height: Theme.space-s; }
+        Button {
+            icon: Icons.plus;
+            text: root.mini ? "" : @tr("New transaction");
+            label: @tr("New transaction");
+            clicked => {
+                Main.drawer = false;
+                Editor.new-transaction();
+            }
+        }
+        Rectangle { height: Theme.space-xs; }
+        Flickable {
+            mouse-drag-pan-enabled: false;
+            vertical-stretch: 1;
+            content := VerticalLayout {
+                alignment: start;
+                spacing: Theme.space-xs / 2;
+                NavItem { icon: Icons.overview; text: @tr("Overview"); mini: root.mini; current: Main.page == Page.overview; clicked => { Main.go(Page.overview); } }
+                NavItem { icon: Icons.entries; text: @tr("Transactions"); mini: root.mini; current: Main.page == Page.transactions || Main.page == Page.imports; clicked => { Main.go(Page.transactions); } }
+                NavItem { icon: Icons.reports; text: @tr("Reports"); mini: root.mini; current: Main.page == Page.reports; clicked => { Main.go(Page.reports); } }
+                NavGroup { text: @tr("Planning"); mini: root.mini; }
+                NavItem { icon: Icons.calendar; text: @tr("Calendar"); mini: root.mini; current: Main.page == Page.calendar; clicked => { Main.go(Page.calendar); } }
+                NavItem { icon: Icons.budgets; text: @tr("Budgets"); mini: root.mini; current: Main.page == Page.budgets; clicked => { Main.go(Page.budgets); } }
+                NavItem { icon: Icons.goals; text: @tr("Goals"); mini: root.mini; current: Main.page == Page.goals; clicked => { Main.go(Page.goals); } }
+                NavItem { icon: Icons.contracts; text: @tr("Bills & subscriptions"); mini: root.mini; current: Main.page == Page.contracts; clicked => { Main.go(Page.contracts); } }
+                NavGroup { text: @tr("Manage"); mini: root.mini; }
+                NavItem { icon: Icons.accounts; text: @tr("Accounts"); mini: root.mini; current: Main.page == Page.accounts; clicked => { Main.go(Page.accounts); } }
+                NavItem { icon: Icons.categories; text: @tr("Categories"); mini: root.mini; current: Main.page == Page.categories; clicked => { Main.go(Page.categories); } }
+            }
+        }
+        Rectangle { height: Theme.stroke; background: Theme.line; }
+        NavItem { icon: Icons.settings; text: @tr("Settings"); mini: root.mini; current: Main.page == Page.settings; clicked => { Main.go(Page.settings); } }
+        NavItem { icon: Icons.workspace; text: @tr("Close workspace"); mini: root.mini; clicked => { Gate.close-workspace(); } }
+        if !root.drawer: NavItem {
+            icon: Icons.collapse;
+            text: @tr("Collapse");
+            label: root.mini ? @tr("Expand sidebar") : @tr("Collapse sidebar");
+            mini: root.mini;
+            clicked => { Main.pick-sidebar(root.mini ? 1 : 2); }
+        }
+        if !root.mini: HorizontalLayout {
+            padding-left: Theme.space-s + Theme.space-xs;
+            Body { text: @tr("Version {}", Main.version); color: Theme.faint; font-size: Theme.text-group; }
+        }
+    }
+    Rectangle { x: parent.width - self.width; width: Theme.stroke; background: Theme.line; }
+}
+
+component Notices inherits VerticalLayout {
+    spacing: Theme.space-s;
+    for notice[index] in Main.notices: NoticeBar {
+        tone: notice.kind == NoticeKind.database-damaged || notice.kind == NoticeKind.database-changed ? Tone.neg : Tone.warn;
+        title: notice.kind == NoticeKind.database-damaged ? @tr("The data check found damage in the workspace")
+            : notice.kind == NoticeKind.attachment-missing ? @tr("{n} attachment is missing." | "{n} attachments are missing." % notice.count)
+            : notice.kind == NoticeKind.attachment-damaged ? @tr("{n} attachment is damaged." | "{n} attachments are damaged." % notice.count)
+            : notice.kind == NoticeKind.contract-deadline ? @tr("“{}”: cancel by {}, or the contract renews.", notice.name, notice.detail)
+            : notice.kind == NoticeKind.mirror-unavailable ? @tr("Saved locally, but the second location can’t be reached")
+            : notice.kind == NoticeKind.version-failed ? @tr("The automatic version failed")
+            : notice.kind == NoticeKind.import-lost ? @tr("{n} attachment could not be imported." | "{n} attachments could not be imported." % notice.count)
+            : notice.kind == NoticeKind.import-older ? @tr("The newest backup is damaged, so an older one was imported.")
+            : notice.kind == NoticeKind.damaged-kept ? @tr("A damaged copy of the database was kept")
+            : notice.kind == NoticeKind.database-changed ? @tr("The database was changed outside Folio")
+            : @tr("The data check could not be completed.");
+        text: notice.kind == NoticeKind.import-lost ? @tr("They are missing or damaged in the source. Keep it and look for another copy.")
+            : notice.kind == NoticeKind.import-older ? @tr("Check the latest transactions; some may be missing.")
+            : notice.kind == NoticeKind.database-damaged ? @tr("{}. Restore a recent version in the settings.", notice.detail)
+            : notice.kind == NoticeKind.damaged-kept ? @tr("{} is in the workspace folder. While it is there, unused attachments are not removed.", notice.detail)
+            : notice.kind == NoticeKind.database-changed ? @tr("Nothing can be saved. Close the workspace and open it again.")
+            : notice.kind == NoticeKind.check-failed || notice.kind == NoticeKind.version-failed || notice.kind == NoticeKind.mirror-unavailable ? notice.detail
+            : "";
+        action: notice.kind == NoticeKind.contract-deadline ? @tr("Show contract")
+            : notice.kind == NoticeKind.database-damaged ? @tr("Open settings")
+            : notice.kind == NoticeKind.mirror-unavailable ? @tr("Try again")
+            : "";
+        dismiss-label: @tr("Dismiss");
+        act => {
+            if notice.kind == NoticeKind.mirror-unavailable {
+                Settings.back-up();
+                Main.dismiss(index);
+            } else if notice.kind == NoticeKind.contract-deadline {
+                Main.go(Page.contracts);
+            } else {
+                Main.go(Page.settings);
+                Settings.show(SettingsSection.backups);
+            }
+        }
+        dismiss => { Main.dismiss(index); }
+    }
+}
+
+component Content inherits Rectangle {
+    in property <bool> narrow;
+    // Without the sidebar: what the transaction list has to share out.
+    in property <length> list-width;
+    callback menu();
+    property <length> gutter: root.narrow ? Theme.space-m : Theme.space-xl;
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: root.gutter;
+            padding-right: root.gutter;
+            padding-top: Theme.space-l;
+            padding-bottom: Theme.space-m;
+            spacing: Theme.space-s;
+            if root.narrow: Button { icon: Icons.menu; label: @tr("Menu"); kind: secondary; clicked => { root.menu(); } }
+            Title {
+                horizontal-stretch: 1;
+                vertical-alignment: center;
+                wrap: no-wrap;
+                overflow: elide;
+                text: Main.page == Page.overview ? @tr("Overview")
+                    : Main.page == Page.transactions ? @tr("Transactions")
+                    : Main.page == Page.reports ? @tr("Reports")
+                    : Main.page == Page.calendar ? @tr("Calendar")
+                    : Main.page == Page.budgets ? @tr("Budgets")
+                    : Main.page == Page.goals ? @tr("Goals")
+                    : Main.page == Page.contracts ? @tr("Bills & subscriptions")
+                    : Main.page == Page.accounts ? @tr("Accounts")
+                    : Main.page == Page.categories ? @tr("Categories")
+                    : Main.page == Page.imports ? @tr("Import")
+                    : @tr("Settings");
+            }
+            VerticalLayout {
+                alignment: center;
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    if Main.page == Page.transactions && !root.narrow: Button {
+                        property <bool> fits: Transactions.total <= Transactions.print-limit;
+                        icon: Icons.printer;
+                        label: @tr("Print");
+                        hint: self.fits ? self.label : @tr("Up to 10,000 transactions can be printed. Narrow the filter.");
+                        kind: secondary;
+                        enabled: Transactions.total > 0 && self.fits;
+                        clicked => { Transactions.asked = PlainExport.print; }
+                    }
+                    if Main.page == Page.transactions && !root.narrow: Button {
+                        icon: Icons.download;
+                        text: @tr("Export");
+                        kind: secondary;
+                        enabled: Transactions.total > 0;
+                        clicked => { Transactions.asked = PlainExport.csv; }
+                    }
+                    if Main.page == Page.transactions: Button { icon: Icons.download; text: root.narrow ? "" : @tr("Import"); label: @tr("Import"); kind: secondary; clicked => { Main.go(Page.imports); } }
+                    if Main.page == Page.imports: Button { icon: Icons.chev-left; text: root.narrow ? "" : @tr("Transactions"); label: @tr("Back to transactions"); kind: ghost; clicked => { Main.go(Page.transactions); } }
+                    if Main.page == Page.budgets && !root.narrow && Budgets.state == BudgetsState.ready: BudgetMonth { }
+                    if Main.page == Page.goals: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New savings goal"); label: @tr("New savings goal"); clicked => { Goals.add(); } }
+                    if Main.page == Page.reports && !root.narrow: ReportControls { two-months: true; edge: root.width; }
+                    if Main.page == Page.calendar && !root.narrow: CalendarMonth { }
+                    if Main.page == Page.contracts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New recurring item"); label: @tr("New recurring item"); clicked => { Contracts.add(); } }
+                    if Main.page == Page.accounts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New account"); label: @tr("New account"); clicked => { Accounts.add(); } }
+                    if Main.page == Page.categories: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New category"); label: @tr("New category"); clicked => { Categories.add(); } }
+                    if Main.page == Page.overview && !root.narrow && Overview.state == OverviewState.ready && !Overview.empty: OverviewActions { }
+                    // Lower than the buttons, so it is centred on its own.
+                    if Main.full-check != FullCheckState.idle: VerticalLayout {
+                        alignment: center;
+                        StatusChip {
+                            busy: Main.full-check == FullCheckState.running;
+                            text: self.busy ? @tr("Checking the workspace …") : @tr("Workspace checked");
+                        }
+                    }
+                }
+            }
+        }
+        // The list scrolls by itself, so its page fills the height instead of sitting in the Flickable.
+        if Main.page == Page.transactions: VerticalLayout {
+            vertical-stretch: 1;
+            spacing: Theme.space-s;
+            if Main.notices.length > 0: HorizontalLayout {
+                padding-left: root.gutter;
+                padding-right: root.gutter;
+                Notices { }
+            }
+            TransactionsPage {
+                gutter: root.gutter;
+                narrow: root.list-width < Theme.break-list;
+                available: root.list-width - 2 * root.gutter;
+                wide: root.list-width >= Theme.break-detail;
+            }
+        }
+        if Main.page == Page.imports && Importer.reviewing: VerticalLayout {
+            vertical-stretch: 1;
+            spacing: Theme.space-s;
+            if Main.notices.length > 0: HorizontalLayout {
+                padding-left: root.gutter;
+                padding-right: root.gutter;
+                Notices { }
+            }
+            ImportReview {
+                gutter: root.gutter;
+                narrow: root.list-width < Theme.break-list;
+                available: root.list-width - 2 * root.gutter;
+            }
+        }
+        if Main.page != Page.transactions && !(Main.page == Page.imports && Importer.reviewing): Flickable {
+            vertical-stretch: 1;
+            content-height: max(self.height, body.preferred-height);
+            // Another page starts at its top.
+            property <Page> page: Main.page;
+            changed page => { self.content-y = 0; }
+            mouse-drag-pan-enabled: false;
+            body := VerticalLayout {
+                alignment: start;
+                padding-left: root.gutter;
+                padding-right: root.gutter;
+                padding-bottom: Theme.space-xl;
+                spacing: Theme.space-m;
+                Notices { }
+                if Main.page == Page.overview: OverviewPage {
+                    narrow: root.narrow;
+                    available: root.list-width - 2 * root.gutter;
+                }
+                if Main.page == Page.accounts: AccountsPage { narrow: root.list-width < Theme.break-list; }
+                if Main.page == Page.categories: CategoriesPage { }
+                if Main.page == Page.budgets: BudgetsPage { narrow: root.narrow; }
+                if Main.page == Page.goals: GoalsPage { available: root.list-width - 2 * root.gutter; }
+                if Main.page == Page.contracts: ContractsPage { narrow: root.list-width < Theme.break-list; }
+                if Main.page == Page.reports: ReportsPage { available: root.list-width - 2 * root.gutter; narrow: root.narrow; edge: root.width; }
+                if Main.page == Page.calendar: CalendarPage { available: root.list-width - 2 * root.gutter; narrow: root.narrow; }
+                if Main.page == Page.settings: SettingsPage { available: root.list-width - 2 * root.gutter; }
+                if Main.page == Page.imports: ImportPage { available: root.list-width - 2 * root.gutter; narrow: root.list-width < Theme.break-list; }
+            }
+        }
+    }
+}
+
+export component MainWindow inherits TouchArea {
+    Timer {
+        interval: 6s;
+        running: Main.full-check == FullCheckState.done;
+        triggered => { Main.full-check = FullCheckState.idle; }
+    }
+    property <bool> narrow: self.width < Theme.break-drawer;
+    property <bool> mini: Main.sidebar == 2 || (Main.sidebar == 0 && self.width < Theme.break-mini);
+
+    // Slint drops every key once the focused control is gone, so shortcuts take the focus back whenever
+    // controls disappear. A new notice takes nothing away: someone may be typing.
+    property <int> notices: Main.notices.length;
+    property <int> seen;
+    property <Page> page: Main.page;
+    property <bool> drawer: Main.drawer;
+    changed notices => {
+        if self.notices < self.seen { keys.focus(); }
+        self.seen = self.notices;
+    }
+    changed page => { keys.focus(); }
+    changed drawer => { keys.focus(); }
+    changed narrow => { keys.focus(); }
+    property <length> list-width: root.width - (root.narrow ? 0 : root.mini ? Theme.nav-mini : Theme.nav);
+    // The details over the page, where there is no room beside the list.
+    property <bool> details: Main.page == Page.transactions && Detail.loaded && root.list-width < Theme.break-detail;
+    property <bool> asking: Detail.question != Question.none;
+    property <bool> dropping: Editor.open && Editor.asking;
+    changed dropping => { keys.focus(); }
+    property <bool> day: Main.page == Page.calendar && Agenda.day-open;
+    changed day => { keys.focus(); }
+    property <bool> exporting: (Main.page == Page.transactions && Transactions.asked != PlainExport.none)
+        || (Main.page == Page.reports && Reports.asked != PlainExport.none);
+    // The dialog takes the keyboard itself; it comes back when it closes.
+    changed exporting => {
+        if !self.exporting { keys.focus(); }
+    }
+    // A dialog over the page, which keeps the shortcuts of the page away.
+    property <bool> asked: Accounts.dialog != AccountDialog.none || Categories.dialog != CategoryDialog.none
+        || Settings.dialog != SettingsDialog.none || Importer.doomed != "" || Importer.rolling != "" || Budgets.open || Goals.dialog != GoalDialog.none || Contracts.dialog != ContractDialog.none
+        || Overview.configuring >= 0;
+    changed asked => {
+        if !self.asked { keys.focus(); }
+    }
+    property <int> license: Settings.license;
+    changed license => { keys.focus(); }
+    property <bool> editing: Editor.open;
+    changed editing => {
+        if !self.editing { keys.focus(); }
+    }
+    property <int> wanted: Main.keys-wanted + KeyReturn.wanted;
+    changed details => { keys.focus(); }
+    changed asking => { keys.focus(); }
+    changed wanted => { keys.focus(); }
+    // A focused "Undo" goes away with its message.
+    property <bool> orphaned: message.focused && !Main.toast.undo;
+    changed orphaned => {
+        if self.orphaned { keys.focus(); }
+    }
+
+    keys := FocusScope {
+        capture-key-pressed(event) => {
+            if root.asked {
+                if event.text == Key.Escape {
+                    if Accounts.dialog != AccountDialog.none {
+                        Accounts.cancel();
+                    } else if Settings.dialog != SettingsDialog.none {
+                        Settings.cancel();
+                    } else if Contracts.dialog != ContractDialog.none {
+                        Contracts.cancel();
+                    } else if Goals.dialog != GoalDialog.none {
+                        Goals.cancel();
+                    } else if Overview.configuring >= 0 {
+                        Overview.configuring = -1;
+                    } else if Budgets.open {
+                        Budgets.cancel();
+                    } else if Importer.doomed != "" || Importer.rolling != "" {
+                        Importer.keep();
+                    } else {
+                        Categories.cancel();
+                    }
+                    return accept;
+                }
+                return reject;
+            }
+            if Editor.open && Editor.asking {
+                if event.text == Key.Escape {
+                    Editor.asking = false;
+                    return accept;
+                }
+                return reject;
+            }
+            if Editor.open {
+                if event.modifiers.control && event.text == Key.Return {
+                    if Editor.valid && !Editor.saving { Editor.save(false); }
+                    return accept;
+                }
+                if event.text == Key.Escape {
+                    Editor.cancel();
+                    return accept;
+                }
+                // The other shortcuts act on the page underneath.
+                return reject;
+            }
+            if event.modifiers.control && (event.text == "n" || event.text == "N") {
+                Editor.new-transaction();
+                return accept;
+            }
+            // The top layer closes first.
+            if event.text == Key.Escape && root.exporting {
+                Transactions.asked = PlainExport.none;
+                Reports.asked = PlainExport.none;
+                return accept;
+            }
+            if event.text == Key.Escape && root.asking {
+                Detail.question = Question.none;
+                return accept;
+            }
+            if event.text == Key.Escape && root.day {
+                Agenda.day-open = false;
+                return accept;
+            }
+            if event.text == Key.Escape && Main.drawer {
+                Main.drawer = false;
+                return accept;
+            }
+            if event.text == Key.Escape && Main.page == Page.transactions && Detail.selected != "" {
+                Detail.close();
+                return accept;
+            }
+            reject
+        }
+        // Only what a text field did not take: there, these keys undo typing.
+        key-pressed(event) => {
+            // Plain Enter saves unless the focused control used it.
+            if Editor.open && event.text == Key.Return {
+                if Editor.valid && !Editor.saving { Editor.save(false); }
+                return accept;
+            }
+            if Editor.open || root.asked { return reject; }
+            if event.modifiers.control && (event.text == "z" || event.text == "Z") {
+                if event.modifiers.shift { Main.redo(); } else { Main.undo(); }
+                return accept;
+            }
+            if event.modifiers.control && (event.text == "y" || event.text == "Y") {
+                Main.redo();
+                return accept;
+            }
+            reject
+        }
+        init => {
+            root.seen = Main.notices.length;
+            self.focus();
+        }
+
+        HorizontalLayout {
+            if !root.narrow: Sidebar {
+                width: root.mini ? Theme.nav-mini : Theme.nav;
+                mini: root.mini;
+            }
+            Content {
+                horizontal-stretch: 1;
+                narrow: root.narrow;
+                list-width: root.list-width;
+                menu => { Main.drawer = true; }
+            }
+        }
+        if root.mini && !root.narrow && NavTip.text != "": NavTipBubble { x: Theme.nav-mini + Theme.space-xs; }
+        if root.narrow && Main.drawer: Rectangle {
+            background: Theme.scrim;
+            TouchArea { clicked => { Main.drawer = false; } }
+        }
+        if root.narrow && Main.drawer: Sidebar {
+            x: 0;
+            width: min(Theme.nav-drawer, root.width * 0.86);
+            drawer: true;
+        }
+        if root.details: Dialog {
+            dismissed => { Detail.close(); }
+            DetailView { }
+        }
+        if root.day: DayDialog { }
+        if root.asking && Detail.question != Question.reverse && Detail.question != Question.undo-reversal: QuestionDialog { }
+        if Detail.question == Question.reverse || Detail.question == Question.undo-reversal: ReversalQuestion { }
+        if root.exporting && Main.page == Page.transactions: ExportDialog { }
+        if root.exporting && Main.page == Page.reports: ReportExport { }
+        if Editor.open: EditorDialog { }
+        if Editor.open && Editor.asking: DropFilesQuestion { }
+        if Accounts.dialog == AccountDialog.form: AccountForm { }
+        if Accounts.dialog == AccountDialog.archive || Accounts.dialog == AccountDialog.delete: AccountQuestion { }
+        if Categories.dialog == CategoryDialog.form: CategoryForm { }
+        if Categories.dialog != CategoryDialog.none && Categories.dialog != CategoryDialog.form: CategoryQuestion { }
+        if Settings.dialog == SettingsDialog.restore-version || Settings.dialog == SettingsDialog.restore-backup: RestoreVersionDialog { }
+        if Settings.dialog == SettingsDialog.remove-mirror: RemoveMirrorQuestion { }
+        if Importer.doomed != "": ProfileQuestion { }
+        if Importer.rolling != "": RollBackQuestion { }
+        if Budgets.open: BudgetForm { }
+        // From 8 on the cards are the user's own.
+        if Overview.configuring >= 0 && Overview.configuring < 8: CardSettings { }
+        if Overview.configuring >= 8: CustomCardDialog { }
+        if Goals.dialog == GoalDialog.form: GoalForm { }
+        if Goals.dialog == GoalDialog.delete: GoalQuestion { }
+        if Contracts.dialog == ContractDialog.form: ContractForm { }
+        if Contracts.dialog == ContractDialog.delete: ContractQuestion { }
+        if Settings.dialog == SettingsDialog.export-zip: ExportZipDialog { }
+        if Settings.dialog == SettingsDialog.profile: ProfileDialog { }
+        if Settings.dialog == SettingsDialog.licenses && Settings.license < 0: LicenseList { }
+        if Settings.dialog == SettingsDialog.licenses && Settings.license >= 0: LicenseText { }
+        message := Message {
+            visible: Main.toast.kind != ToastKind.none;
+            width: min(self.preferred-width, root.width - 2 * Theme.space-m);
+            x: (root.width - self.width) / 2;
+            y: root.height - self.height - Theme.space-l;
+        }
+    }
+    HintLayer { x: 0; y: 0; width: parent.width; height: parent.height; }
+}

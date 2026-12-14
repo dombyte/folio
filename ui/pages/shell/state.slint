@@ -1,0 +1,95 @@
+import { PlainExport } from "../shared/types.slint";
+import { Hovering } from "../../design/index.slint";
+import { Transactions } from "../transactions/state.slint";
+import { Overview } from "../overview/state.slint";
+import { Accounts, AccountDialog } from "../accounts/state.slint";
+import { Categories, CategoryDialog } from "../categories/state.slint";
+import { Settings, SettingsSection } from "../settings/state.slint";
+import { Importer } from "../import/state.slint";
+import { Budgets } from "../budgets/state.slint";
+import { Goals, GoalDialog } from "../goals/state.slint";
+import { Contracts, ContractDialog } from "../contracts/state.slint";
+import { Agenda } from "../calendar/state.slint";
+import { Reports } from "../reports/state.slint";
+
+// What the main window shows and asks for; `crates/app` fills it in. Rust passes values and codes, never texts.
+
+export enum Page { overview, transactions, reports, calendar, budgets, goals, contracts, accounts, categories, settings, imports }
+
+export enum NoticeKind {
+    database-damaged, attachment-missing, attachment-damaged,
+    contract-deadline, damaged-kept, database-changed, check-failed, mirror-unavailable, version-failed, import-lost, import-older,
+}
+
+// The full check that follows opening.
+export enum FullCheckState { idle, running, done }
+
+export enum ToastKind { none, reversed, reversal-undone, deleted, attachment-deleted, attachment-saved, attachment-missing, attachment-damaged, exported, saved, edited, file-not-attached, no-account, account-saved, account-created, account-archived, account-restored, account-deleted, category-saved, category-created, category-archived, category-restored, category-deleted, category-merged, merge-undone, categories-added, check-found, database-changed, version-saved, mirror-set, mirror-removed, backed-up, version-restored, profile-saved, profile-applied, rule-added, rules-saved, profile-deleted, import-rolled-back, budget-saved, budget-removed, goal-saved, goal-deleted, item-saved, item-deleted, ticked-off, unsettled, hint-dismissed, hint-restored, app-menu-added, app-menu-removed, failed }
+
+export struct Toast {
+    kind: ToastKind,
+    count: int,
+    // Offers to take the action back.
+    undo: bool,
+    // What the system reported.
+    detail: string,
+    // Counts messages.
+    seq: int,
+}
+
+export struct Notice {
+    kind: NoticeKind,
+    // The contract's name.
+    name: string,
+    // The formatted deadline, or what the system reported.
+    detail: string,
+    // Attachments.
+    count: int,
+}
+
+export global Main {
+    in-out property <Page> page: overview;
+    // The sidebar: 0 follows the width, 1 open, 2 collapsed.
+    in property <int> sidebar;
+    in-out property <bool> drawer;
+    in property <[Notice]> notices;
+    in property <string> version;
+    in-out property <FullCheckState> full-check;
+    in property <Toast> toast;
+    // Counted up when the window has to take the keyboard back.
+    in-out property <int> keys-wanted;
+
+    callback pick-sidebar(int);
+    callback dismiss(int);
+    callback undo();
+    callback redo();
+
+    public function go(page: Page) {
+        self.page = page;
+        self.drawer = false;
+        Hovering.text = "";
+        Accounts.dialog = AccountDialog.none;
+        Categories.dialog = CategoryDialog.none;
+        Importer.keep();
+        Budgets.cancel();
+        Goals.dialog = GoalDialog.none;
+        Contracts.dialog = ContractDialog.none;
+        Overview.configuring = -1;
+        if page == Page.transactions { Transactions.shown(); }
+        if page == Page.accounts { Accounts.shown(); }
+        if page == Page.categories { Categories.shown(); }
+        if page == Page.settings { Settings.show(Settings.section); }
+        if page == Page.imports { Importer.shown(); }
+        if page == Page.budgets { Budgets.shown(); }
+        if page == Page.goals { Goals.shown(); }
+        if page == Page.contracts { Contracts.shown(); }
+        Agenda.day-open = false;
+        if page == Page.calendar { Agenda.shown(); }
+        Reports.asked = PlainExport.none;
+        if page == Page.reports { Reports.shown(); }
+        if page == Page.overview {
+            Overview.customizing = false;
+            Overview.shown();
+        }
+    }
+}

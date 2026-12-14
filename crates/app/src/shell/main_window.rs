@@ -1,0 +1,262 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+//! The main window around the pages: notices, the full check after opening.
+
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use folio_ui::{App, FullCheckState, Gate, Main, MenuSearch, Notice, NoticeKind, Screen};
+use folio_workflow as wf;
+use folio_workflow::jobs::{FullCheckRun, Priority};
+use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
+use time::OffsetDateTime;
+
+use super::{
+    Shared, accounts, back, budgets, calendar, categories, contracts, detail, editor, export, goals, import, lock, overview, profiles,
+    reports, save_prefs, settings, transactions,
+};
+use crate::format;
+
+/// Says so if an idle version or its backup failed on the worker.
+fn maintenance_failed(shared: &Shared, app: &App) {
+    if app.global::<Gate>().get_screen() != Screen::Open {
+        return;
+    }
+    let error = lock(shared).session.as_ref().and_then(|s| s.runner.take_maintenance_error());
+    if let Some(error) = error {
+        add_once(app, failed_version(&error));
+    }
+}
+
+/// The notice for a version that could not be written, or whose backup could not.
+pub fn failed_version(error: &wf::Error) -> Notice {
+    match error {
+        // The local version was written; only the copy is missing.
+        wf::Error::MirrorUnavailable(dir) => {
+            Notice { kind: NoticeKind::MirrorUnavailable, detail: dir.display().to_string().into(), ..Notice::default() }
+        }
+        error => Notice { kind: NoticeKind::VersionFailed, detail: error.to_string().into(), ..Notice::default() },
+    }
+}
+
+/// Shows one notice unless the same one is there.
+pub fn add_once(app: &App, notice: Notice) {
+    if !app.global::<Main>().get_notices().iter().any(|n| n == notice) {
+        add(app, [notice]);
+    }
+}
+
+/// What the workspace has to say right after opening, and the full check that follows. Runs on
+/// the worker; the check reports back on its own.
+pub fn after_open(
+    shared: &Shared,
+    app: &slint::Weak<App>,
+    generation: u64,
+    workspace: &mut wf::Workspace,
+    mut notices: Vec<wf::Notice>,
+) -> (Vec<wf::Notice>, Option<FullCheckRun>) {
+    // shortcut: "today" is the UTC date, like every default date; use the local one once `time` can read the offset safely.
+    match wf::contract_reminders(workspace, OffsetDateTime::now_utc().date()) {
+        Ok(due) => notices.extend(due),
+        Err(e) => eprintln!("folio: contract reminders: {e}"),
+    }
+    notices.extend(wf::kept_database(workspace));
+    let (shared, app) = (Arc::clone(shared), app.clone());
+    let check = FullCheckRun::start(workspace, move |result| {
+        back(&shared, &app, generation, move |shared, app| checked(shared, app, result));
+    });
+    let check = check.map_err(|e| eprintln!("folio: full check: {e}")).ok();
+    (notices, check)
+}
+
+/// Shows what [`after_open`] found and keeps its check running.
+pub fn opened(shared: &Shared, app: &App, notices: &[wf::Notice], check: Option<FullCheckRun>) {
+    if check.is_some() {
+        app.global::<Main>().set_full_check(FullCheckState::Running);
+    }
+    let mut state = lock(shared);
+    state.check = check;
+    state.acted.found(notices);
+    drop(state);
+    add_notices(app, notices);
+}
+
+/// Takes the check's findings in on the worker.
+fn checked(shared: &Shared, app: &App, result: wf::Result<Option<String>>) {
+    let state = lock(shared);
+    let Some(session) = &state.session else { return };
+    let generation = state.generation;
+    let (shared, weak) = (Arc::clone(shared), app.as_weak());
+    session.runner.submit_with(
+        Priority::Maintenance,
+        move |_| Ok(wf::full_check_notices(result?)),
+        move |found| {
+            back(&shared, &weak, generation, move |shared, app| {
+                if let Ok(found) = &found {
+                    lock(shared).acted.found(found);
+                    detail::refresh(shared, app);
+                }
+                let mut state = FullCheckState::Idle;
+                match found {
+                    // "Workspace checked" only when there is nothing to report.
+                    Ok(found) if found.is_empty() => state = FullCheckState::Done,
+                    Ok(found) => add_notices(app, &found),
+                    Err(e) => add(app, [Notice { kind: NoticeKind::CheckFailed, detail: e.to_string().into(), ..Notice::default() }]),
+                }
+                app.global::<Main>().set_full_check(state);
+            });
+        },
+    );
+}
+
+fn add(app: &App, more: impl IntoIterator<Item = Notice>) {
+    let main = app.global::<Main>();
+    let all: Vec<Notice> = main.get_notices().iter().chain(more).collect();
+    main.set_notices(ModelRc::new(VecModel::from(all)));
+}
+
+/// Shows findings, attachments counted together.
+pub fn add_notices(app: &App, found: &[wf::Notice]) {
+    let of = |kind| Notice { kind, ..Notice::default() };
+    let number = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
+    let mut shown = Vec::new();
+    let (mut missing, mut damaged) = (0usize, 0usize);
+    for notice in found {
+        shown.push(match notice {
+            wf::Notice::DatabaseDamaged { reason } => Notice { detail: reason.into(), ..of(NoticeKind::DatabaseDamaged) },
+            wf::Notice::AttachmentMissing { .. } => {
+                missing += 1;
+                continue;
+            }
+            wf::Notice::AttachmentDamaged { .. } => {
+                damaged += 1;
+                continue;
+            }
+            wf::Notice::DamagedKept { file } => Notice { detail: file.into(), ..of(NoticeKind::DamagedKept) },
+            wf::Notice::ContractDeadline { name, deadline, .. } => {
+                Notice { name: name.into(), detail: format::date(*deadline).into(), ..of(NoticeKind::ContractDeadline) }
+            }
+        });
+    }
+    for (count, kind) in [(missing, NoticeKind::AttachmentMissing), (damaged, NoticeKind::AttachmentDamaged)] {
+        if count > 0 {
+            shown.push(Notice { count: number(count), ..of(kind) });
+        }
+    }
+    add(app, shown);
+}
+
+/// What an import could not bring along.
+pub fn add_losses(app: &App, attachments: usize, older_backup: bool) {
+    let count = i32::try_from(attachments).unwrap_or(i32::MAX);
+    let lost = (count > 0).then(|| Notice { kind: NoticeKind::ImportLost, count, ..Notice::default() });
+    add(app, lost.into_iter().chain(older_backup.then(|| Notice { kind: NoticeKind::ImportOlder, ..Notice::default() })));
+}
+
+/// Drops the deadline reminders whose contract was deleted, ended or changed; a dismissed one stays gone.
+pub fn keep_reminders(app: &App, due: &[wf::Notice]) {
+    let main = app.global::<Main>();
+    let holds = |n: &Notice| {
+        due.iter().any(|d| match d {
+            wf::Notice::ContractDeadline { name, deadline, .. } => n.name == name.as_str() && n.detail == format::date(*deadline).as_str(),
+            _ => false,
+        })
+    };
+    let kept: Vec<Notice> = main.get_notices().iter().filter(|n| n.kind != NoticeKind::ContractDeadline || holds(n)).collect();
+    if kept.len() != main.get_notices().row_count() {
+        main.set_notices(ModelRc::new(VecModel::from(kept)));
+    }
+}
+
+/// Forgets what the closed workspace was showing.
+pub fn reset(app: &App) {
+    let main = app.global::<Main>();
+    main.set_notices(ModelRc::default());
+    main.set_page(folio_ui::Page::Overview);
+    main.set_drawer(false);
+    main.set_full_check(FullCheckState::Idle);
+    transactions::reset(app);
+    overview::reset(app);
+    accounts::reset(app);
+    categories::reset(app);
+    budgets::reset(app);
+    contracts::reset(app);
+    calendar::reset(app);
+    reports::reset(app);
+    goals::reset(app);
+    settings::reset(app);
+    import::reset(app);
+    detail::reset(app);
+    editor::forget(app);
+}
+
+/// Entries changed: what is on screen is read again.
+pub fn changed(shared: &Shared, app: &App) {
+    transactions::reload(shared, app);
+    overview::reload(shared, app);
+    accounts::reload(shared, app);
+    categories::reload(shared, app);
+    budgets::reload(shared, app);
+    contracts::reload(shared, app);
+    calendar::reload(shared, app);
+    reports::reload(shared, app);
+    goals::reload(shared, app);
+    import::reload(shared, app);
+    // The open details name accounts and categories too.
+    detail::refresh(shared, app);
+}
+
+/// The main window comes up.
+pub fn show(app: &App) {
+    app.global::<Gate>().set_screen(Screen::Open);
+}
+
+/// Wires the main window's callbacks and returns the timer that reports failed maintenance.
+pub fn wire(shared: &Shared, app: &App) -> Rc<Timer> {
+    let main = app.global::<Main>();
+    // `make build` and `make release` name the commit.
+    main.set_version(option_env!("FOLIO_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).into());
+    main.set_sidebar(lock(shared).prefs.sidebar);
+    let (s, weak) = (Arc::clone(shared), app.as_weak());
+    main.on_pick_sidebar(move |choice| {
+        let Some(app) = weak.upgrade() else { return };
+        app.global::<Main>().set_sidebar(choice);
+        let mut state = lock(&s);
+        state.prefs.sidebar = choice;
+        save_prefs(&state);
+    });
+    let weak = app.as_weak();
+    main.on_dismiss(move |index| {
+        let Some(app) = weak.upgrade() else { return };
+        let main = app.global::<Main>();
+        let rest: Vec<Notice> =
+            main.get_notices().iter().enumerate().filter(|(i, _)| i32::try_from(*i) != Ok(index)).map(|(_, n)| n).collect();
+        main.set_notices(ModelRc::new(VecModel::from(rest)));
+    });
+    app.global::<MenuSearch>().on_matches(|item, query| item.to_lowercase().contains(&query.trim().to_lowercase()));
+    transactions::wire(shared, app);
+    overview::wire(shared, app);
+    accounts::wire(shared, app);
+    categories::wire(shared, app);
+    budgets::wire(shared, app);
+    contracts::wire(shared, app);
+    calendar::wire(shared, app);
+    reports::wire(shared, app);
+    goals::wire(shared, app);
+    settings::wire(shared, app);
+    import::wire(shared, app);
+    profiles::wire(shared, app);
+    detail::wire(shared, app);
+    editor::wire(shared, app);
+    export::wire(shared, app);
+    let timer = Rc::new(Timer::default());
+    let (s, weak) = (Arc::clone(shared), app.as_weak());
+    timer.start(TimerMode::Repeated, Duration::from_secs(1), move || {
+        if let Some(app) = weak.upgrade() {
+            maintenance_failed(&s, &app);
+        }
+    });
+    timer
+}
