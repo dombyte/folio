@@ -1,0 +1,65 @@
+import { Theme, Icons, Body, Caption, Button, ActionRow, GateCard, GateHead, LinkButton, MenuButton } from "../../design/index.slint";
+import { Gate, Screen } from "state.slint";
+import { Problem } from "shared.slint";
+
+/// Recent workspaces and the ways to a new one.
+export component StartPage inherits GateCard {
+    property <bool> first: Gate.recent.length == 0;
+    property <bool> more;
+
+    GateHead {
+        icon: Icons.workspace;
+        title: root.first ? @tr("Welcome to Folio") : @tr("Open a workspace");
+        text: root.first
+            ? @tr("A workspace is a folder on your computer. It holds your accounts, transactions and receipts.")
+            : @tr("Pick a workspace or create a new one.");
+    }
+    if !root.first: Caption { text: @tr("Recently used"); font-weight: Theme.semibold; }
+    for workspace[index] in Gate.recent: HorizontalLayout {
+        spacing: Theme.space-xs;
+        ActionRow {
+            enabled: !Gate.busy;
+            icon: Icons.workspace;
+            title: workspace.name;
+            text: workspace.path;
+            trailing: workspace.days == 0 ? @tr("Used today") : @tr("Used {n} day ago" | "Used {n} days ago" % workspace.days);
+            clicked => { Gate.open-recent(index); }
+        }
+        VerticalLayout {
+            alignment: center;
+            MenuButton {
+                icon: Icons.more;
+                label: @tr("Workspace options");
+                items: [@tr("Remove from list")];
+                picked => { Gate.forget(index); }
+            }
+        }
+    }
+    ActionRow {
+        icon: Icons.folder;
+        title: @tr("Open another workspace …");
+        text: @tr("Pick its folder");
+        enabled: !Gate.busy;
+        clicked => { Gate.open-other(); }
+    }
+    ActionRow {
+        icon: Icons.plus;
+        title: @tr("Create new workspace");
+        text: @tr("Start empty");
+        enabled: !Gate.busy;
+        clicked => { Gate.go(Screen.create); }
+    }
+    HorizontalLayout {
+        alignment: start;
+        LinkButton { text: root.more ? @tr("Fewer options") : @tr("More options"); clicked => { root.more = !root.more; } }
+    }
+    if root.more: Caption { text: @tr("Already have data?"); }
+    if root.more: ActionRow {
+        icon: Icons.download;
+        title: @tr("Import a workspace");
+        text: @tr("From a ZIP export or a backup folder");
+        enabled: !Gate.busy;
+        clicked => { Gate.go(Screen.restore); }
+    }
+    Problem { }
+}

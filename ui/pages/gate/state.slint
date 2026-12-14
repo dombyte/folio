@@ -1,0 +1,71 @@
+// What the screens show and ask for; `crates/app` fills it in. Rust passes values and codes, never texts.
+
+export enum Screen { start, create, opening, damaged, restore, open }
+
+// The check of a source picked for an import.
+export enum Check { idle, checking, ok, failed }
+
+// What an import reads from.
+export enum Source { zip, backup }
+
+export enum Failure {
+    none, closed, already-open, not-a-workspace, already-exists, no-valid-version, not-found, bad-export, link-found, other,
+}
+
+export struct RecentWorkspace {
+    name: string,
+    path: string,
+    days: int,
+}
+
+export global Gate {
+    in-out property <Screen> screen: start;
+    in property <[RecentWorkspace]> recent;
+    in property <string> workspace-name;
+    in property <string> workspace-path;
+    in property <string> folder;
+    in property <Failure> failure;
+    // The detail of `Failure.other`, from the system.
+    in property <string> detail;
+    in property <bool> busy;
+    // How many opening steps are done.
+    in property <int> step;
+    in property <bool> has-version;
+    in property <string> version-date;
+    // 0 automatic, 1 by hand, 2 before a risky change.
+    in property <int> version-reason;
+    // Importing: the picked source and what its check found.
+    in property <Check> restore-check;
+    in property <string> restore-file;
+    in property <string> restore-name;
+    in property <Source> restore-kind;
+    in property <string> restore-date;
+    in property <int> restore-accounts;
+    in property <int> restore-entries;
+    in property <int> restore-categories;
+    in property <int> restore-attachments;
+    in property <int> restore-missing;
+    // 0 system, 1 German or light, 2 English or dark.
+    in property <int> language;
+    in property <int> theme;
+
+    callback go(Screen);
+    callback open-recent(int);
+    callback forget(int);
+    callback open-other();
+    callback choose-folder();
+    // The workspace's name.
+    callback create(string);
+    callback go-back-to-version();
+    callback close-workspace();
+    callback pick-restore();
+    callback clear-restore();
+    callback pick-backup();
+    // The new workspace's name.
+    callback restore(string);
+    callback pick-language(int);
+    callback pick-theme(int);
+    pure callback target(string, string) -> string;
+    // A count with thousands grouped, for the language choice.
+    pure callback number(int, int) -> string;
+}

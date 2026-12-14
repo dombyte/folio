@@ -1,0 +1,54 @@
+import { Icons, Caption, Title, Button, ActionRow, Callout, GateCard, GateHead, Mark, Spinner, StepLine, StepState } from "../../design/index.slint";
+import { Gate, Screen } from "state.slint";
+import { Back, Problem } from "shared.slint";
+
+export component OpeningPage inherits GateCard {
+    narrow: true;
+    function state(index: int) -> StepState {
+        return Gate.step > index ? StepState.done : Gate.step == index ? StepState.running : StepState.waiting;
+    }
+    HorizontalLayout { alignment: center; Mark { intro: true; busy: Gate.step < 4; } }
+    Title { text: Gate.workspace-name; horizontal-alignment: center; }
+    Caption { text: Gate.workspace-path; horizontal-alignment: center; }
+    StepLine { text: @tr("Workspace opened"); state: root.state(0); }
+    StepLine { text: @tr("Workspace checked"); state: root.state(1); }
+    StepLine { text: @tr("Transactions loaded"); state: root.state(2); }
+    StepLine { text: @tr("Overview ready"); state: root.state(3); }
+}
+
+export component DamagedPage inherits GateCard {
+    Back { text: @tr("Close workspace"); clicked => { Gate.close-workspace(); } }
+    GateHead {
+        icon: Icons.alert;
+        tone: neg;
+        title: @tr("Database damaged");
+        text: Gate.has-version
+            ? @tr("The database cannot be read. A verified version exists; changes made after it will be lost.")
+            : @tr("The database cannot be read and there is no verified version.");
+    }
+    if Gate.has-version: ActionRow {
+        enabled: false;
+        icon: Icons.undo;
+        title: Gate.version-date;
+        text: Gate.version-reason == 1 ? @tr("saved manually")
+            : Gate.version-reason == 2 ? @tr("saved before a change")
+            : @tr("saved automatically");
+    }
+    if !Gate.has-version: Callout {
+        tone: warn;
+        title: @tr("No version to restore.");
+        text: @tr("If you have a backup or an export, you can restore from that.");
+    }
+    Problem { }
+    if Gate.busy: HorizontalLayout { alignment: center; Spinner { } }
+    if Gate.has-version: Button {
+        text: @tr("Restore the last version");
+        enabled: !Gate.busy;
+        clicked => { Gate.go-back-to-version(); }
+    }
+    if !Gate.has-version: Button {
+        text: @tr("Restore from export or backup");
+        kind: secondary;
+        clicked => { Gate.go(Screen.restore); }
+    }
+}

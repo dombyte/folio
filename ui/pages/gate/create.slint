@@ -1,0 +1,28 @@
+import { Icons, Caption, Button, ActionRow, Callout, Field, GateCard, GateHead, Spinner } from "../../design/index.slint";
+import { Gate, Screen } from "state.slint";
+import { Back, Problem } from "shared.slint";
+
+export component CreatePage inherits GateCard {
+    property <bool> ready: name.text != "" && !Gate.busy;
+    function submit() {
+        if root.ready {
+            Gate.create(name.text);
+        }
+    }
+
+    Back { text: @tr("Back"); clicked => { Gate.go(Screen.start); } }
+    GateHead { icon: Icons.plus; title: @tr("Create new workspace"); }
+    ActionRow {
+        icon: Icons.folder;
+        title: @tr("Folder");
+        text: Gate.folder;
+        enabled: !Gate.busy;
+        clicked => { Gate.choose-folder(); }
+    }
+    name := Field { label: @tr("Workspace name"); placeholder: @tr("e.g. Household"); autofocus: true; accepted => { root.submit(); } }
+    if name.text != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); }
+    Callout { text: @tr("The workspace is not encrypted. Use disk encryption to protect it."); }
+    Problem { }
+    if Gate.busy: HorizontalLayout { alignment: center; Spinner { } }
+    Button { text: @tr("Create"); enabled: root.ready; clicked => { root.submit(); } }
+}

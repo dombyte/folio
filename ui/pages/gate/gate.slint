@@ -1,0 +1,59 @@
+import { Theme, Icons, GateLayout, MenuButton } from "../../design/index.slint";
+import { Gate, Screen } from "state.slint";
+import { StartPage } from "start.slint";
+import { CreatePage } from "create.slint";
+import { RestorePage } from "restore.slint";
+import { OpeningPage, DamagedPage } from "opening.slint";
+
+export component GateScreens inherits GateLayout {
+    tagline: @tr("Personal finance manager");
+    points: [
+        { icon: Icons.lock, title: @tr("Stays on your computer"), text: @tr("No account, no cloud, no network connection.") },
+        { icon: Icons.download, title: @tr("Bank import"), text: @tr("Import CSV statements from your bank.") },
+        { icon: Icons.undo, title: @tr("Automatic versions and backups"), text: @tr("Earlier versions are saved and can be restored.") },
+    ];
+
+    // The pages start below the menus, so a tall card never slides under them.
+    Rectangle {
+        property <length> bar: Theme.control + Theme.space-m;
+        y: self.bar;
+        width: 100%;
+        height: parent.height - self.bar;
+        if Gate.screen == Screen.start: StartPage { width: 100%; height: 100%; }
+        if Gate.screen == Screen.create: CreatePage { width: 100%; height: 100%; }
+        if Gate.screen == Screen.opening: OpeningPage { width: 100%; height: 100%; }
+        if Gate.screen == Screen.damaged: DamagedPage { width: 100%; height: 100%; }
+        if Gate.screen == Screen.restore: RestorePage { width: 100%; height: 100%; }
+    }
+
+    // A box of its own, so `parent` is the area beside the brand panel.
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        HorizontalLayout {
+            x: parent.width - self.width - Theme.space-m;
+            y: Theme.space-m;
+            width: self.preferred-width;
+            height: Theme.control;
+            spacing: Theme.space-xs;
+            MenuButton {
+                icon: Icons.globe;
+                label: @tr("Language");
+                text: Gate.language == 1 ? "Deutsch" : Gate.language == 2 ? "English" : @tr("System");
+                items: [@tr("System"), "Deutsch", "English"];
+                current: Gate.language;
+                picked(index) => { Gate.pick-language(index); }
+            }
+            MenuButton {
+                icon: Gate.theme == 1 ? Icons.sun : Gate.theme == 2 ? Icons.moon : Icons.monitor;
+                label: @tr("Appearance");
+                items: [@tr("System"), @tr("Light"), @tr("Dark")];
+                current: Gate.theme;
+                picked(index) => {
+                    Theme.set-scheme(index);
+                    Gate.pick-theme(index);
+                }
+            }
+        }
+    }
+}

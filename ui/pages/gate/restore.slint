@@ -1,0 +1,98 @@
+import { Theme, Icons, Caption, Button, ButtonKind, ActionRow, Callout, Field, GateCard, GateHead, Spinner, Stat } from "../../design/index.slint";
+import { Gate, Screen, Check, Source } from "state.slint";
+import { Back, Problem } from "shared.slint";
+
+component ImportForm inherits VerticalLayout {
+    property <bool> ready: name.text != "" && !Gate.busy;
+    function submit() {
+        if root.ready {
+            Gate.restore(name.text);
+        }
+    }
+
+    spacing: Theme.space-m;
+    if Gate.restore-kind == Source.zip: HorizontalLayout {
+        spacing: Theme.space-xs;
+        Stat { value: Gate.number(Gate.restore-accounts, Gate.language); label: @tr("Accounts"); }
+        Stat { value: Gate.number(Gate.restore-entries, Gate.language); label: @tr("Transactions"); }
+        Stat { value: Gate.number(Gate.restore-categories, Gate.language); label: @tr("Categories"); }
+        Stat { value: Gate.number(Gate.restore-attachments, Gate.language); label: @tr("Attachments"); }
+    }
+    if Gate.restore-kind == Source.zip && Gate.restore-missing > 0: Callout {
+        tone: warn;
+        title: @tr("{n} attachment is missing." | "{n} attachments are missing." % Gate.restore-missing);
+        text: @tr("They are listed in the export’s manifest. Everything else is imported.");
+    }
+    if Gate.restore-kind == Source.backup: Callout {
+        title: @tr("Backup of {}", Gate.restore-date);
+    }
+    ActionRow {
+        icon: Icons.folder;
+        title: @tr("Folder");
+        text: Gate.folder;
+        enabled: !Gate.busy;
+        clicked => { Gate.choose-folder(); }
+    }
+    name := Field { label: @tr("Workspace name"); text: Gate.restore-name; accepted => { root.submit(); } }
+    if name.text != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); }
+    if Gate.busy: HorizontalLayout {
+        alignment: center;
+        spacing: Theme.space-s;
+        Spinner { }
+        Caption { text: @tr("Importing …"); vertical-alignment: center; }
+    }
+    Button { text: @tr("Import"); enabled: root.ready; clicked => { root.submit(); } }
+}
+
+
+/// A new workspace from a ZIP export or a backup folder.
+export component RestorePage inherits GateCard {
+    property <bool> ok: Gate.restore-check == Check.ok;
+
+    Back { text: @tr("Back"); clicked => { Gate.go(Screen.start); } }
+    GateHead {
+        icon: Icons.download;
+        title: @tr("Import a workspace");
+        text: @tr("A new workspace is created from it. The source is not changed.");
+    }
+    if Gate.restore-check == Check.idle: ActionRow {
+        icon: Icons.download;
+        title: @tr("Choose a file");
+        text: @tr("ZIP export");
+        enabled: !Gate.busy;
+        clicked => { Gate.pick-restore(); }
+    }
+    if Gate.restore-check == Check.idle: ActionRow {
+        icon: Icons.folder;
+        title: @tr("Choose a backup folder");
+        text: @tr("The folder of one workspace at your backup location");
+        enabled: !Gate.busy;
+        clicked => { Gate.pick-backup(); }
+    }
+    if Gate.restore-check != Check.idle: ActionRow {
+        enabled: false;
+        wrap-text: true;
+        icon: Icons.doc;
+        title: Gate.restore-file;
+        text: Gate.restore-check == Check.checking ? @tr("Checking …")
+            : !root.ok ? ""
+            : @tr("File verified. Items that can’t be imported are listed afterwards.");
+        VerticalLayout {
+            alignment: center;
+            if Gate.restore-check == Check.checking: Spinner { }
+            if root.ok: Caption { text: @tr("Valid"); color: Theme.pos; font-weight: Theme.semibold; }
+        }
+        VerticalLayout {
+            alignment: center;
+            Button {
+                icon: Icons.x;
+                label: @tr("Remove file");
+                kind: ghost;
+                enabled: !Gate.busy;
+                clicked => { Gate.clear-restore(); }
+            }
+        }
+    }
+    Problem { }
+    if root.ok: ImportForm { }
+}
