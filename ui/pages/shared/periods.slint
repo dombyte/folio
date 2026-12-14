@@ -1,0 +1,12 @@
+// The periods every page offers, as Rust numbers them.
+export global PeriodNames {
+    out property <[string]> all: [
+        @tr("This month"), @tr("Last month"), @tr("This quarter"), @tr("Last 3 months"), @tr("This year"), @tr("Last year"),
+        @tr("Last 2 years"), @tr("Last 5 years"),
+    ];
+    // A card's choice: the page's period, or one of these.
+    out property <[string]> or-page: [
+        @tr("Same as page"), @tr("This month"), @tr("Last month"), @tr("This quarter"), @tr("Last 3 months"), @tr("This year"),
+        @tr("Last year"), @tr("Last 2 years"), @tr("Last 5 years"),
+    ];
+}

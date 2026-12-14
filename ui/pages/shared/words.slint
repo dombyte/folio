@@ -1,0 +1,18 @@
+// Words for the numbers Rust passes, used by more than one page.
+export global Words {
+    // Monday is 1.
+    public pure function weekday(day: int) -> string {
+        return day == 1 ? @tr("Monday") : day == 2 ? @tr("Tuesday") : day == 3 ? @tr("Wednesday")
+            : day == 4 ? @tr("Thursday") : day == 5 ? @tr("Friday") : day == 6 ? @tr("Saturday") : @tr("Sunday");
+    }
+    public pure function short-weekday(day: int) -> string {
+        return day == 1 ? @tr("Mon") : day == 2 ? @tr("Tue") : day == 3 ? @tr("Wed")
+            : day == 4 ? @tr("Thu") : day == 5 ? @tr("Fri") : day == 6 ? @tr("Sat") : @tr("Sun");
+    }
+    public pure function account-kind(kind: int) -> string {
+        return kind == 0 ? @tr("Checking") : kind == 1 ? @tr("Credit card") : kind == 2 ? @tr("Savings") : @tr("Cash");
+    }
+    public pure function entry-kind(kind: int) -> string {
+        return kind == 2 ? @tr("Transfer") : kind == 1 ? @tr("kind" => "Income") : @tr("Expense");
+    }
+}

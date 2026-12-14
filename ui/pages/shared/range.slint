@@ -1,0 +1,14 @@
+import { Month } from "../../design/index.slint";
+
+// The range picker of a page's period button; only one is open at a time.
+export global RangePick {
+    // The two months on show and the range picked in them so far.
+    in property <[Month]> months;
+    in property <int> today;
+    in property <int> from;
+    in property <int> to;
+    // Whether both months are in view, then the page's picked range.
+    callback open(bool, int, int);
+    callback page(int);
+    callback pick-day(int);
+}

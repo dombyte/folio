@@ -1,0 +1,49 @@
+// Types that more than one page uses; `crates/app` fills them in.
+
+export enum RowKind { day, entry, loading }
+
+export struct TxRow {
+    kind: RowKind,
+    // The last row of its day.
+    last: bool,
+    // A day: 0 any date, 1 today, 2 yesterday. `weekday` counts from Monday = 1; `year` is 0 for the current one.
+    relative: int,
+    weekday: int,
+    day: int,
+    month: int,
+    year: int,
+    net: string,
+    // A transaction: 0 expense, 1 income, 2 transfer.
+    entry-kind: int,
+    // The payee, else the description; empty when there is neither.
+    title: string,
+    categorised: bool,
+    category: string,
+    coloured: bool,
+    category-color: color,
+    // The category's icon, one past its place in `CategoryIcons.all`; 0 for none.
+    icon: int,
+    // More than none for a split.
+    parts: int,
+    // Under a category filter: how much of a split is in it.
+    share: string,
+    // The account; for a transfer the one the money leaves, with `other` receiving it.
+    account: string,
+    other: string,
+    attachments: int,
+    reversed: bool,
+    reversal: bool,
+    // Recorded from a recurring item.
+    recurring: bool,
+    id: string,
+    // The newest version of an edited transaction.
+    edited: bool,
+    amount: string,
+    positive: bool,
+}
+
+// A date by its parts; `weekday` counts from Monday = 1. A day of 0 is no date.
+export struct DateParts { weekday: int, day: int, month: int, year: int }
+
+// What is about to leave the workspace, if anything.
+export enum PlainExport { none, csv, print }
