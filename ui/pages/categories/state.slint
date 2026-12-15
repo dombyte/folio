@@ -1,0 +1,79 @@
+import { Lead } from "../../design/index.slint";
+// What the categories page shows. Rust passes values and counts, never texts of its own.
+
+export enum CategoriesState { loading, ready, failed }
+
+export enum CategoryDialog { none, form, merge, archive, delete }
+
+export struct SubCategory { id: string, name: string, count: int, colour: color, coloured: bool, icon: int }
+
+export struct CategoryGroup { id: string, name: string, count: int, colour: color, coloured: bool, icon: int, open: bool, subs: [SubCategory] }
+
+// `name`: with its parent's.
+export struct ArchivedCategory { id: string, name: string, colour: color, coloured: bool, icon: int }
+
+// One of the suggested categories; `subs` separated by commas.
+export struct Starter { name: string, subs: string }
+
+export global Categories {
+    in property <CategoriesState> state;
+    in property <string> error;
+    in property <[CategoryGroup]> groups;
+    in property <[ArchivedCategory]> archived;
+    // Some category has sub-categories, so rows leave room for the fold buttons.
+    in property <bool> folding;
+    in-out property <bool> archive-open;
+
+    in-out property <CategoryDialog> dialog;
+    in property <bool> editing;
+    // The form is about a sub-category: it takes its parent's colour.
+    in property <bool> child;
+    in-out property <string> name;
+    // The parents to choose from; 0 is none, then `parents`.
+    in property <[string]> parents;
+    in property <[Lead]> parent-leads;
+    in-out property <int> parent;
+    in property <[color]> colours;
+    // The picked icon: 0 none, else one past its place in `CategoryIcons.all`.
+    in property <int> icon;
+    in-out property <int> colour;
+    in property <bool> valid;
+    in property <bool> saving;
+    // The category a question is about, and what goes with it.
+    in property <string> target;
+    in property <int> doomed;
+    in property <int> doomed-subs;
+    in property <[string]> targets;
+    in property <[Lead]> target-leads;
+    in-out property <int> into;
+
+    out property <[Starter]> starters: [
+        { name: @tr("Groceries"), subs: @tr("Supermarket, Bakery") },
+        { name: @tr("Housing"), subs: @tr("Rent, Energy, Internet & phone") },
+        { name: @tr("Transport"), subs: @tr("Fuel, Public transport, Car") },
+        { name: @tr("Leisure"), subs: @tr("Restaurants, Hobbies, Travel") },
+        { name: @tr("Health"), subs: @tr("Pharmacy, Doctor") },
+        { name: @tr("Shopping"), subs: @tr("Clothing, Household") },
+        { name: @tr("Insurance"), subs: "" },
+        { name: @tr("Income"), subs: @tr("Salary, Other income") },
+    ];
+
+    callback shown();
+    callback add();
+    callback add-sub(string);
+    callback edit(string);
+    callback show-transactions(string);
+    callback toggle(int);
+    callback ask-merge(string);
+    callback ask-archive(string);
+    callback restore(string);
+    callback ask-delete(string);
+    callback pick-parent(int);
+    callback pick-colour(int);
+    callback pick-icon(int);
+    callback typed();
+    callback save();
+    callback confirm();
+    callback cancel();
+    callback add-starters();
+}

@@ -1,0 +1,135 @@
+import { Theme, Icons, Body, Button, ButtonKind, Card, Spinner, Callout, Tone, MenuButton, RowList, ListRow, EmptyState, Disclosure, CategoryIcons, LoadFailed } from "../../design/index.slint";
+import { Categories, CategoriesState, CategoryGroup, SubCategory, ArchivedCategory } from "state.slint";
+
+component Menu inherits VerticalLayout {
+    in property <string> id;
+    in property <string> name;
+    in property <bool> top;
+    alignment: center;
+    MenuButton {
+        icon: Icons.more;
+        label: @tr("More about {}", root.name);
+        fixed: root.top ? [@tr("Edit"), @tr("Add sub-category"), @tr("Merge into…"), @tr("Archive"), @tr("Delete")]
+            : [@tr("Edit"), @tr("Merge into…"), @tr("Archive"), @tr("Delete")];
+        wide: true;
+        icons: root.top ? [Icons.edit, Icons.plus, Icons.merge, Icons.archive, Icons.trash]
+            : [Icons.edit, Icons.merge, Icons.archive, Icons.trash];
+        danger: root.top ? 4 : 3;
+        picked(index) => {
+            // A sub-category has no "Add sub-category".
+            let act = (root.top || index == 0) ? index : index + 1;
+            if act == 0 {
+                Categories.edit(root.id);
+            } else if act == 1 {
+                Categories.add-sub(root.id);
+            } else if act == 2 {
+                Categories.ask-merge(root.id);
+            } else if act == 3 {
+                Categories.ask-archive(root.id);
+            } else {
+                Categories.ask-delete(root.id);
+            }
+        }
+    }
+}
+
+component Group inherits VerticalLayout {
+    in property <CategoryGroup> group;
+    in property <int> index;
+    if root.index > 0: Rectangle { height: Theme.stroke; background: Theme.line; }
+    ListRow {
+        folding: Categories.folding;
+        foldable: root.group.subs.length > 0;
+        open: root.group.open;
+        fold-label: root.group.open ? @tr("Collapse {}", root.group.name) : @tr("Expand {}", root.group.name);
+        fold => { Categories.toggle(root.index); }
+        icon: root.group.icon > 0 ? CategoryIcons.all[root.group.icon - 1] : Icons.tag;
+        coloured: root.group.coloured;
+        tint: root.group.colour;
+        title: root.group.name;
+        meta: @tr("{n} transaction" | "{n} transactions" % root.group.count)
+            + (root.group.subs.length == 0 ? "" : " · " + @tr("{n} sub-category" | "{n} sub-categories" % root.group.subs.length));
+        clicked => { Categories.show-transactions(root.group.id); }
+        Menu { id: root.group.id; name: root.group.name; top: true; }
+    }
+    if root.group.open && root.group.subs.length > 0: VerticalLayout {
+        for sub in root.group.subs: ListRow {
+            folding: true;
+            sub: true;
+            coloured: sub.coloured;
+            tint: sub.colour;
+            title: sub.name;
+            value: sub.count;
+            clicked => { Categories.show-transactions(sub.id); }
+            Menu { id: sub.id; name: sub.name; }
+        }
+        HorizontalLayout {
+            alignment: start;
+            padding-left: Theme.control + Theme.sub-indent;
+            padding-bottom: Theme.space-xs;
+            Button { icon: Icons.plus; text: @tr("Add sub-category"); label: @tr("Add sub-category to {}", root.group.name); kind: ghost; clicked => { Categories.add-sub(root.group.id); } }
+        }
+    }
+}
+
+export component CategoriesPage inherits VerticalLayout {
+    spacing: Theme.space-m;
+    if Categories.state == CategoriesState.loading: HorizontalLayout {
+        alignment: center;
+        padding: Theme.space-xl;
+        Spinner { }
+    }
+    if Categories.state == CategoriesState.failed: LoadFailed { error: Categories.error; retry => { Categories.shown(); } }
+    if Categories.state == CategoriesState.ready: VerticalLayout {
+        spacing: Theme.space-m;
+        if Categories.groups.length == 0: Card {
+            EmptyState {
+                icon: Icons.categories;
+                title: @tr("No categories yet");
+                text: @tr("Sort your transactions into categories. Start with a set of common ones or create your own.");
+                Button { icon: Icons.sparkle; text: @tr("Add suggestions"); enabled: !Categories.saving; clicked => { Categories.add-starters(); } }
+                Button { icon: Icons.plus; text: @tr("New category"); kind: secondary; clicked => { Categories.add(); } }
+            }
+        }
+        if Categories.groups.length > 0: Body {
+            text: @tr("Assign transactions to categories. Use sub-categories for more detail.");
+            color: Theme.mut;
+            min-width: 0;
+        }
+        if Categories.groups.length > 0: RowList {
+            for group[index] in Categories.groups: Group { group: group; index: index; }
+        }
+        if Categories.archived.length > 0: VerticalLayout {
+            spacing: Theme.space-s;
+            Disclosure { text: @tr("Archived ({})", Categories.archived.length); open <=> Categories.archive-open; }
+            if Categories.archive-open: RowList {
+                for category in Categories.archived: ListRow {
+                    icon: category.icon > 0 ? CategoryIcons.all[category.icon - 1] : Icons.tag;
+                    coloured: category.coloured;
+                    tint: category.colour;
+                    title: category.name;
+                    meta: @tr("Archived");
+                    dim: true;
+                    clicked => { Categories.show-transactions(category.id); }
+                    VerticalLayout {
+                        alignment: center;
+                        MenuButton {
+                            icon: Icons.more;
+                            label: @tr("More about {}", category.name);
+                            fixed: [@tr("Restore"), @tr("Delete")];
+                            icons: [Icons.undo, Icons.trash];
+                            danger: 1;
+                            picked(index) => {
+                                if index == 0 {
+                                    Categories.restore(category.id);
+                                } else {
+                                    Categories.ask-delete(category.id);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

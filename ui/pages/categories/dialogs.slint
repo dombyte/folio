@@ -1,0 +1,82 @@
+import { Theme, Caption, Body, FormDialog, Field, SelectMenu, Labelled, Swatches, IconChoice } from "../../design/index.slint";
+import { Categories, CategoryDialog } from "state.slint";
+
+/// A new or edited category.
+export component CategoryForm inherits FormDialog {
+    property <bool> own-colour: !Categories.child && (Categories.editing || Categories.parent == 0);
+    title: Categories.editing ? @tr("Edit category") : @tr("New category");
+    save-text: Categories.editing ? @tr("Save") : @tr("Create category");
+    save-enabled: Categories.valid && !Categories.saving;
+    dismissed => { Categories.cancel(); }
+    save => { Categories.save(); }
+    Field {
+        label: @tr("Name");
+        placeholder: @tr("e.g. Groceries");
+        text <=> Categories.name;
+        autofocus: true;
+        edited => { Categories.typed(); }
+        accepted => { root.submit(); }
+    }
+    if !Categories.editing: Labelled {
+        label: @tr("Parent category");
+        SelectMenu {
+            label: @tr("Parent category");
+            fixed: [@tr("None (top level)")];
+            items: Categories.parents;
+            leads: Categories.parent-leads;
+            current: Categories.parent;
+            picked(index) => { Categories.pick-parent(index); }
+        }
+    }
+    if root.own-colour: Labelled {
+        label: @tr("Colour");
+        Swatches {
+            colours: Categories.colours;
+            current: Categories.colour;
+            picked(index) => { Categories.pick-colour(index); }
+        }
+    }
+    if root.own-colour: Labelled {
+        label: @tr("Icon");
+        IconChoice {
+            current: Categories.icon;
+            picked(icon) => { Categories.pick-icon(icon); }
+        }
+    }
+    if !root.own-colour: Caption { text: @tr("Sub-categories use the colour and icon of their parent."); wrap: word-wrap; min-width: 0; }
+}
+
+/// Asked before a category is merged, archived or deleted.
+export component CategoryQuestion inherits FormDialog {
+    property <bool> merging: Categories.dialog == CategoryDialog.merge;
+    property <bool> deleting: Categories.dialog == CategoryDialog.delete;
+    property <bool> ready: !Categories.saving && (!root.merging || Categories.targets.length > 0);
+    title: root.merging ? @tr("Merge “{}”", Categories.target)
+        : root.deleting ? @tr("Delete category “{}”?", Categories.target) : @tr("Archive {}?", Categories.target);
+    save-text: root.merging ? @tr("Merge") : root.deleting ? @tr("Delete") : @tr("Archive");
+    save-enabled: root.ready;
+    danger: root.deleting;
+    dismissed => { Categories.cancel(); }
+    save => { Categories.confirm(); }
+    Body {
+        text: root.merging
+            ? @tr("{n} transaction, sub-categories and import rules move to the chosen category, and this category is removed. Ctrl+Z undoes it." | "{n} transactions, sub-categories and import rules move to the chosen category, and this category is removed. Ctrl+Z undoes it." % Categories.doomed)
+            : root.deleting
+            ? @tr("{n} transaction loses its category but stays recorded." | "{n} transactions lose their category but stay recorded." % Categories.doomed)
+                + (Categories.doomed-subs == 0 ? "" : " " + @tr("{n} sub-category is deleted with it." | "{n} sub-categories are deleted with it." % Categories.doomed-subs))
+            : (Categories.doomed-subs == 0 ? "" : @tr("{n} sub-category is archived with it." | "{n} sub-categories are archived with it." % Categories.doomed-subs) + " ")
+                + @tr("Archived categories can’t be used for new transactions; existing ones keep their category. You can restore it at any time.");
+        min-width: 0;
+    }
+    if root.merging && Categories.targets.length > 0: Labelled {
+        label: @tr("Merge into");
+        SelectMenu {
+            label: @tr("Merge into");
+            items: Categories.targets;
+            leads: Categories.target-leads;
+            current: Categories.into;
+            picked(index) => { Categories.into = index; }
+        }
+    }
+    if root.merging && Categories.targets.length == 0: Body { text: @tr("No other category"); color: Theme.mut; min-width: 0; }
+}
