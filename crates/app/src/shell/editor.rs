@@ -1,0 +1,692 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+//! The dialog for a new or edited transaction. The texts typed live in the UI; choices, sums and
+//! saving are here.
+
+use super::german;
+use super::with_picked;
+use std::path::PathBuf;
+
+use folio_core::{Account, Attachment, Category, Currency, EntryDraft, EntryKind, Posting, Recurring, Split, TransferDraft};
+use folio_ui::{App, Detail, Editor, EditorFile, EditorPart, SplitHint, ToastKind};
+use folio_workflow as wf;
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use time::Date;
+use uuid::Uuid;
+
+use super::detail::{failed, run, toast};
+use super::{Shared, lock, transactions};
+use super::{dates, rows};
+use crate::format;
+
+const EXPENSE: i32 = 0;
+const INCOME: i32 = 1;
+const TRANSFER: i32 = 2;
+
+#[derive(Debug, Default)]
+struct Part {
+    category: Option<Uuid>,
+    amount: String,
+}
+
+/// The choices of the open dialog.
+#[derive(Debug)]
+pub struct Draft {
+    /// The transaction being edited.
+    editing: Option<Uuid>,
+    /// The recurring item and due date being recorded.
+    due: Option<(Uuid, Date)>,
+    kind: i32,
+    /// The open accounts, and the ones the edited transaction uses.
+    accounts: Vec<Account>,
+    /// With the names the menus show.
+    categories: Vec<(Category, String)>,
+    account: Uuid,
+    to: Option<Uuid>,
+    category: Option<Uuid>,
+    date: Date,
+    /// The month the date picker shows.
+    month: Date,
+    /// Empty while not split.
+    parts: Vec<Part>,
+    files: Vec<PathBuf>,
+    bad_file: bool,
+    /// The edited transaction's files, each with whether saving removes it.
+    kept: Vec<(Attachment, bool)>,
+    /// Kept from an imported transaction; the form does not show it.
+    iban: Option<String>,
+    german: bool,
+}
+
+/// How the typed parts compare with the typed amount.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Parts {
+    /// No amount yet, or a part without one.
+    Open,
+    Left(i64),
+    Over(i64),
+    Complete,
+}
+
+fn compare(total: &str, parts: &[Part]) -> Parts {
+    let Some(total) = format::parse_amount(total) else { return Parts::Open };
+    let amounts: Vec<Option<i64>> = parts.iter().map(|p| format::parse_amount(&p.amount)).collect();
+    let left = amounts.iter().flatten().fold(total, |left, a| left.saturating_sub(*a));
+    match left {
+        ..0 => Parts::Over(left.saturating_neg()),
+        1.. => Parts::Left(left),
+        0 if amounts.len() < 2 || amounts.contains(&None) => Parts::Open,
+        0 => Parts::Complete,
+    }
+}
+
+impl Draft {
+    fn currency(&self, account: Uuid) -> Option<Currency> {
+        self.accounts.iter().find(|a| a.id == account).map(|a| a.currency)
+    }
+
+    /// Money moves only between accounts of one currency.
+    fn targets(&self) -> Vec<&Account> {
+        let currency = self.currency(self.account);
+        self.accounts.iter().filter(|a| a.id != self.account && Some(a.currency) == currency).collect()
+    }
+
+    fn fix_target(&mut self) {
+        let targets = self.targets();
+        let to = self.to.filter(|to| targets.iter().any(|a| a.id == *to)).or_else(|| targets.first().map(|a| a.id));
+        self.to = to;
+    }
+
+    /// The draft to save; `None` while something is missing.
+    fn complete(&self, amount: &str, payee: &str, description: &str) -> Option<wf::TransactionDraft> {
+        let amount_cents = format::parse_amount(amount)?;
+        // Pasted text may bring line breaks; a description is one line in every list.
+        let description = description.trim().replace(['\r', '\n'], " ");
+        if self.kind == TRANSFER {
+            let to_account_id = self.to?;
+            return Some(wf::TransactionDraft::Transfer(TransferDraft {
+                from_account_id: self.account,
+                to_account_id,
+                date: self.date,
+                amount_cents,
+                description,
+            }));
+        }
+        let splits = if self.parts.is_empty() {
+            Vec::new()
+        } else {
+            if compare(amount, &self.parts) != Parts::Complete {
+                return None;
+            }
+            self.parts
+                .iter()
+                .map(|p| Some(Split { category_id: p.category, amount_cents: format::parse_amount(&p.amount)? }))
+                .collect::<Option<_>>()?
+        };
+        Some(wf::TransactionDraft::Entry(EntryDraft {
+            account_id: self.account,
+            date: self.date,
+            kind: if self.kind == INCOME { EntryKind::Income } else { EntryKind::Expense },
+            amount_cents,
+            description,
+            category_id: self.category.filter(|_| splits.is_empty()),
+            counterparty: Some(payee.trim().to_owned()).filter(|p| !p.is_empty()),
+            counterparty_iban: self.iban.clone(),
+            splits,
+        }))
+    }
+
+    /// The category's place in the menu, after "No category".
+    fn category_index(&self, id: Option<Uuid>) -> i32 {
+        id.and_then(|id| self.categories.iter().position(|(c, _)| c.id == id)).and_then(|i| i32::try_from(i + 1).ok()).unwrap_or(0)
+    }
+
+    fn category_at(&self, index: i32) -> Option<Uuid> {
+        usize::try_from(index).ok()?.checked_sub(1).and_then(|i| self.categories.get(i)).map(|(c, _)| c.id)
+    }
+}
+
+fn names(accounts: &[&Account]) -> ModelRc<SharedString> {
+    ModelRc::new(VecModel::from(accounts.iter().map(|a| SharedString::from(a.name.as_str())).collect::<Vec<_>>()))
+}
+
+fn position(accounts: &[&Account], id: Option<Uuid>) -> i32 {
+    accounts.iter().position(|a| Some(a.id) == id).and_then(|i| i32::try_from(i).ok()).unwrap_or(0)
+}
+
+/// Whether the dialog may save, and where a split stands.
+fn judge(draft: &Draft, app: &App) {
+    let ui = app.global::<Editor>();
+    let amount = ui.get_amount();
+    ui.set_valid(draft.complete(&amount, "", "").is_some());
+    let (hint, cents) = match compare(&amount, &draft.parts) {
+        Parts::Left(c) if !draft.parts.is_empty() => (SplitHint::Left, c),
+        Parts::Over(c) if !draft.parts.is_empty() => (SplitHint::Over, c),
+        _ => (SplitHint::None, 0),
+    };
+    ui.set_split_hint(hint);
+    let text = draft.currency(draft.account).map(|c| format::money(cents, c, draft.german));
+    // The hint says which way it is off; the sign would only confuse.
+    ui.set_split_amount(text.unwrap_or_default().trim_start_matches(['+', '−']).into());
+}
+
+/// Puts every choice of the draft on screen.
+fn show(draft: &Draft, app: &App) {
+    let ui = app.global::<Editor>();
+    ui.set_entry_kind(draft.kind);
+    let (first, last) = match draft.editing {
+        // A due payment is money in or out, like the item it comes from.
+        None if draft.due.is_some() => (EXPENSE, INCOME),
+        None => (EXPENSE, TRANSFER),
+        // An edit keeps a transfer a transfer and a single entry single.
+        Some(_) if draft.kind == TRANSFER => (TRANSFER, TRANSFER),
+        Some(_) => (EXPENSE, INCOME),
+    };
+    ui.set_first_kind(first);
+    ui.set_last_kind(last);
+    ui.set_editing(draft.editing.is_some());
+    ui.set_recording(draft.due.is_some());
+    let accounts: Vec<&Account> = draft.accounts.iter().collect();
+    ui.set_accounts(names(&accounts));
+    ui.set_account_leads(rows::account_leads(accounts.iter().map(|a| a.kind)));
+    ui.set_account(position(&accounts, Some(draft.account)));
+    let targets = draft.targets();
+    ui.set_to_accounts(names(&targets));
+    ui.set_to_account_leads(rows::account_leads(targets.iter().map(|a| a.kind)));
+    ui.set_to_account(position(&targets, draft.to));
+    let currency = draft.currency(draft.account);
+    let symbol = currency.map(|c| if c == Currency::EUR { "€".into() } else { SharedString::from(c.as_str()) });
+    ui.set_currency(symbol.unwrap_or_default());
+    ui.set_categories(ModelRc::new(VecModel::from(
+        draft.categories.iter().map(|(_, n)| SharedString::from(n.as_str())).collect::<Vec<_>>(),
+    )));
+    let all = draft.categories.iter().map(|(c, _)| c);
+    ui.set_category_leads(rows::category_leads(all, draft.categories.iter().map(|(c, _)| c.id)));
+    ui.set_category(draft.category_index(draft.category));
+    ui.set_date(dates::parts(draft.date));
+    ui.set_date_key(dates::key(draft.date));
+    ui.set_today(dates::key(dates::today()));
+    ui.set_month(dates::month_of(draft.month));
+    ui.set_split(!draft.parts.is_empty());
+    let parts = draft.parts.iter().map(|p| EditorPart { category: draft.category_index(p.category), amount: p.amount.as_str().into() });
+    ui.set_parts(ModelRc::new(VecModel::from(parts.collect::<Vec<_>>())));
+    let files = draft.files.iter().map(|f| EditorFile {
+        name: f.file_name().map_or_else(SharedString::default, |n| n.to_string_lossy().as_ref().into()),
+        image: !f.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")),
+        dropped: false,
+    });
+    ui.set_files(ModelRc::new(VecModel::from(files.collect::<Vec<_>>())));
+    ui.set_bad_file(draft.bad_file);
+    let kept = draft.kept.iter().map(|(f, dropped)| EditorFile {
+        name: f.file_name.as_str().into(),
+        image: !f.file_name.to_lowercase().ends_with(".pdf"),
+        dropped: *dropped,
+    });
+    ui.set_kept(ModelRc::new(VecModel::from(kept.collect::<Vec<_>>())));
+    ui.set_dropping(i32::try_from(draft.kept.iter().filter(|k| k.1).count()).unwrap_or(i32::MAX));
+    judge(draft, app);
+}
+
+/// What the dialog starts from, read from the workspace.
+struct Opened {
+    accounts: Vec<Account>,
+    categories: Vec<Category>,
+    /// The edited transaction with the account on its other side and its files.
+    edited: Option<(Posting, Option<Uuid>, Vec<Attachment>)>,
+}
+
+fn read(workspace: &mut wf::Workspace, edit: Option<Uuid>) -> wf::Result<Opened> {
+    let edited = match edit {
+        Some(id) => wf::transaction_detail(workspace, id, None)?
+            .map(|d| (d.row.entry, d.row.other_account, d.attachments.into_iter().map(|(f, _)| f).collect())),
+        None => None,
+    };
+    Ok(Opened { accounts: wf::accounts(workspace)?, categories: wf::categories(workspace)?, edited })
+}
+
+/// The draft for `opened`; `None` without an account to record on.
+fn draft(opened: Opened, due: Option<&(Recurring, Date)>, preferred: Option<Uuid>, german: bool) -> Option<Draft> {
+    let Opened { accounts, categories, edited } = opened;
+    let item = due.map(|(r, _)| r);
+    let entry = edited.as_ref().map(|(e, ..)| e);
+    let mut used_accounts: Vec<Uuid> = edited.iter().flat_map(|(e, other, _)| [Some(e.account_id), *other]).flatten().collect();
+    // An item keeps its account and category, so an archived one is refused rather than swapped.
+    used_accounts.extend(item.map(|r| r.account_id));
+    let mut used: Vec<Uuid> = entry.iter().flat_map(|e| e.parts().filter_map(|p| p.category_id)).collect();
+    used.extend(item.and_then(|r| r.category_id));
+    let accounts: Vec<Account> = accounts.into_iter().filter(|a| !a.archived || used_accounts.contains(&a.id)).collect();
+    let categories = rows::category_names(&categories).into_iter().filter(|(c, _)| !c.archived || used.contains(&c.id)).collect();
+    let first = preferred.filter(|id| accounts.iter().any(|a| a.id == *id)).or_else(|| accounts.first().map(|a| a.id))?;
+    let today = dates::today();
+    let mut draft = Draft {
+        editing: None,
+        due: None,
+        kind: EXPENSE,
+        accounts,
+        categories,
+        account: first,
+        to: None,
+        category: None,
+        date: today,
+        month: today,
+        parts: Vec::new(),
+        files: Vec::new(),
+        bad_file: false,
+        kept: Vec::new(),
+        iban: None,
+        german,
+    };
+    if let Some((e, other, files)) = edited {
+        draft.editing = Some(e.id);
+        draft.date = e.date;
+        draft.month = e.date;
+        draft.category = e.category_id;
+        draft.iban = e.counterparty_iban.clone();
+        draft.kept = files.into_iter().map(|f| (f, false)).collect();
+        draft.parts =
+            e.splits.iter().map(|p| Part { category: p.category_id, amount: format::amount_input(p.amount_cents, german) }).collect();
+        draft.account = e.account_id;
+        draft.kind = match e.kind {
+            EntryKind::Expense => EXPENSE,
+            EntryKind::Income => INCOME,
+            EntryKind::Transfer => {
+                // Either half may have been picked; money leaves the one that is negative.
+                let (from, to) = if e.amount_cents < 0 { (Some(e.account_id), other) } else { (other, Some(e.account_id)) };
+                draft.account = from.unwrap_or(e.account_id);
+                draft.to = to;
+                TRANSFER
+            }
+        };
+    }
+    if let Some((r, date)) = due {
+        let suggested = wf::due_draft(r, *date);
+        draft.due = Some((r.id, *date));
+        draft.account = r.account_id;
+        draft.category = r.category_id;
+        draft.kind = if suggested.kind == EntryKind::Income { INCOME } else { EXPENSE };
+        (draft.date, draft.month) = (*date, *date);
+    }
+    draft.fix_target();
+    Some(draft)
+}
+
+/// Opens the dialog to record the due date `date` of `item`.
+pub(super) fn record(shared: &Shared, app: &App, item: Recurring, date: Date) {
+    open(shared, app, None, Some(Seed::Due(item, date)));
+}
+
+/// Opens the dialog for a new transaction on `day`.
+pub(super) fn new_on(shared: &Shared, app: &App, day: Date) {
+    open(shared, app, None, Some(Seed::Day(day)));
+}
+
+/// What a new transaction starts from.
+enum Seed {
+    Due(Recurring, Date),
+    Day(Date),
+}
+
+/// Opens the dialog, empty, filled with the transaction `edit`, or started from `seed`.
+fn open(shared: &Shared, app: &App, edit: Option<Uuid>, seed: Option<Seed>) {
+    if app.global::<Editor>().get_open() {
+        return;
+    }
+    let preferred = {
+        let state = lock(shared);
+        transactions::picked_account(&state).or(state.last_account)
+    };
+    let german = german(app);
+    run(
+        shared,
+        app,
+        move |workspace| read(workspace, edit),
+        move |shared, app, outcome| {
+            let ui = app.global::<Editor>();
+            if ui.get_open() {
+                return;
+            }
+            let opened = match outcome {
+                Ok(opened) => opened,
+                Err(e) => return failed(app, &e),
+            };
+            if edit.is_some() && opened.edited.is_none() {
+                return;
+            }
+            let (amount, payee, description) = opened.edited.as_ref().map_or_else(Default::default, |(e, ..)| {
+                let amount = format::amount_input(e.amount_cents, german);
+                (amount, e.counterparty.clone().unwrap_or_default(), e.description.clone())
+            });
+            let (due, day) = match seed {
+                Some(Seed::Due(item, date)) => (Some((item, date)), None),
+                Some(Seed::Day(day)) => (None, Some(day)),
+                None => (None, None),
+            };
+            // A due date fills the dialog as its item says.
+            let (amount, payee, description) = due.as_ref().map_or((amount, payee, description), |(r, date)| {
+                let suggested = wf::due_draft(r, *date);
+                let amount = format::amount_input(r.amount_cents.saturating_abs(), german);
+                (amount, suggested.counterparty.unwrap_or_default(), suggested.description)
+            });
+            let Some(mut draft) = draft(opened, due.as_ref(), preferred, german) else {
+                return toast(app, ToastKind::NoAccount, 0, false, "");
+            };
+            if let Some(day) = day {
+                (draft.date, draft.month) = (day, day);
+            }
+            ui.set_amount(amount.into());
+            ui.set_payee(payee.into());
+            ui.set_description(description.into());
+            ui.set_saving(false);
+            show(&draft, app);
+            lock(shared).editor = Some(draft);
+            ui.set_open(true);
+        },
+    );
+}
+
+fn close(shared: &Shared, app: &App) {
+    lock(shared).editor = None;
+    forget(app);
+}
+
+/// Empties the dialog; also for a closed workspace.
+pub fn forget(app: &App) {
+    let ui = app.global::<Editor>();
+    ui.set_open(false);
+    ui.set_saving(false);
+    ui.set_amount(Default::default());
+    ui.set_payee(Default::default());
+    ui.set_account_leads(Default::default());
+    ui.set_to_account_leads(Default::default());
+    ui.set_category_leads(Default::default());
+    ui.set_categories(Default::default());
+    ui.set_accounts(Default::default());
+    ui.set_to_accounts(Default::default());
+    ui.set_description(Default::default());
+    ui.set_parts(ModelRc::default());
+    ui.set_files(ModelRc::default());
+}
+
+/// Changes the draft and shows it.
+fn change(shared: &Shared, app: &App, f: impl FnOnce(&mut Draft, &Editor<'_>)) {
+    let mut state = lock(shared);
+    let Some(draft) = &mut state.editor else { return };
+    let ui = app.global::<Editor>();
+    if ui.get_saving() {
+        return;
+    }
+    f(draft, &ui);
+    show(draft, app);
+}
+
+/// What was typed changed the sums only: the fields stay as they are.
+fn typed(shared: &Shared, app: &App) {
+    if let Some(draft) = &lock(shared).editor {
+        judge(draft, app);
+    }
+}
+
+/// Reads the picked files and saves them with the draft.
+fn write(
+    workspace: &mut wf::Workspace,
+    draft: wf::TransactionDraft,
+    editing: Option<Uuid>,
+    due: Option<(Uuid, Date)>,
+    files: &[PathBuf],
+    remove: Vec<Uuid>,
+) -> wf::Result<wf::Saved> {
+    let read = |f: &PathBuf| -> wf::Result<wf::NewFile> {
+        // Refused by type or size before it is read.
+        wf::check_attachment_file(f)?;
+        let name = f.file_name().map_or_default(|n| n.to_string_lossy().into_owned());
+        let content = std::fs::read(f).map_err(|_| wf::Error::UnsupportedAttachment(wf::AttachmentRefusal::Unreadable))?;
+        Ok(wf::NewFile { name, content })
+    };
+    let add = files.iter().map(read).collect::<wf::Result<Vec<_>>>()?;
+    wf::save_transaction(workspace, wf::SaveTransaction { draft, editing, due, add, remove })
+}
+
+/// Saves the dialog. Removing files asks first; `confirmed` is the answer to that.
+fn save(shared: &Shared, app: &App, again: bool, confirmed: bool) {
+    let ui = app.global::<Editor>();
+    if ui.get_saving() || ui.get_asking() != confirmed {
+        return;
+    }
+    let state = lock(shared);
+    let Some(draft) = &state.editor else { return };
+    let Some(saved) = draft.complete(&ui.get_amount(), &ui.get_payee(), &ui.get_description()) else { return };
+    let (editing, due, files, account) = (draft.editing, draft.due, draft.files.clone(), draft.account);
+    let remove: Vec<Uuid> = draft.kept.iter().filter(|k| k.1).map(|k| k.0.id).collect();
+    drop(state);
+    let again = again && editing.is_none() && due.is_none();
+    if !remove.is_empty() && !confirmed {
+        return ui.set_asking(true);
+    }
+    ui.set_asking(false);
+    ui.set_saving(true);
+    run(
+        shared,
+        app,
+        move |workspace| write(workspace, saved, editing, due, &files, remove),
+        move |shared, app, outcome| {
+            let ui = app.global::<Editor>();
+            ui.set_saving(false);
+            let wf::Saved { entry, undo } = match outcome {
+                Ok(done) => done,
+                Err(wf::Error::UnsupportedAttachment(_)) => return toast(app, ToastKind::FileNotAttached, 0, false, ""),
+                Err(e) => return failed(app, &e),
+            };
+            let entry = Some(entry);
+            lock(shared).last_account = Some(account);
+            if again {
+                // Same kind, account and day; everything about the one just saved goes.
+                ui.set_amount(Default::default());
+                ui.set_payee(Default::default());
+                ui.set_description(Default::default());
+                change(shared, app, |d, _| {
+                    d.category = None;
+                    d.parts.clear();
+                    d.files.clear();
+                    d.bad_file = false;
+                });
+                ui.set_round(ui.get_round().wrapping_add(1));
+            } else {
+                close(shared, app);
+            }
+            let kind = if editing.is_some() { ToastKind::Edited } else { ToastKind::Saved };
+            let offered = undo.is_some();
+            if let Some(inverse) = undo {
+                super::detail::remember(shared, inverse);
+            }
+            toast(app, kind, 0, offered, "");
+            // The details follow an edit to the new version.
+            if let (Some(_), Some(new)) = (editing, entry)
+                && !app.global::<Detail>().get_selected().is_empty()
+            {
+                super::detail::select(shared, app, new);
+            }
+            super::main_window::changed(shared, app);
+        },
+    );
+}
+
+fn add_files(shared: &Shared, app: &App) {
+    let dialog = async { rfd::AsyncFileDialog::new().add_filter("PDF, PNG, JPEG", &["pdf", "png", "jpg", "jpeg"]).pick_files().await };
+    with_picked(shared, app, dialog, |shared, app, picked| {
+        change(shared, app, |draft, _| {
+            draft.bad_file = false;
+            for file in picked {
+                let path = file.path().to_owned();
+                // Checked now, so saving does not fail on it after the entry is written.
+                match wf::check_attachment_file(&path) {
+                    Ok(_) if !draft.files.contains(&path) => draft.files.push(path),
+                    Ok(_) => {}
+                    Err(_) => draft.bad_file = true,
+                }
+            }
+        });
+    });
+}
+
+fn index(i: i32) -> Option<usize> {
+    usize::try_from(i).ok()
+}
+
+pub fn wire(shared: &Shared, app: &App) {
+    let ui = app.global::<Editor>();
+    callbacks!($ ui, shared, app);
+    on!(on_new_transaction, |s, app| open(s, &app, None, None));
+    on!(on_edit, |s, app| {
+        if let Ok(id) = Uuid::parse_str(&app.global::<Detail>().get_selected()) {
+            open(s, &app, Some(id), None);
+        }
+    });
+    on!(on_cancel, |s, app| {
+        if !app.global::<Editor>().get_saving() {
+            close(s, &app);
+        }
+    });
+    on!(on_typed, |s, app| typed(s, &app));
+    on!(on_pick_kind, |s, app, kind| change(s, &app, |d, _| {
+        d.kind = kind;
+        if kind == TRANSFER {
+            d.parts.clear();
+        }
+    }));
+    on!(on_pick_account, |s, app, i| change(s, &app, |d, _| {
+        if let Some(a) = index(i).and_then(|i| d.accounts.get(i)) {
+            d.account = a.id;
+            d.fix_target();
+        }
+    }));
+    on!(on_pick_to, |s, app, i| change(s, &app, |d, _| {
+        d.to = index(i).and_then(|i| d.targets().get(i).map(|a| a.id));
+    }));
+    on!(on_pick_category, |s, app, i| change(s, &app, |d, _| d.category = d.category_at(i)));
+    on!(on_open_date, |s, app| change(s, &app, |d, _| d.month = d.date));
+    on!(on_page_month, |s, app, by| change(s, &app, |d, _| d.month = dates::month_from(d.month, by).unwrap_or(d.month)));
+    on!(on_pick_date, |s, app, key| change(s, &app, |d, _| d.date = dates::day(key).unwrap_or(d.date)));
+    on!(on_toggle_split, |s, app| change(s, &app, |d, ui| {
+        if d.parts.is_empty() {
+            let amount = format::parse_amount(&ui.get_amount()).map(|c| format::amount_input(c, d.german)).unwrap_or_default();
+            d.parts = vec![Part { category: d.category, amount }, Part::default()];
+        } else {
+            d.category = d.parts.first().and_then(|p| p.category);
+            d.parts.clear();
+        }
+    }));
+    on!(on_part_typed, |s, app, i, text| {
+        if let Some(d) = &mut lock(s).editor
+            && let Some(p) = index(i).and_then(|i| d.parts.get_mut(i))
+        {
+            p.amount = text.into();
+        }
+        typed(s, &app);
+    });
+    on!(on_part_category, |s, app, i, category| change(s, &app, |d, _| {
+        let id = d.category_at(category);
+        if let Some(p) = index(i).and_then(|i| d.parts.get_mut(i)) {
+            p.category = id;
+        }
+    }));
+    on!(on_add_part, |s, app| change(s, &app, |d, ui| {
+        // A new part starts with what is left, so the last one needs no typing.
+        let amount = match compare(&ui.get_amount(), &d.parts) {
+            Parts::Left(left) => format::amount_input(left, d.german),
+            _ => String::new(),
+        };
+        d.parts.push(Part { category: None, amount });
+    }));
+    on!(on_remove_part, |s, app, i| change(s, &app, |d, _| {
+        if let Some(i) = index(i).filter(|i| *i < d.parts.len() && d.parts.len() > 2) {
+            d.parts.remove(i);
+        }
+    }));
+    on!(on_add_files, |s, app| add_files(s, &app));
+    on!(on_remove_file, |s, app, i| change(s, &app, |d, _| {
+        if let Some(i) = index(i).filter(|i| *i < d.files.len()) {
+            d.files.remove(i);
+        }
+    }));
+    on!(on_save, |s, app, again| save(s, &app, again, false));
+    on!(on_save_confirmed, |s, app| save(s, &app, false, true));
+    on!(on_toggle_kept, |s, app, i| change(s, &app, |d, _| {
+        if let Some(k) = index(i).and_then(|i| d.kept.get_mut(i)) {
+            k.1 = !k.1;
+        }
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_split_is_complete_only_when_the_parts_add_up() {
+        let of = |total: &str, parts: &[&str]| {
+            compare(total, &parts.iter().map(|a| Part { category: None, amount: (*a).to_owned() }).collect::<Vec<_>>())
+        };
+        assert_eq!(of("", &["1", "2"]), Parts::Open);
+        assert_eq!(of("80", &["52", ""]), Parts::Left(2800));
+        assert_eq!(of("80", &["52", "30"]), Parts::Over(200));
+        assert_eq!(of("80", &["80", ""]), Parts::Open);
+        assert_eq!(of("80", &["80"]), Parts::Open);
+        assert_eq!(of("80", &["52", "28,00"]), Parts::Complete);
+        // Beyond what `f32` holds exactly.
+        assert_eq!(of("200000,01", &["200000", "0,01"]), Parts::Complete);
+    }
+
+    #[test]
+    fn a_transfer_is_edited_as_a_whole() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut workspace = wf::create_workspace(&dir.path().join("v")).unwrap();
+        let kind = folio_core::AccountKind::Checking;
+        let from = wf::create_account(&mut workspace, "A", kind, Currency::EUR, 0, None).unwrap();
+        let to = wf::create_account(&mut workspace, "B", kind, Currency::EUR, 0, None).unwrap();
+        wf::create_account(&mut workspace, "C", kind, Currency::try_from("USD".to_owned()).unwrap(), 0, None).unwrap();
+        let date = dates::today();
+        let new = TransferDraft { from_account_id: from, to_account_id: to, date, amount_cents: 500, description: "x".into() };
+        let moved = write(&mut workspace, wf::TransactionDraft::Transfer(new), None, None, &[], Vec::new()).unwrap().entry;
+
+        let d = draft(read(&mut workspace, Some(moved)).unwrap(), None, None, true).unwrap();
+        assert_eq!((d.kind, d.account, d.to), (TRANSFER, from, Some(to)));
+        assert_eq!(d.targets().len(), 1, "money moves within one currency");
+        let saved = d.complete("7,50", "", "y").unwrap();
+        let shown = write(&mut workspace, saved, d.editing, None, &[], Vec::new()).unwrap().entry;
+        let row = wf::transaction_detail(&mut workspace, shown, Some(to)).unwrap().unwrap().row;
+        assert!(row.entry.account_id == to && row.entry.amount_cents == 750);
+    }
+
+    #[test]
+    fn an_edit_keeps_what_the_form_does_not_show() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut workspace = wf::create_workspace(&dir.path().join("v")).unwrap();
+        let account = wf::create_account(&mut workspace, "A", folio_core::AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let bill = dir.path().join("bill.pdf");
+        std::fs::write(&bill, b"%PDF-1.7").unwrap();
+        let first = EntryDraft {
+            account_id: account,
+            date: dates::today(),
+            kind: EntryKind::Expense,
+            amount_cents: 100,
+            description: "x".into(),
+            category_id: None,
+            counterparty: Some("Shop".into()),
+            counterparty_iban: Some("DE89370400440532013000".into()),
+            splits: Vec::new(),
+        };
+        let first = || wf::TransactionDraft::Entry(first.clone());
+        // All or nothing: a file that cannot be read leaves no transaction behind.
+        let gone = dir.path().join("gone.pdf");
+        assert!(write(&mut workspace, first(), None, None, &[bill.clone(), gone], Vec::new()).is_err());
+        assert_eq!(wf::account_balances(&mut workspace).unwrap()[0].1, 0);
+        let id = write(&mut workspace, first(), None, None, std::slice::from_ref(&bill), Vec::new()).unwrap().entry;
+        let d = draft(read(&mut workspace, Some(id)).unwrap(), None, None, false).unwrap();
+        assert_eq!(d.kept.len(), 1);
+        let new = write(&mut workspace, d.complete("2", "Shop", "x").unwrap(), d.editing, None, &[], Vec::new()).unwrap().entry;
+        let found = wf::transaction_detail(&mut workspace, new, None).unwrap().unwrap();
+        assert_eq!(found.row.entry.counterparty_iban.as_deref(), Some("DE89370400440532013000"));
+        assert_eq!(found.attachments.len(), 1);
+    }
+}

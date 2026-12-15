@@ -1,0 +1,83 @@
+import { DateParts } from "../shared/types.slint";
+import { Lead } from "../../design/index.slint";
+import { Month } from "../../design/index.slint";
+
+// The dialog for a new or edited transaction. Texts typed live here; every choice and all sums
+// are Rust's (`crates/app/src/shell/editor.rs`): Slint computes in `f32`, which loses cents.
+
+// Where the parts of a split stand against the amount.
+export enum SplitHint { none, left, over }
+
+export struct EditorPart { category: int, amount: string }
+
+// `dropped`: saving removes it.
+export struct EditorFile { name: string, image: bool, dropped: bool }
+
+export global Editor {
+    in-out property <bool> open;
+    // 0 expense, 1 income, 2 transfer; only `first-kind` to `last-kind` are offered.
+    in property <int> entry-kind;
+    in property <int> first-kind;
+    in property <int> last-kind;
+    in property <bool> editing;
+    // A due payment of a recurring item is being recorded.
+    in property <bool> recording;
+    // Counted up when the form starts over.
+    in property <int> round;
+    in-out property <string> amount;
+    in-out property <string> payee;
+    in-out property <string> description;
+    in property <string> currency;
+    in property <[string]> accounts;
+    in property <[Lead]> account-leads;
+    in property <int> account;
+    // The accounts money can go to: all but the one it leaves.
+    in property <[string]> to-accounts;
+    in property <[Lead]> to-account-leads;
+    in property <int> to-account;
+    // 0 is no category.
+    in property <[string]> categories;
+    in property <[Lead]> category-leads;
+    in property <int> category;
+    in property <DateParts> date;
+    in property <int> date-key;
+    in property <Month> month;
+    in property <int> today;
+    in property <bool> split;
+    in property <[EditorPart]> parts;
+    in property <SplitHint> split-hint;
+    in property <string> split-amount;
+    // Files to attach on saving, and those the edited transaction has already, `dropping` of which saving removes.
+    in property <[EditorFile]> files;
+    in property <[EditorFile]> kept;
+    in property <int> dropping;
+    // Saving is waiting for a yes to that.
+    in-out property <bool> asking;
+    in property <bool> bad-file;
+    in property <bool> valid;
+    in property <bool> saving;
+
+    callback new-transaction();
+    callback edit();
+    callback cancel();
+    // A text changed.
+    callback typed();
+    callback pick-kind(int);
+    callback pick-account(int);
+    callback pick-to(int);
+    callback pick-category(int);
+    callback open-date();
+    callback page-month(int);
+    callback pick-date(int);
+    callback toggle-split();
+    callback part-typed(int, string);
+    callback part-category(int, int);
+    callback add-part();
+    callback remove-part(int);
+    callback add-files();
+    callback remove-file(int);
+    callback toggle-kept(int);
+    callback save-confirmed();
+    // True: keep the dialog for the next one.
+    callback save(bool);
+}

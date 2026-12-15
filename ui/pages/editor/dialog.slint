@@ -1,0 +1,201 @@
+import { Theme, Icons, Caption, Button, ButtonKind, FormDialog, Dates, Field, FileRow, SelectMenu, DateField, Segmented, AmountField, Switch, Chip, Labelled, Dialog, Title, Body, Lead, Icon, ConfirmDialog } from "../../design/index.slint";
+import { Editor, SplitHint } from "state.slint";
+
+component Select inherits Labelled {
+    in property <[string]> fixed;
+    in property <[string]> items;
+    in property <[Lead]> leads;
+    in property <int> current;
+    callback picked(int);
+    SelectMenu {
+        label: root.label;
+        fixed: root.fixed;
+        items: root.items;
+        leads: root.leads;
+        current: root.current;
+        picked(index) => { root.picked(index); }
+    }
+}
+
+component Day inherits Labelled {
+    in property <bool> short;
+    label: @tr("Date");
+    DateField {
+        label: @tr("Date");
+        text: root.short ? Dates.short(Editor.date-key) : Dates.long(Editor.date.day, Editor.date.month, Editor.date.year);
+        month: Editor.month;
+        today: Editor.today;
+        selected: Editor.date-key;
+        opening => { Editor.open-date(); }
+        page(by) => { Editor.page-month(by); }
+        picked(key) => { Editor.pick-date(key); }
+    }
+}
+
+export component EditorDialog inherits FormDialog {
+    property <int> round: Editor.round;
+    changed round => { amount.take-focus(); }
+    title: Editor.editing ? @tr("Edit transaction") : Editor.recording ? @tr("Record payment") : @tr("New transaction");
+    hint: Editor.editing ? @tr("Saved as a reversal plus a new transaction, so the history is kept.") : "";
+    save-enabled: Editor.valid && !Editor.saving;
+    extra-text: Editor.editing || Editor.recording ? "" : @tr("Save and add another");
+    extra-enabled: Editor.valid && !Editor.saving;
+    dismissed => { Editor.cancel(); }
+    save => { Editor.save(false); }
+    extra => { Editor.save(true); }
+    Segmented {
+        label: @tr("Type");
+        options: [@tr("type" => "Expense"), @tr("type" => "Income"), @tr("type" => "Transfer")];
+        current: Editor.entry-kind;
+        first: Editor.first-kind;
+        last: Editor.last-kind;
+        picked(index) => { Editor.pick-kind(index); }
+    }
+    amount := AmountField {
+        label: @tr("Amount");
+        text <=> Editor.amount;
+        currency: Editor.currency;
+        sign: Editor.entry-kind == 2 ? 0 : Editor.entry-kind == 1 ? 1 : 2;
+        edited => { Editor.typed(); }
+        accepted => { root.submit(); }
+        init => { self.take-focus(); }
+    }
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        Select {
+            label: Editor.entry-kind == 2 ? @tr("From account") : @tr("Account");
+            items: Editor.accounts;
+            leads: Editor.account-leads;
+            current: Editor.account;
+            picked(index) => { Editor.pick-account(index); }
+        }
+        if Editor.entry-kind == 2: Select {
+            label: @tr("To account");
+            items: Editor.to-accounts;
+            leads: Editor.to-account-leads;
+            current: Editor.to-account;
+            picked(index) => { Editor.pick-to(index); }
+        }
+        if Editor.entry-kind != 2: Day { short: root.slim; }
+    }
+    // A transfer's day gets half a row of its own, so the two accounts keep their room.
+    if Editor.entry-kind == 2: HorizontalLayout {
+        spacing: Theme.space-s;
+        Day { short: root.slim; }
+        Rectangle { preferred-width: 0; horizontal-stretch: 1; }
+    }
+    if Editor.entry-kind != 2: HorizontalLayout {
+        spacing: Theme.space-s;
+        if !Editor.split: Select {
+            label: @tr("Category");
+            fixed: [@tr("No category")];
+            items: Editor.categories;
+            leads: Editor.category-leads;
+            current: Editor.category;
+            picked(index) => { Editor.pick-category(index); }
+        }
+        Field {
+            preferred-width: 0;
+            label: Editor.entry-kind == 1 ? @tr("Payer") : @tr("Payee");
+            placeholder: Editor.entry-kind == 1 ? @tr("Employer, client") : @tr("Shop, company");
+            text <=> Editor.payee;
+            edited => { Editor.typed(); }
+            accepted => { root.submit(); }
+        }
+    }
+    if Editor.entry-kind != 2: Switch {
+        text: @tr("switch" => "Split into categories");
+        checked: Editor.split;
+        toggled => { Editor.toggle-split(); }
+    }
+    if Editor.split && Editor.entry-kind != 2: VerticalLayout {
+        spacing: Theme.space-s;
+        for part[index] in Editor.parts: HorizontalLayout {
+            spacing: Theme.space-s;
+            Select {
+                label: @tr("Category of part {}", index + 1);
+                fixed: [@tr("No category")];
+                items: Editor.categories;
+                leads: Editor.category-leads;
+                current: part.category;
+                picked(category) => { Editor.part-category(index, category); }
+            }
+            Field {
+                preferred-width: 0;
+                label: @tr("Amount of part {}", index + 1);
+                placeholder: "0";
+                text: part.amount;
+                edited(text) => { Editor.part-typed(index, text); }
+                accepted => { root.submit(); }
+            }
+            VerticalLayout {
+                alignment: end;
+                Button { icon: Icons.x; label: @tr("Remove part {}", index + 1); kind: ghost; enabled: Editor.parts.length > 2; clicked => { Editor.remove-part(index); } }
+            }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Button { icon: Icons.plus; text: @tr("Add part"); kind: ghost; clicked => { Editor.add-part(); } }
+            Rectangle { horizontal-stretch: 1; }
+            if Editor.split-hint != SplitHint.none: VerticalLayout {
+                alignment: center;
+                Chip {
+                    ink: Editor.split-hint == SplitHint.over ? Theme.neg : Theme.warn;
+                    text: Editor.split-hint == SplitHint.over ? @tr("{} too much", Editor.split-amount) : @tr("{} left to assign", Editor.split-amount);
+                }
+            }
+        }
+    }
+    Field {
+        label: @tr("Description");
+        placeholder: @tr("Optional");
+        text <=> Editor.description;
+        edited => { Editor.typed(); }
+        accepted => { root.submit(); }
+    }
+    Labelled {
+        label: @tr("Attachments");
+        for file[index] in Editor.kept: FileRow {
+            icon: file.image ? Icons.image : Icons.doc;
+            name: file.name;
+            warning: file.dropped ? @tr("Deleted when you save") : "";
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    icon: file.dropped ? Icons.undo : Icons.x;
+                    label: file.dropped ? @tr("Keep {}", file.name) : @tr("Remove {}", file.name);
+                    kind: ghost;
+                    clicked => { Editor.toggle-kept(index); }
+                }
+            }
+        }
+        for file[index] in Editor.files: FileRow {
+            icon: file.image ? Icons.image : Icons.doc;
+            name: file.name;
+            VerticalLayout {
+                alignment: center;
+                Button { icon: Icons.x; label: @tr("Remove {}", file.name); kind: ghost; clicked => { Editor.remove-file(index); } }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-s;
+            Button { icon: Icons.clip; text: @tr("Add files"); kind: secondary; clicked => { Editor.add-files(); } }
+        }
+        if Editor.bad-file: Caption {
+            text: @tr("Only PDF, PNG and JPEG files up to 50 MB can be attached.");
+            color: Theme.neg;
+            wrap: word-wrap;
+        }
+    }
+}
+
+/// Saving removes files for good: it asks first.
+export component DropFilesQuestion inherits ConfirmDialog {
+    title: @tr("Delete {n} attachment?" | "Delete {n} attachments?" % Editor.dropping);
+    text: @tr("It happens when the transaction is saved and cannot be undone.");
+    confirm-text: @tr("Delete and save");
+    danger: true;
+    dismissed => { Editor.asking = false; }
+    confirmed => { Editor.save-confirmed(); }
+}
