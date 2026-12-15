@@ -1,0 +1,90 @@
+import { Words } from "../shared/words.slint";
+import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, Spinner, Callout, Tone, Totals, MenuButton, RowList, ListRow, EmptyState, Disclosure, Eyebrow, LoadFailed } from "../../design/index.slint";
+import { Accounts, AccountsState, AccountRow } from "state.slint";
+
+component Row inherits ListRow {
+    in property <AccountRow> account;
+    in property <bool> archived;
+    icon: root.account.kind == 0 ? Icons.bank : root.account.kind == 1 ? Icons.accounts : root.account.kind == 2 ? Icons.goals : Icons.wallet;
+    title: root.account.name;
+    meta: Words.account-kind(root.account.kind) + " · " + root.account.currency + (root.account.tail == "" ? "" : " · •••• " + root.account.tail);
+    value: root.account.balance;
+    negative: root.account.negative;
+    dim: root.archived;
+    clicked => { Accounts.show-transactions(root.account.id); }
+    VerticalLayout {
+        alignment: center;
+        MenuButton {
+            icon: Icons.more;
+            label: @tr("More about {}", root.account.name);
+            fixed: root.archived ? [@tr("Restore"), @tr("Show transactions"), @tr("Delete")]
+                : [@tr("Edit"), @tr("Show transactions"), @tr("Archive"), @tr("Delete")];
+            icons: root.archived ? [Icons.undo, Icons.entries, Icons.trash] : [Icons.edit, Icons.entries, Icons.archive, Icons.trash];
+            danger: root.archived ? 2 : 3;
+            picked(index) => {
+                if index == 1 {
+                    Accounts.show-transactions(root.account.id);
+                } else if index == self.danger {
+                    Accounts.ask-delete(root.account.id);
+                } else if root.archived {
+                    Accounts.restore(root.account.id);
+                } else if index == 0 {
+                    Accounts.edit(root.account.id);
+                } else {
+                    Accounts.ask-archive(root.account.id);
+                }
+            }
+        }
+    }
+}
+
+component Group inherits VerticalLayout {
+    in property <string> title;
+    in property <[AccountRow]> rows;
+    spacing: Theme.space-s;
+    Eyebrow { name: root.title; }
+    RowList {
+        for account in root.rows: Row { account: account; }
+    }
+}
+
+export component AccountsPage inherits VerticalLayout {
+    in property <bool> narrow;
+    spacing: Theme.space-m;
+    if Accounts.state == AccountsState.loading: HorizontalLayout {
+        alignment: center;
+        padding: Theme.space-xl;
+        Spinner { }
+    }
+    if Accounts.state == AccountsState.failed: LoadFailed { error: Accounts.error; retry => { Accounts.shown(); } }
+    if Accounts.state == AccountsState.ready && Accounts.cards.length + Accounts.savings.length + Accounts.archived.length == 0: Card {
+        EmptyState {
+            icon: Icons.wallet;
+            title: @tr("No accounts yet");
+            text: @tr("Add the accounts you want to keep track of, such as your checking account or cash.");
+            Button { icon: Icons.plus; text: @tr("New account"); clicked => { Accounts.add(); } }
+        }
+    }
+    if Accounts.state == AccountsState.ready && Accounts.cards.length + Accounts.savings.length + Accounts.archived.length > 0: VerticalLayout {
+        spacing: Theme.space-m;
+        Body { text: @tr("Account balances, including all transactions."); color: Theme.mut; min-width: 0; }
+        Totals {
+            narrow: root.narrow;
+            items: [
+                { label: @tr("Assets"), value: Accounts.assets },
+                { label: @tr("Debts"), value: Accounts.debts, tone: Accounts.in-debt ? 2 : 0 },
+                { label: @tr("Net worth"), value: Accounts.net-worth, tone: Accounts.below-zero ? 2 : 0 },
+            ];
+        }
+        if Accounts.others != "": Caption { text: @tr("Totals are in {0}. Other currencies are not converted: {1}.", Accounts.main-currency, Accounts.others); wrap: word-wrap; min-width: 0; }
+        if Accounts.cards.length > 0: Group { title: @tr("Checking and cards"); rows: Accounts.cards; }
+        if Accounts.savings.length > 0: Group { title: @tr("Savings and cash"); rows: Accounts.savings; }
+        if Accounts.archived.length > 0: VerticalLayout {
+            spacing: Theme.space-s;
+            Disclosure { text: @tr("Archived ({})", Accounts.archived.length); open <=> Accounts.archive-open; }
+            if Accounts.archive-open: RowList {
+                for account in Accounts.archived: Row { account: account; archived: true; }
+            }
+        }
+    }
+}

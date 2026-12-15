@@ -1,0 +1,104 @@
+import { Words } from "../shared/words.slint";
+import { Theme, Icons, Caption, Body, FormDialog, Field, SelectMenu, Labelled, ChoiceTiles, RowList, ListRow } from "../../design/index.slint";
+import { Accounts, AccountDialog } from "state.slint";
+
+/// A new or edited account.
+export component AccountForm inherits FormDialog {
+    title: Accounts.editing ? @tr("Edit account") : @tr("New account");
+    save-text: Accounts.editing ? @tr("Save") : @tr("Create account");
+    save-enabled: Accounts.valid && !Accounts.saving;
+    dismissed => { Accounts.cancel(); }
+    save => { Accounts.save(); }
+    Labelled {
+        label: @tr("Type");
+        ChoiceTiles {
+            tiles: [
+                { icon: Icons.bank, text: @tr("Checking") },
+                { icon: Icons.accounts, text: @tr("Credit card") },
+                { icon: Icons.goals, text: @tr("Savings") },
+                { icon: Icons.wallet, text: @tr("Cash") },
+            ];
+            current: Accounts.kind;
+            picked(index) => { Accounts.pick-kind(index); }
+        }
+    }
+    Field {
+        label: @tr("Name");
+        placeholder: @tr("e.g. Checking, Credit card");
+        text <=> Accounts.name;
+        autofocus: true;
+        edited => { Accounts.typed(); }
+        accepted => { root.submit(); }
+    }
+    if Accounts.kind != 3: Field {
+        label: @tr("IBAN or account number");
+        placeholder: "DE00 0000 0000 0000 0000 00";
+        text <=> Accounts.number;
+        edited => { Accounts.typed(); }
+        accepted => { root.submit(); }
+    }
+    if Accounts.kind != 3: Caption { text: @tr("As your bank’s export shows it. Folio then picks this account when you import."); wrap: word-wrap; min-width: 0; }
+    GridLayout {
+        spacing: Theme.space-m;
+        Labelled {
+            row: 0;
+            col: 0;
+            label: @tr("Currency");
+            // The transactions carry the currency, so it is fixed once the account exists.
+            if Accounts.editing: Body { text: Accounts.currency-code; height: Theme.control; vertical-alignment: center; }
+            if !Accounts.editing: SelectMenu {
+                label: @tr("Currency");
+                fixed: [@tr("EUR · Euro"), @tr("USD · US dollar")];
+                items: Accounts.other-currencies;
+                current: Accounts.currency;
+                picked(index) => { Accounts.pick-currency(index); }
+            }
+        }
+        Field {
+            row: 0;
+            col: 1;
+            label: @tr("Opening balance");
+            text <=> Accounts.opening;
+            edited => { Accounts.typed(); }
+            accepted => { root.submit(); }
+        }
+    }
+    Caption { text: @tr("The currency cannot be changed later. For debt, enter the opening balance with a minus sign."); wrap: word-wrap; min-width: 0; }
+    if Accounts.name != "": Labelled {
+        label: @tr("Preview");
+        RowList {
+            ListRow {
+                inert: true;
+                icon: Accounts.kind == 0 ? Icons.bank : Accounts.kind == 1 ? Icons.accounts : Accounts.kind == 2 ? Icons.goals : Icons.wallet;
+                title: Accounts.name;
+                meta: Words.account-kind(Accounts.kind) + " · " + Accounts.currency-code;
+                value: Accounts.preview-balance;
+                negative: Accounts.preview-negative;
+            }
+        }
+    }
+}
+
+/// Asked before an account is archived, or deleted with everything in it.
+export component AccountQuestion inherits FormDialog {
+    property <bool> deleting: Accounts.dialog == AccountDialog.delete;
+    property <bool> ready: !Accounts.saving && (!root.deleting || Accounts.typed-name == Accounts.target);
+    title: root.deleting ? @tr("Delete account “{}”?", Accounts.target) : @tr("Archive {}?", Accounts.target);
+    save-text: root.deleting ? @tr("Delete permanently") : @tr("Archive");
+    save-enabled: root.ready;
+    danger: root.deleting;
+    dismissed => { Accounts.cancel(); }
+    save => { Accounts.confirm(); }
+    Body {
+        text: !root.deleting ? @tr("The account keeps its transactions and balance but can’t be used for new ones. You can restore it any time.")
+            : Accounts.doomed == 0 ? @tr("The account has no transactions. This cannot be undone.")
+            : @tr("This also deletes {n} transaction and its attachments, including transfers on both accounts. This cannot be undone." | "This also deletes {n} transactions and their attachments, including transfers on both accounts. This cannot be undone." % Accounts.doomed);
+        min-width: 0;
+    }
+    if root.deleting: Field {
+        label: @tr("Type “{}” to confirm", Accounts.target);
+        text <=> Accounts.typed-name;
+        autofocus: true;
+        accepted => { root.submit(); }
+    }
+}

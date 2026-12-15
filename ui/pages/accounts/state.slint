@@ -1,0 +1,58 @@
+// What the accounts page shows. Rust passes values, codes and formatted amounts, never texts.
+
+export enum AccountsState { loading, ready, failed }
+
+export enum AccountDialog { none, form, archive, delete }
+
+// `kind`: 0 checking, 1 credit card, 2 savings, 3 cash. `tail`: the last digits of its number.
+export struct AccountRow { id: string, name: string, kind: int, currency: string, tail: string, balance: string, negative: bool }
+
+export global Accounts {
+    in property <AccountsState> state;
+    in property <string> error;
+    // Totals of the main currency; `others` lists what is not converted, empty if nothing.
+    in property <string> main-currency;
+    in property <string> assets;
+    in property <string> debts;
+    in property <string> net-worth;
+    in property <bool> in-debt;
+    in property <bool> below-zero;
+    in property <string> others;
+    in property <[AccountRow]> cards;
+    in property <[AccountRow]> savings;
+    in property <[AccountRow]> archived;
+    in-out property <bool> archive-open;
+
+    in-out property <AccountDialog> dialog;
+    in property <bool> editing;
+    in property <int> kind;
+    in-out property <string> name;
+    in-out property <string> number;
+    in-out property <string> opening;
+    // The codes after the currencies named here.
+    in property <[string]> other-currencies;
+    in property <int> currency;
+    in property <string> currency-code;
+    in property <string> preview-balance;
+    in property <bool> preview-negative;
+    in property <bool> valid;
+    in property <bool> saving;
+    // The account a question is about, and what deleting it takes along.
+    in property <string> target;
+    in property <int> doomed;
+    in-out property <string> typed-name;
+
+    callback shown();
+    callback add();
+    callback edit(string);
+    callback show-transactions(string);
+    callback ask-archive(string);
+    callback restore(string);
+    callback ask-delete(string);
+    callback pick-kind(int);
+    callback pick-currency(int);
+    callback typed();
+    callback save();
+    callback confirm();
+    callback cancel();
+}
