@@ -1,0 +1,55 @@
+// What the budgets page shows. Rust passes values, never texts of its own.
+
+export enum BudgetsState { loading, ready, failed }
+
+// Amounts are formatted; `over`: more was spent than the limit; `state`: 0 within, 1 close, 2 over.
+export struct BudgetItem {
+    id: string,
+    name: string,
+    // Its own name where its parent's row stands above it.
+    sub: string,
+    colour: color,
+    coloured: bool,
+    budgeted: bool,
+    rest: string,
+    state: int,
+    fraction: float,
+    spent: string,
+    limit: string,
+    percent: int,
+}
+
+export global Budgets {
+    in property <BudgetsState> state;
+    in property <string> error;
+    // The month on screen.
+    in property <int> month;
+    in property <int> year;
+    in property <[BudgetItem]> rows;
+    in property <[BudgetItem]> unbudgeted;
+    in property <string> total;
+    in property <string> spent;
+    in property <string> rest;
+    in property <bool> over;
+
+    // The popover that sets one category's budget.
+    in property <bool> open;
+    in property <string> target;
+    in property <string> currency;
+    in-out property <string> amount;
+    in property <bool> existing;
+    // Empty if there is nothing to suggest.
+    in property <string> suggestion;
+    in property <bool> valid;
+    in property <length> anchor-x;
+    in property <length> anchor-y;
+
+    callback shown();
+    callback step(int);
+    callback edit(string, length, length);
+    callback typed();
+    callback use-suggestion();
+    callback save();
+    callback remove();
+    callback cancel();
+}
