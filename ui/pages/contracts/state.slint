@@ -1,0 +1,140 @@
+import { Lead } from "../../design/index.slint";
+import { Month } from "../../design/index.slint";
+
+// What the bills & subscriptions page shows. Rust passes values and codes, never texts.
+// Intervals: 0 monthly, 1 quarterly, 2 half-yearly, 3 yearly.
+
+export enum ContractsState { loading, ready, failed }
+
+export enum ContractDialog { none, form, delete }
+
+// The fixed costs in one currency.
+export struct Cost { monthly: string, yearly: string }
+
+// A due date to handle; `days` from today, negative once late.
+export struct DueItem { id: string, name: string, days: int, date: string, amount: string, positive: bool }
+
+// A steady payment without an item.
+export struct Hint { key: string, name: string, interval: int, account: string, count: int, since: string, amount: string }
+
+// A ticked-off due date, with its item as `id`, or a dismissed hint, with its key.
+export struct Handled { id: string, ticked: bool, name: string, on: string, due: string, amount: string }
+
+// A bill paid less often than monthly and what should be put aside for it by now; `fraction` of it.
+export struct ReserveBill { name: string, interval: int, next: string, saved: string, amount: string, fraction: float }
+
+// One currency's reserve. `account`: 0 none picked, else one past its place in `accounts`. `short`: what is
+// missing, empty for nothing.
+export struct Reserve {
+    currency: string,
+    account: int,
+    accounts: [string],
+    account-leads: [Lead],
+    balance: string,
+    should: string,
+    monthly: string,
+    short: string,
+    bills: [ReserveBill],
+}
+
+// `next`: 0 nothing, 1 next due on `date`, 2 ends on it, 3 ended on it.
+// `contract`: 0 none, 1 cancel by `deadline`, 2 runs out on it, 3 over.
+export struct Item {
+    id: string,
+    name: string,
+    interval: int,
+    account: string,
+    next: int,
+    date: string,
+    contract: int,
+    deadline: string,
+    warn: bool,
+    amount: string,
+    positive: bool,
+    ended: bool,
+}
+
+// One of the form's dates: as shown (empty for none), the month on its picker and the picked day.
+export struct PickedDate { text: string, month: Month, selected: int }
+
+export global Contracts {
+    in property <ContractsState> state;
+    in property <string> error;
+    in property <[Cost]> costs;
+    // The next open due date of any item.
+    in property <bool> has-next;
+    in property <DueItem> next;
+    in property <[DueItem]> upcoming;
+    in property <[Hint]> hints;
+    // How many there are, shown or not.
+    in property <int> hint-count;
+    in property <bool> all-hints;
+    in property <[Handled]> handled;
+    // All that is coming up, of which `upcoming` shows five until `all-due`.
+    in property <[Reserve]> reserves;
+    in property <int> due-count;
+    in property <bool> all-due;
+    // 0 all, 1 expenses, 2 income, 3 contracts.
+    in property <int> filter;
+    in property <[Item]> items;
+    in property <int> item-count;
+
+    in-out property <ContractDialog> dialog;
+    in property <bool> editing;
+    in property <string> target-name;
+    in-out property <string> description;
+    in-out property <string> payee;
+    in-out property <string> note;
+    // 0 expense, 1 income.
+    in property <int> kind;
+    in-out property <string> amount;
+    in property <string> currency;
+    in property <[string]> accounts;
+    in property <[Lead]> account-leads;
+    in property <int> account;
+    // 0 is no category.
+    in property <[string]> categories;
+    in property <[Lead]> category-leads;
+    in property <int> category;
+    in property <int> interval;
+    // First due date, last due date, end of the minimum term.
+    in property <[PickedDate]> dates;
+    in property <int> today;
+    in property <bool> contract;
+    in-out property <string> notice;
+    // 0 days, 1 weeks, 2 months.
+    in property <int> unit;
+    in-out property <string> renewal;
+    in-out property <string> reminder;
+    in property <bool> valid;
+    in property <bool> saving;
+
+    callback shown();
+    callback record(string);
+    callback tick(string);
+    callback add-hint(string);
+    callback dismiss-hint(string);
+    callback toggle-hints();
+    callback restore(string, bool);
+    callback toggle-due();
+    // A currency, and 0 for no account or one past its place.
+    callback pick-reserve(string, int);
+    callback pick-filter(int);
+    callback add();
+    callback edit(string);
+    callback ask-delete(string);
+    callback typed();
+    callback pick-kind(int);
+    callback pick-account(int);
+    callback pick-category(int);
+    callback pick-interval(int);
+    callback pick-unit(int);
+    callback toggle-contract();
+    callback open-date(int);
+    callback page-date(int, int);
+    callback pick-date(int, int);
+    callback clear-date(int);
+    callback save();
+    callback delete();
+    callback cancel();
+}

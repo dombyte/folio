@@ -1,0 +1,148 @@
+import { Theme, Icons, Body, Button, ButtonKind, FormDialog, Field, AmountField, Segmented, SelectMenu, Switch, Labelled, DateField, Lead, } from "../../design/index.slint";
+import { Contracts, PickedDate } from "state.slint";
+
+component Choice inherits Labelled {
+    in property <[string]> fixed;
+    in property <[string]> items;
+    in property <[Lead]> leads;
+    in property <int> current;
+    callback picked(int);
+    SelectMenu {
+        label: root.label;
+        fixed: root.fixed;
+        items: root.items;
+        leads: root.leads;
+        current: root.current;
+        picked(index) => { root.picked(index); }
+    }
+}
+
+component Day inherits Labelled {
+    in property <int> which;
+    in property <string> none;
+    in property <bool> clearable;
+    property <PickedDate> date: Contracts.dates[root.which];
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        DateField {
+            label: root.label;
+            text: root.date.text == "" ? root.none : root.date.text;
+            month: root.date.month;
+            today: Contracts.today;
+            selected: root.date.selected;
+            opening => { Contracts.open-date(root.which); }
+            page(by) => { Contracts.page-date(root.which, by); }
+            picked(key) => { Contracts.pick-date(root.which, key); }
+        }
+        if root.clearable && root.date.text != "": Button { width: Theme.control; icon: Icons.x; label: @tr("Remove date"); kind: ghost; clicked => { Contracts.clear-date(root.which); } }
+    }
+}
+
+export component ContractForm inherits FormDialog {
+    title: Contracts.editing ? @tr("Edit recurring item") : @tr("New recurring item");
+    across: Theme.goal-dialog;
+    save-text: Contracts.editing ? @tr("Save") : @tr("Create item");
+    save-enabled: Contracts.valid && !Contracts.saving;
+    dismissed => { Contracts.cancel(); }
+    save => { Contracts.save(); }
+    Field {
+        label: @tr("Name");
+        placeholder: @tr("Rent, streaming, salary");
+        text <=> Contracts.description;
+        autofocus: true;
+        edited => { Contracts.typed(); }
+        accepted => { root.submit(); }
+    }
+    Field {
+        label: Contracts.kind == 1 ? @tr("Payer (optional)") : @tr("Payee (optional)");
+        text <=> Contracts.payee;
+        edited => { Contracts.typed(); }
+        accepted => { root.submit(); }
+    }
+    Segmented {
+        label: @tr("Type");
+        options: [@tr("Expense"), @tr("kind" => "Income")];
+        current: Contracts.kind;
+        picked(index) => { Contracts.pick-kind(index); }
+    }
+    Labelled {
+        label: @tr("Amount");
+        AmountField {
+            label: @tr("Amount");
+            currency: Contracts.currency;
+            sign: Contracts.kind == 1 ? 1 : 2;
+            text <=> Contracts.amount;
+            edited => { Contracts.typed(); }
+            accepted => { root.submit(); }
+        }
+    }
+    GridLayout {
+        spacing: Theme.space-m;
+        Choice { row: 0; col: 0; label: @tr("Account"); items: Contracts.accounts; leads: Contracts.account-leads; current: Contracts.account; picked(i) => { Contracts.pick-account(i); } }
+        Choice {
+            row: root.slim ? 1 : 0;
+            col: root.slim ? 0 : 1;
+            label: @tr("Category");
+            fixed: [@tr("No category")];
+            items: Contracts.categories;
+            leads: Contracts.category-leads;
+            current: Contracts.category;
+            picked(i) => { Contracts.pick-category(i); }
+        }
+        Choice {
+            row: root.slim ? 2 : 1;
+            col: 0;
+            label: @tr("Interval");
+            fixed: [@tr("Monthly"), @tr("Quarterly"), @tr("Half-yearly"), @tr("Yearly")];
+            current: Contracts.interval;
+            picked(i) => { Contracts.pick-interval(i); }
+        }
+        Day { row: root.slim ? 3 : 1; col: root.slim ? 0 : 1; which: 0; label: @tr("First due date"); none: @tr("Choose a date"); }
+        Day { row: root.slim ? 4 : 2; col: 0; which: 1; label: @tr("Last due date (optional)"); none: @tr("No end date"); clearable: true; }
+    }
+    Field {
+        label: @tr("Description (optional)");
+        placeholder: @tr("The name, if left empty");
+        text <=> Contracts.note;
+        edited => { Contracts.typed(); }
+        accepted => { root.submit(); }
+    }
+    Switch {
+        text: @tr("It’s a contract with a minimum term and notice period");
+        checked: Contracts.contract;
+        toggled => { Contracts.toggle-contract(); }
+    }
+    if Contracts.contract: Day { which: 2; label: @tr("Minimum term ends"); none: @tr("Choose a date"); }
+    if Contracts.contract: HorizontalLayout {
+        spacing: Theme.space-m;
+        Field {
+            label: @tr("Notice period");
+            text <=> Contracts.notice;
+            edited => { Contracts.typed(); }
+            accepted => { root.submit(); }
+        }
+        Choice { label: @tr("Unit"); fixed: [@tr("days"), @tr("weeks"), @tr("months")]; current: Contracts.unit; picked(i) => { Contracts.pick-unit(i); } }
+    }
+    if Contracts.contract: Field {
+        label: @tr("Renews for (months, empty = doesn’t renew)");
+        text <=> Contracts.renewal;
+        edited => { Contracts.typed(); }
+        accepted => { root.submit(); }
+    }
+    if Contracts.contract: Field {
+        label: @tr("Remind me (days before the deadline)");
+        text <=> Contracts.reminder;
+        edited => { Contracts.typed(); }
+        accepted => { root.submit(); }
+    }
+}
+
+export component ContractQuestion inherits FormDialog {
+    title: @tr("Delete “{}”?", Contracts.target-name);
+    save-text: @tr("Delete");
+    save-enabled: !Contracts.saving;
+    danger: true;
+    dismissed => { Contracts.cancel(); }
+    save => { Contracts.delete(); }
+    Body { text: @tr("The item and its contract terms are deleted. Recorded transactions stay."); wrap: word-wrap; min-width: 0; }
+}

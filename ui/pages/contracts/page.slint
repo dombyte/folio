@@ -1,0 +1,251 @@
+import { Disclosure, Theme, Icons, Body, Caption, Title, Button, ButtonKind, Card, Spinner, Callout, Tone, Totals, RowList, ListRow, EmptyState, MenuButton, ActionLine, Segmented, Meter, Eyebrow, ShowAll, LoadFailed } from "../../design/index.slint";
+import { Contracts, ContractsState, DueItem, Hint, Item, Reserve, ReserveBill } from "state.slint";
+
+export global Terms {
+    public pure function interval(i: int) -> string {
+        return i == 0 ? @tr("Monthly") : i == 1 ? @tr("Quarterly") : i == 2 ? @tr("Half-yearly") : @tr("Yearly");
+    }
+    public pure function due(days: int) -> string {
+        return days == 0 ? @tr("Due today") : days == 1 ? @tr("Due tomorrow")
+            : days < 0 ? @tr("{n} day overdue" | "{n} days overdue" % -days) : @tr("Due in {n} day" | "Due in {n} days" % days);
+    }
+    public pure function meta(item: Item) -> string {
+        return self.interval(item.interval) + " · " + item.account
+            + (item.next == 1 ? " · " + @tr("Next {}", item.date) : item.next == 2 ? " · " + @tr("Ends {}", item.date)
+                : item.next == 3 ? " · " + @tr("Ended {}", item.date) : "");
+    }
+    public pure function contract(item: Item) -> string {
+        return item.contract == 1 ? @tr("Cancel by {}", item.deadline) : item.contract == 2 ? @tr("Contract runs out {}", item.deadline)
+            : item.contract == 3 ? @tr("Contract over") : "";
+    }
+}
+
+component Row inherits ListRow {
+    in property <Item> item;
+    icon: root.item.contract == 0 ? Icons.repeat : Icons.doc;
+    title: root.item.name;
+    meta: Terms.meta(root.item);
+    chip: Terms.contract(root.item);
+    chip-warn: root.item.warn;
+    value: root.item.amount;
+    dim: root.item.ended;
+    clicked => { Contracts.edit(root.item.id); }
+    VerticalLayout {
+        alignment: center;
+        MenuButton {
+            icon: Icons.more;
+            label: @tr("More about {}", root.item.name);
+            fixed: [@tr("Edit"), @tr("Delete")];
+            icons: [Icons.edit, Icons.trash];
+            danger: 1;
+            picked(index) => {
+                if index == 0 { Contracts.edit(root.item.id); } else { Contracts.ask-delete(root.item.id); }
+            }
+        }
+    }
+}
+
+/// A due date with its two answers.
+export component DueLine inherits ActionLine {
+    in property <DueItem> due;
+    icon: Icons.repeat;
+    title: due.name;
+    meta: Terms.due(due.days) + " · " + due.date;
+    tone: due.days < 0 ? 2 : due.days <= 3 ? 1 : 0;
+    amount: due.amount;
+    positive: due.positive;
+    quiet: @tr("Already recorded");
+    quiet-label: @tr("Already recorded: {}", due.name);
+    main: @tr("Record");
+    main-label: @tr("Record {}", due.name);
+    strong: true;
+}
+
+component Bill inherits VerticalLayout {
+    in property <ReserveBill> bill;
+    spacing: Theme.space-xs;
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Body { text: root.bill.name; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; }
+            Caption { text: @tr("{0} · next {1}", Terms.interval(root.bill.interval), root.bill.next); wrap: word-wrap; min-width: 0; }
+        }
+        Body { text: @tr("{0} of {1}", root.bill.saved, root.bill.amount); font-weight: Theme.semibold; vertical-alignment: center; wrap: no-wrap; }
+    }
+    Meter { fraction: root.bill.fraction; }
+}
+
+component Pot inherits Card {
+    in property <Reserve> reserve;
+    in property <bool> narrow;
+    VerticalLayout {
+        spacing: Theme.space-m;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Eyebrow { name: @tr("Reserve · {}", root.reserve.currency); }
+            }
+            if root.reserve.account > 0: MenuButton {
+                kind: secondary;
+                chevron: true;
+                label: @tr("Reserve account in {}", root.reserve.currency);
+                text: root.reserve.accounts[root.reserve.account - 1];
+                text-limit: Theme.filter-text-max;
+                fixed: [@tr("None")];
+                items: root.reserve.accounts;
+                leads: root.reserve.account-leads;
+                current: root.reserve.account;
+                picked(choice) => { Contracts.pick-reserve(root.reserve.currency, choice); }
+            }
+        }
+        if root.reserve.account == 0: Body {
+            text: @tr("Pick an account to see whether enough is set aside for your quarterly and yearly bills.");
+            color: Theme.mut;
+            wrap: word-wrap;
+            min-width: 0;
+        }
+        if root.reserve.account == 0: HorizontalLayout {
+            alignment: start;
+            MenuButton {
+                kind: secondary;
+                chevron: true;
+                text: @tr("Choose reserve account");
+                label: @tr("Choose reserve account in {}", root.reserve.currency);
+                items: root.reserve.accounts;
+                leads: root.reserve.account-leads;
+                picked(choice) => { Contracts.pick-reserve(root.reserve.currency, choice + 1); }
+            }
+        }
+        if root.reserve.account > 0: Totals {
+            narrow: root.narrow;
+            items: [
+                { label: @tr("In the reserve account"), value: root.reserve.balance, tone: 0 },
+                { label: @tr("Should be there today"), value: root.reserve.should, tone: 0 },
+                { label: @tr("Put aside each month"), value: root.reserve.monthly, tone: 0 },
+            ];
+        }
+        if root.reserve.short != "": Callout { tone: Tone.warn; title: @tr("{} short of what the coming bills need.", root.reserve.short); }
+        if root.reserve.account > 0: VerticalLayout {
+            spacing: Theme.space-m;
+            for bill in root.reserve.bills: Bill { bill: bill; }
+        }
+    }
+}
+
+export component ContractsPage inherits VerticalLayout {
+    in property <bool> narrow;
+    property <bool> empty: Contracts.item-count == 0 && Contracts.hint-count == 0 && Contracts.handled.length == 0;
+    property <bool> handled-open;
+    spacing: Theme.space-m;
+    if Contracts.state == ContractsState.loading: HorizontalLayout { alignment: center; Spinner { } }
+    if Contracts.state == ContractsState.failed: LoadFailed { error: Contracts.error; retry => { Contracts.shown(); } }
+    if Contracts.state == ContractsState.ready && root.empty: RowList {
+        EmptyState {
+            icon: Icons.repeat;
+            title: @tr("No recurring items yet.");
+            text: @tr("Add rent, subscriptions or your salary.");
+            Button { icon: Icons.plus; text: @tr("New recurring item"); clicked => { Contracts.add(); } }
+        }
+    }
+    if Contracts.state == ContractsState.ready && !root.empty: VerticalLayout {
+        spacing: Theme.space-m;
+        Body { text: @tr("Regular payments and income, with contract terms and notice periods."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
+        if Contracts.item-count > 0: VerticalLayout {
+            spacing: Theme.space-m;
+            for cost[index] in Contracts.costs: Totals {
+                narrow: root.narrow;
+                items: index == 0 && Contracts.has-next ? [
+                    { label: @tr("Fixed costs a month"), value: cost.monthly, tone: 0 },
+                    { label: @tr("Fixed costs a year"), value: cost.yearly, tone: 0 },
+                    { label: Terms.due(Contracts.next.days), value: Contracts.next.name, tone: 0 },
+                ] : [
+                    { label: @tr("Fixed costs a month"), value: cost.monthly, tone: 0 },
+                    { label: @tr("Fixed costs a year"), value: cost.yearly, tone: 0 },
+                ];
+            }
+        }
+        if Contracts.hint-count > 0: Card {
+            VerticalLayout {
+                spacing: Theme.space-xs;
+                Title { text: @tr("Detected regular payments"); font-size: Theme.text-brand; min-width: 0; }
+                Caption { text: @tr("Regular payments with no item here yet. Add one to plan for it, or dismiss the hint."); wrap: word-wrap; min-width: 0; }
+                for hint in Contracts.hints: ActionLine {
+                    narrow: root.narrow;
+                    icon: Icons.repeat;
+                    title: hint.name;
+                    meta: Terms.interval(hint.interval) + " · " + hint.account + " · " + @tr("{n} payment since {0}" | "{n} payments since {0}" % hint.count, hint.since);
+                    amount: hint.amount;
+                    quiet: @tr("Dismiss");
+                    quiet-label: @tr("Dismiss {}", hint.name);
+                    main: @tr("Add");
+                    main-label: @tr("Add {}", hint.name);
+                    decline => { Contracts.dismiss-hint(hint.key); }
+                    accept => { Contracts.add-hint(hint.key); }
+                }
+                if Contracts.hint-count > Contracts.hints.length || Contracts.all-hints: ShowAll {
+                    count: Contracts.hint-count;
+                    all: Contracts.all-hints;
+                    toggle => { Contracts.toggle-hints(); }
+                }
+            }
+        }
+        if Contracts.item-count > 0: Eyebrow { name: @tr("Coming up"); }
+        if Contracts.item-count > 0 && Contracts.upcoming.length == 0: Card {
+            Body { text: @tr("Nothing due in the next 30 days."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
+        }
+        if Contracts.upcoming.length > 0: RowList {
+            for due in Contracts.upcoming: DueLine {
+                narrow: root.narrow;
+                due: due;
+                decline => { Contracts.tick(due.id); }
+                accept => { Contracts.record(due.id); }
+            }
+            if Contracts.due-count > Contracts.upcoming.length || Contracts.all-due: ShowAll {
+                count: Contracts.due-count;
+                all: Contracts.all-due;
+                more-label: @tr("Show all {} due items", Contracts.due-count);
+                fewer-label: @tr("Show fewer due items");
+                toggle => { Contracts.toggle-due(); }
+            }
+        }
+        for reserve in Contracts.reserves: Pot { reserve: reserve; narrow: root.narrow; }
+        if Contracts.item-count > 0: Eyebrow { name: @tr("All items"); }
+        // On its own the width limit would narrow the whole page.
+        if Contracts.item-count > 0: Rectangle {
+            height: filter.height;
+            filter := Segmented {
+                x: 0;
+                width: min(parent.width, Theme.page-tabs);
+                label: @tr("Filter");
+                options: [@tr("All"), @tr("Expenses"), @tr("Income"), @tr("Contracts")];
+                current: Contracts.filter;
+                picked(index) => { Contracts.pick-filter(index); }
+            }
+        }
+        if Contracts.item-count > 0: RowList {
+            if Contracts.items.length == 0: Body { text: @tr("No items match this filter."); color: Theme.mut; horizontal-alignment: center; height: Theme.row; vertical-alignment: center; }
+            for item in Contracts.items: Row { item: item; }
+        }
+        if Contracts.handled.length > 0: Card {
+            VerticalLayout {
+                spacing: Theme.space-xs;
+                Disclosure { text: @tr("Dismissed and ticked off ({})", Contracts.handled.length); open <=> root.handled-open; }
+                if root.handled-open: VerticalLayout {
+                    for done in Contracts.handled: ActionLine {
+                        narrow: root.narrow;
+                        icon: done.ticked ? Icons.check : Icons.repeat;
+                        title: done.name;
+                        meta: done.ticked ? @tr("Ticked off {0} · was due {1}", done.on, done.due) : @tr("Hint dismissed");
+                        amount: done.amount;
+                        main: done.ticked ? @tr("Reopen") : @tr("Show again");
+                        main-label: done.ticked ? @tr("Reopen {}", done.name) : @tr("Show {} again", done.name);
+                        accept => { Contracts.restore(done.id, done.ticked); }
+                    }
+                }
+            }
+        }
+    }
+}
