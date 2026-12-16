@@ -1,0 +1,74 @@
+import { Lead } from "../../design/index.slint";
+import { Month } from "../../design/index.slint";
+
+// What the savings goals page shows. Rust passes values, never texts of its own.
+
+export enum GoalsState { loading, ready, failed }
+
+export enum GoalDialog { none, form, delete }
+
+// Amounts are formatted. `rate` is empty without a target date or once reached; `date` is the target's.
+export struct Goal {
+    id: string,
+    name: string,
+    by-category: bool,
+    source: string,
+    saved: string,
+    target: string,
+    percent: int,
+    fraction: float,
+    done: bool,
+    rate: string,
+    date: string,
+}
+
+export global Goals {
+    in property <GoalsState> state;
+    in property <string> error;
+    // Those not reached yet first.
+    in property <[Goal]> cards;
+
+    in-out property <GoalDialog> dialog;
+    in property <bool> editing;
+    // The goal a question is about.
+    in property <string> target-name;
+    in-out property <string> name;
+    in-out property <string> amount;
+    in property <string> currency;
+    // The target date: as shown (empty for none), the month on the picker and the picked day, numbered like a range's.
+    in property <string> date;
+    in property <Month> month;
+    in property <int> today;
+    in property <int> selected;
+    // A category goal counts from this day; it shares the picker's month.
+    in property <string> start;
+    in property <int> start-selected;
+    // Progress comes from: 0 an account's balance, 1 a category.
+    in property <int> by;
+    in property <[string]> accounts;
+    in property <[Lead]> account-leads;
+    in property <int> account;
+    in property <[string]> categories;
+    in property <[Lead]> category-leads;
+    in property <int> category;
+    in property <bool> valid;
+    in property <bool> saving;
+
+    callback shown();
+    callback add();
+    callback edit(string);
+    callback ask-delete(string);
+    callback typed();
+    callback open-date();
+    callback page-date(int);
+    callback pick-date(int);
+    callback clear-date();
+    callback open-start();
+    callback pick-start(int);
+    callback pick-by(int);
+    callback pick-account(int);
+    callback pick-category(int);
+    callback save();
+    callback delete();
+    callback cancel();
+}

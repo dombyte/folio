@@ -1,0 +1,151 @@
+import { Theme, Icons, Body, Caption, Button, ButtonKind, Spinner, RowList, EmptyState, FormDialog, Field, AmountField, Segmented, SelectMenu, Labelled, DateField, GoalCard, LoadFailed } from "../../design/index.slint";
+import { Goals, GoalsState, GoalDialog, Goal } from "state.slint";
+
+component Tile inherits GoalCard {
+    in property <Goal> goal;
+    title: goal.name;
+    source: goal.source;
+    source-icon: goal.by-category ? Icons.tag : Icons.accounts;
+    saved: goal.saved;
+    of: @tr("of {}", goal.target);
+    done: goal.done;
+    note: goal.done ? @tr("Reached") : goal.date == "" ? @tr("No target date") : @tr("{0} a month to reach it by {1}", goal.rate, goal.date);
+    fraction: goal.fraction;
+    percent: @tr("{} %", goal.percent);
+    menu-label: @tr("More about {}", goal.name);
+    menu: [@tr("Edit"), @tr("Delete")];
+    menu-icons: [Icons.edit, Icons.trash];
+    picked(index) => {
+        if index == 0 { Goals.edit(goal.id); } else { Goals.ask-delete(goal.id); }
+    }
+}
+
+export component GoalsPage inherits VerticalLayout {
+    in property <length> available;
+    property <int> columns: max(1, min(4, floor((root.available + Theme.space-m) / (Theme.goal-card + Theme.space-m))));
+    spacing: Theme.space-m;
+    if Goals.state == GoalsState.loading: HorizontalLayout { alignment: center; Spinner { } }
+    if Goals.state == GoalsState.failed: LoadFailed { error: Goals.error; retry => { Goals.shown(); } }
+    if Goals.state == GoalsState.ready && Goals.cards.length == 0: RowList {
+        EmptyState {
+            icon: Icons.goals;
+            title: @tr("No savings goals yet.");
+            text: @tr("Set a target to track your progress.");
+            Button { icon: Icons.plus; text: @tr("New savings goal"); clicked => { Goals.add(); } }
+        }
+    }
+    if Goals.state == GoalsState.ready && Goals.cards.length > 0: Body {
+        text: @tr("Your savings goals and their progress.");
+        color: Theme.mut;
+        wrap: word-wrap;
+        min-width: 0;
+    }
+    if Goals.state == GoalsState.ready && Goals.cards.length > 0: GridLayout {
+        spacing: Theme.space-m;
+        for goal[index] in Goals.cards: Tile {
+            row: floor(index / root.columns);
+            col: mod(index, root.columns);
+            horizontal-stretch: 1;
+            preferred-width: 0;
+            goal: goal;
+        }
+    }
+}
+
+export component GoalForm inherits FormDialog {
+    title: Goals.editing ? @tr("Edit savings goal") : @tr("New savings goal");
+    across: Theme.goal-dialog;
+    save-text: Goals.editing ? @tr("Save") : @tr("Create goal");
+    save-enabled: Goals.valid && !Goals.saving;
+    dismissed => { Goals.cancel(); }
+    save => { Goals.save(); }
+    Field {
+        label: @tr("Name");
+        placeholder: @tr("e.g. Holiday, new car");
+        text <=> Goals.name;
+        autofocus: true;
+        edited => { Goals.typed(); }
+        accepted => { root.submit(); }
+    }
+    Labelled {
+        label: @tr("Target amount");
+        AmountField {
+            label: @tr("Target amount");
+            currency: Goals.currency;
+            text <=> Goals.amount;
+            edited => { Goals.typed(); }
+            accepted => { root.submit(); }
+        }
+    }
+    Labelled {
+        label: @tr("Target date (optional)");
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            DateField {
+                label: @tr("Target date (optional)");
+                text: Goals.date == "" ? @tr("No target date") : Goals.date;
+                month: Goals.month;
+                today: Goals.today;
+                selected: Goals.selected;
+                opening => { Goals.open-date(); }
+                page(by) => { Goals.page-date(by); }
+                picked(key) => { Goals.pick-date(key); }
+            }
+            if Goals.date != "": Button { width: Theme.control; icon: Icons.x; label: @tr("Remove date"); kind: ghost; clicked => { Goals.clear-date(); } }
+        }
+    }
+    Labelled {
+        label: @tr("Track progress from");
+        Segmented {
+            label: @tr("Track progress from");
+            options: [@tr("Account"), @tr("Category")];
+            current: Goals.by;
+            picked(index) => { Goals.pick-by(index); }
+        }
+    }
+    if Goals.by == 0: SelectMenu {
+        label: @tr("Account");
+        items: Goals.accounts;
+        leads: Goals.account-leads;
+        current: Goals.account;
+        picked(index) => { Goals.pick-account(index); }
+    }
+    if Goals.by == 1: SelectMenu {
+        label: @tr("Category");
+        items: Goals.categories;
+        leads: Goals.category-leads;
+        current: Goals.category;
+        picked(index) => { Goals.pick-category(index); }
+    }
+    if Goals.by == 1: Labelled {
+        label: @tr("Count from");
+        HorizontalLayout {
+            DateField {
+                label: @tr("Count from");
+                text: Goals.start;
+                month: Goals.month;
+                today: Goals.today;
+                selected: Goals.start-selected;
+                opening => { Goals.open-start(); }
+                page(by) => { Goals.page-date(by); }
+                picked(key) => { Goals.pick-start(key); }
+            }
+        }
+    }
+    Caption {
+        text: Goals.by == 0 ? @tr("Progress is the account’s balance.")
+            : @tr("Income in this category adds to the goal; spending from it takes it back out.");
+        wrap: word-wrap;
+        min-width: 0;
+    }
+}
+
+export component GoalQuestion inherits FormDialog {
+    title: @tr("Delete savings goal “{}”?", Goals.target-name);
+    save-text: @tr("Delete");
+    save-enabled: !Goals.saving;
+    danger: true;
+    dismissed => { Goals.cancel(); }
+    save => { Goals.delete(); }
+    Body { text: @tr("Only the goal is deleted. Accounts and transactions stay unchanged."); wrap: word-wrap; min-width: 0; }
+}
