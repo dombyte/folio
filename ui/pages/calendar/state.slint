@@ -1,0 +1,79 @@
+import { TxRow } from "../shared/types.slint";
+import { DayLine, Lead } from "../../design/index.slint";
+import { DueItem } from "../contracts/state.slint";
+
+// What the calendar shows. Rust passes values and codes, never texts of its own.
+// Weekdays count from Monday = 1.
+
+export enum CalendarState { loading, ready, failed }
+
+export struct CalendarCell {
+    key: int,
+    day: string,
+    date: string,
+    today: bool,
+    selected: bool,
+    outside: bool,
+    // `kind` 2 carries the contract's name.
+    lines: [DayLine],
+    more: int,
+    dots: [int],
+    count: int,
+    net: string,
+    positive: bool,
+}
+
+export struct CalendarWeek { cells: [CalendarCell] }
+
+// A due date on the picked day; `next`: it is the item's next open one and can be recorded.
+export struct PlannedItem { id: string, name: string, interval: int, amount: string, positive: bool, next: bool }
+
+export struct Deadline { name: string, interval: int, amount: string }
+
+export global Agenda {
+    in property <CalendarState> state;
+    in property <string> error;
+    in property <int> month;
+    in property <int> year;
+    in property <[CalendarWeek]> weeks;
+
+    // The picked day.
+    in property <bool> today;
+    in property <int> weekday;
+    in property <int> day;
+    in property <int> day-month;
+    in property <[TxRow]> recorded;
+    in property <[PlannedItem]> planned;
+    in property <[Deadline]> deadlines;
+    // Empty without a transaction that counts.
+    in property <string> net;
+    in property <bool> net-positive;
+    // Where the day has no room beside the month, picking one shows it over the page.
+    in-out property <bool> day-open;
+
+    callback shown();
+    callback step(int);
+    callback go-today();
+    callback pick(int);
+    callback add();
+    // A recurring item's due date: on the picked day (true), or its next one in "Coming up".
+    callback record(string, bool);
+    callback tick(string, bool);
+
+    // The filters, as on the transactions: 0 all accounts; 0 all categories, 1 none.
+    in property <[string]> accounts;
+    in property <[Lead]> account-leads;
+    in property <int> account;
+    in property <[string]> categories;
+    in property <[Lead]> category-leads;
+    in property <int> category;
+    callback pick-account(int);
+    callback pick-category(int);
+
+    in property <[DueItem]> upcoming;
+    in property <int> due-count;
+    in property <bool> all-due;
+    callback toggle-due();
+    // All of the day, or one of its transactions.
+    callback open(string);
+}
