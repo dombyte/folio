@@ -1,0 +1,359 @@
+import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll } from "../../design/index.slint";
+import { Gate } from "../gate/state.slint";
+import { Main } from "../shell/state.slint";
+import { Settings, SettingsSection, SettingsDialog, DataCheck, BackupsState } from "state.slint";
+
+component SectionHead inherits Caption {
+    font-weight: Theme.semibold;
+    min-width: 0;
+}
+
+component Appearance inherits SettingCard {
+    in property <bool> narrow;
+    SettingRow {
+        first: true;
+        narrow: root.narrow;
+        title: @tr("Theme");
+        hint: @tr("Follows your system unless you choose.");
+        Segmented {
+            width: Theme.setting-segments;
+            label: @tr("Theme");
+            options: [@tr("System"), @tr("Light"), @tr("Dark")];
+            current: Gate.theme;
+            picked(index) => {
+                Theme.set-scheme(index);
+                Gate.pick-theme(index);
+            }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: @tr("Language");
+        hint: @tr("Follows your system unless you choose.");
+        SelectMenu {
+            width: Theme.setting-control;
+            label: @tr("Language");
+            fixed: [@tr("System")];
+            items: ["Deutsch", "English"];
+            current: Gate.language;
+            picked(index) => { Gate.pick-language(index); }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: @tr("Date format");
+        hint: @tr("How dates written in numbers look. Stored data and the date column of bank profiles stay as they are.");
+        SelectMenu {
+            width: Theme.setting-control;
+            label: @tr("Date format");
+            items: Settings.date-styles;
+            current: Settings.date-style;
+            picked(index) => { Settings.pick-date-style(index); }
+        }
+    }
+    if Settings.menu-add || Settings.menu-remove: SettingRow {
+        narrow: root.narrow;
+        title: @tr("Add to app menu");
+        hint: @tr("Folio appears in your desktop’s menu with its icon. It keeps its own copy of the AppImage; add a newer download again to update it.");
+        if Settings.menu-add: Button { icon: Icons.plus; text: @tr("Add"); label: @tr("Add to app menu"); kind: secondary; enabled: !Settings.saving; clicked => { Settings.add-to-menu(); } }
+        if Settings.menu-remove: Button { text: @tr("Remove"); label: @tr("Remove from app menu"); kind: ghost; enabled: !Settings.saving; clicked => { Settings.remove-from-menu(); } }
+    }
+}
+
+component WorkspaceSection inherits SettingCard {
+    in property <bool> narrow;
+    SettingRow {
+        first: true;
+        narrow: root.narrow;
+        title: @tr("Location");
+        hint: @tr("The folder that holds your data.");
+        PathCopy { path: Gate.workspace-path; label: @tr("Copy location"); }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: @tr("Data check");
+        hint: @tr("Checks the database and every attachment.");
+        if Settings.check == DataCheck.running: Spinner { y: (parent.height - self.height) / 2; }
+        if Settings.check == DataCheck.running: Body { text: @tr("Checking …"); vertical-alignment: center; wrap: no-wrap; }
+        if Settings.check == DataCheck.ok: VerticalLayout {
+            alignment: center;
+            StatusChip { text: @tr("Data check passed."); }
+        }
+        if Settings.check != DataCheck.running: Button {
+            text: Settings.check == DataCheck.ok ? @tr("Check again") : @tr("Check now");
+            kind: secondary;
+            clicked => { Settings.check-data(); }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: @tr("Close workspace");
+        hint: @tr("Closes it and goes back to the start screen.");
+        Button { icon: Icons.workspace; text: @tr("Close workspace"); kind: secondary; clicked => { Settings.close-workspace(); } }
+    }
+}
+
+component Hint inherits Caption {
+    min-width: 0;
+}
+
+component Backups inherits VerticalLayout {
+    in property <bool> narrow;
+    spacing: Theme.space-s;
+    function reason(code: int) -> string {
+        return code == 0 ? @tr("automatic") : code == 1 ? @tr("saved manually") : code == 2 ? @tr("before an import")
+            : code == 3 ? @tr("before an import rollback") : code == 4 ? @tr("before merging categories")
+            : code == 5 ? @tr("before deleting an account") : code == 6 ? @tr("before going back to a version") : @tr("before an update");
+    }
+    Hint { text: @tr("Folio saves a version of the workspace after changes: daily, on exit and before risky actions such as an import. It keeps up to 7 from the last 24 hours, one per day for the last week, and always the newest. Versions are not a backup; they are stored inside the workspace folder."); }
+    if Settings.backups-state == BackupsState.loading: HorizontalLayout { alignment: center; Spinner { } }
+    if Settings.backups-state == BackupsState.failed && Settings.error != "": Body { text: @tr("The action failed: {}", Settings.error); color: Theme.neg; min-width: 0; }
+    if Settings.backups-state == BackupsState.ready: VerticalLayout {
+        spacing: Theme.space-s;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            SectionHead { text: @tr("Local versions"); horizontal-stretch: 1; vertical-alignment: center; }
+            Button { icon: Icons.plus; text: @tr("Save a version now"); kind: secondary; enabled: !Settings.saving; clicked => { Settings.save-version(); } }
+        }
+        if Settings.versions.length == 0: Hint { text: @tr("No version yet."); }
+        if Settings.versions.length > 0: RowList {
+            for version[index] in Settings.versions: VerticalLayout {
+                if Settings.all-versions || index < 5: ListRow {
+                    icon: Icons.undo;
+                    title: version.when;
+                    meta: root.reason(version.reason) + " · " + version.size;
+                    inert: true;
+                    VerticalLayout {
+                        alignment: center;
+                        Button { text: @tr("Restore"); label: @tr("Restore {}", version.when); kind: secondary; clicked => { Settings.ask-version(index); } }
+                    }
+                }
+            }
+        }
+        if Settings.versions.length > 5: ShowAll { count: Settings.versions.length; all: Settings.all-versions; icon: Icons.chev; toggle => { Settings.all-versions = !Settings.all-versions; } }
+        Rectangle { height: Theme.space-s; }
+        SectionHead { text: @tr("Second location"); }
+        Hint { text: @tr("A copy outside the workspace, for example on a USB stick or a NAS."); }
+        SettingCard {
+            SettingRow {
+                first: true;
+                narrow: root.narrow;
+                title: @tr("Second location");
+                hint: Settings.mirror == "" ? @tr("Not set up") : Settings.reachable ? "" : @tr("This folder can’t be reached right now.");
+                if Settings.mirror != "": PathCopy { path: Settings.mirror; label: @tr("Copy location"); }
+                if Settings.mirror == "": Button { icon: Icons.folder; text: @tr("Choose folder"); kind: secondary; enabled: !Settings.saving; clicked => { Settings.choose-mirror(); } }
+                if Settings.mirror != "": VerticalLayout {
+                    alignment: center;
+                    Button { text: @tr("Remove"); kind: ghost; enabled: !Settings.saving; clicked => { Settings.ask-remove-mirror(); } }
+                }
+            }
+            if Settings.mirror != "": SettingRow {
+                narrow: root.narrow;
+                title: @tr("Back up to the second location");
+                SelectMenu {
+                    width: Theme.setting-control;
+                    label: @tr("Back up to the second location");
+                    items: [@tr("With every version"), @tr("Daily"), @tr("Weekly"), @tr("Manual only")];
+                    current: Settings.frequency;
+                    picked(index) => { Settings.pick-frequency(index); }
+                }
+            }
+            if Settings.mirror != "": SettingRow {
+                narrow: root.narrow;
+                title: @tr("Backups kept there");
+                SelectMenu {
+                    width: Theme.setting-control;
+                    label: @tr("Backups kept there");
+                    items: Settings.keep-options;
+                    current: Settings.keep;
+                    picked(index) => { Settings.pick-keep(index); }
+                }
+            }
+        }
+        if Settings.backups.length > 0: Rectangle { height: Theme.space-s; }
+        if Settings.backups.length > 0: SectionHead { text: @tr("Backups in the second location"); }
+        if Settings.backups.length > 0: RowList {
+            for backup[index] in Settings.backups: VerticalLayout {
+                if Settings.all-backups || index < 5: ListRow {
+                    icon: Icons.doc;
+                    title: backup.name;
+                    meta: backup.size;
+                    inert: true;
+                    VerticalLayout {
+                        alignment: center;
+                        Button { text: @tr("Restore"); label: @tr("Restore {}", backup.name); kind: secondary; clicked => { Settings.ask-backup(index); } }
+                    }
+                }
+            }
+        }
+        if Settings.backups.length > 5: ShowAll { count: Settings.backups.length; all: Settings.all-backups; icon: Icons.chev; toggle => { Settings.all-backups = !Settings.all-backups; } }
+    }
+}
+
+component Export inherits VerticalLayout {
+    in property <bool> narrow;
+    // The export buttons are long: beside them the text would get a sliver.
+    property <bool> stacked: root.narrow || self.width < Theme.settings-width;
+    spacing: Theme.space-s;
+    SettingCard {
+        SettingRow {
+            first: true;
+            narrow: root.stacked;
+            title: @tr("Export everything");
+            hint: @tr("All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it.");
+            Button { icon: Icons.download; text: @tr("Export everything as ZIP …"); kind: secondary; clicked => { Settings.ask-zip(); } }
+        }
+    }
+    Rectangle { height: Theme.space-s; }
+    SectionHead { text: @tr("App profile"); }
+    Hint { text: @tr("Share categories, bank profiles with rules, overview cards and settings as a file, or take them into another workspace. Accounts and transactions are never included."); }
+    SettingCard {
+        SettingRow {
+            first: true;
+            narrow: root.narrow;
+            title: @tr("Export profile");
+            hint: @tr("Which parts go into the file?");
+            Button { text: @tr("Export profile …"); kind: secondary; clicked => { Settings.ask-profile(); } }
+        }
+        SettingRow {
+            narrow: root.narrow;
+            title: @tr("Import profile");
+            hint: @tr("Existing categories and bank profiles with the same name stay unchanged.");
+            Button { text: @tr("Import profile …"); kind: secondary; clicked => { Settings.read-profile(); } }
+        }
+    }
+}
+
+component Shortcuts inherits SettingCard {
+    property <string> ctrl: Settings.mac ? "⌘" : @tr("Ctrl");
+    for shortcut[index] in [
+        { text: @tr("New transaction"), keys: [root.ctrl, "N"] },
+        { text: @tr("Undo"), keys: [root.ctrl, "Z"] },
+        { text: @tr("Redo"), keys: [root.ctrl, "Y"] },
+        { text: @tr("Redo"), keys: [root.ctrl, @tr("Shift"), "Z"] },
+        { text: @tr("Save the dialog"), keys: [@tr("Enter")] },
+        { text: @tr("Save a transaction"), keys: [root.ctrl, @tr("Enter")] },
+        { text: @tr("Close the dialog"), keys: [@tr("Esc")] },
+    ]: SettingRow {
+        first: index == 0;
+        title: shortcut.text;
+        KeyCaps { keys: shortcut.keys; }
+    }
+}
+
+component About inherits VerticalLayout {
+    in property <bool> narrow;
+    spacing: Theme.space-m;
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        Mark { }
+        VerticalLayout {
+            alignment: center;
+            Title { text: "Folio"; min-width: 0; }
+            Caption { text: @tr("Version {} · Local, no network.", Main.version); min-width: 0; }
+        }
+    }
+    SettingCard {
+        SettingRow {
+            first: true;
+            narrow: root.narrow;
+            title: @tr("Open-source licenses");
+            hint: @tr("Folio is licensed under the Apache License 2.0 and comes without any warranty. It builds on {} open-source components by other authors.", Settings.components);
+            Button { text: @tr("Show licenses"); kind: secondary; clicked => { Settings.show-licenses(); } }
+        }
+        SettingRow {
+            narrow: root.narrow;
+            title: @tr("Source code");
+            hint: @tr("The source of this version, as a download with every release.");
+            Caption { text: "folio-" + Main.version + "-source.tar.gz"; vertical-alignment: center; wrap: no-wrap; }
+        }
+        SettingRow {
+            narrow: root.narrow;
+            title: @tr("User interface");
+            hint: @tr("The user interface of Folio is built with Slint.");
+            HorizontalLayout { alignment: start; SlintBadge { } }
+        }
+    }
+    Caption { text: "Folio · Copyright © 2026 dombyte"; min-width: 0; }
+}
+
+export component SettingsPage inherits VerticalLayout {
+    // The page's width.
+    in property <length> available;
+    property <bool> beside: root.available >= Theme.break-settings;
+    property <length> content: min(Theme.settings-width, root.beside ? root.available - Theme.settings-nav - Theme.space-xl : root.available);
+    property <bool> narrow: root.available < Theme.break-setting-row;
+    property <[{section: SettingsSection, icon: image, text: string}]> sections: [
+        { section: SettingsSection.appearance, icon: Icons.paint, text: @tr("Appearance") },
+        { section: SettingsSection.workspace, icon: Icons.workspace, text: @tr("Workspace") },
+        { section: SettingsSection.backups, icon: Icons.undo, text: @tr("Versions and backups") },
+        { section: SettingsSection.export, icon: Icons.download, text: @tr("Export and app profile") },
+        { section: SettingsSection.shortcuts, icon: Icons.keyboard, text: @tr("Keyboard shortcuts") },
+        { section: SettingsSection.about, icon: Icons.info, text: @tr("About Folio") },
+    ];
+    spacing: Theme.space-m;
+    if !root.beside: row := Flickable {
+        height: Theme.control;
+        min-width: 0;
+        content-width: max(self.width, tabs.preferred-width);
+        TouchArea {
+            width: row.content-width;
+            // A mouse wheel moves the row sideways, or the last sections could not be reached with it.
+            scroll-event(event) => {
+                if row.content-width <= row.width {
+                    return reject;
+                }
+                row.content-x = clamp(row.content-x + event.delta-x + event.delta-y, row.width - row.content-width, 0);
+                accept
+            }
+            tabs := HorizontalLayout {
+                alignment: start;
+                spacing: Theme.space-xs;
+                for entry in root.sections: VerticalLayout {
+                    NavItem {
+                        icon: entry.icon;
+                        text: entry.text;
+                        current: Settings.section == entry.section;
+                        clicked => { Settings.show(entry.section); }
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-xl;
+        if root.beside: VerticalLayout {
+            width: Theme.settings-nav;
+            alignment: start;
+            spacing: Theme.space-xs / 2;
+            for entry in root.sections: VerticalLayout {
+                    NavItem {
+                    icon: entry.icon;
+                    text: entry.text;
+                    current: Settings.section == entry.section;
+                    clicked => { Settings.show(entry.section); }
+                }
+            }
+        }
+        VerticalLayout {
+            width: root.content;
+            alignment: start;
+            spacing: Theme.space-s;
+            SectionHead {
+                text: Settings.section == SettingsSection.appearance ? @tr("Appearance")
+                    : Settings.section == SettingsSection.workspace ? @tr("Workspace")
+                    : Settings.section == SettingsSection.backups ? @tr("Versions and backups")
+                    : Settings.section == SettingsSection.export ? @tr("Export and app profile")
+                    : Settings.section == SettingsSection.shortcuts ? @tr("Keyboard shortcuts")
+                    : @tr("About Folio");
+            }
+            if Settings.section == SettingsSection.appearance: Appearance { narrow: root.narrow; }
+            if Settings.section == SettingsSection.workspace: WorkspaceSection { narrow: root.narrow; }
+            if Settings.section == SettingsSection.backups: Backups { narrow: root.narrow; }
+            if Settings.section == SettingsSection.export: Export { narrow: root.narrow; }
+            if Settings.section == SettingsSection.shortcuts: Shortcuts { }
+            if Settings.section == SettingsSection.about: About { narrow: root.narrow; }
+        }
+    }
+}

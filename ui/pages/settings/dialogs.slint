@@ -1,0 +1,94 @@
+import { Theme, Caption, Body, Title, Button, ButtonKind, Switch, Dialog, FormDialog, ReaderDialog, Icons } from "../../design/index.slint";
+import { Problem } from "../gate/shared.slint";
+import { Main } from "../shell/state.slint";
+import { Settings, SettingsDialog } from "state.slint";
+
+export component RestoreVersionDialog inherits FormDialog {
+    title: @tr("Go back to this version?");
+    hint: @tr("The workspace returns to its state of {}. The current state is kept as a version of its own.", Settings.target);
+    save-text: @tr("Restore");
+    save-enabled: !Settings.saving;
+    dismissed => { Settings.cancel(); }
+    save => { Settings.restore-version(); }
+    Problem { }
+}
+
+export component RemoveMirrorQuestion inherits FormDialog {
+    title: @tr("Remove the second location?");
+    save-text: @tr("Remove");
+    dismissed => { Settings.cancel(); }
+    save => { Settings.remove-mirror(); }
+    Body { text: @tr("No more backups are written there. The existing ones stay."); min-width: 0; }
+}
+
+export component ExportZipDialog inherits FormDialog {
+    title: @tr("Export everything as ZIP");
+    hint: @tr("All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it.");
+    save-text: @tr("Export");
+    dismissed => { Settings.cancel(); }
+    save => {
+        Settings.export-zip(@tr("Export"),
+            [@tr("Date"), @tr("Account"), @tr("Type"), @tr("Amount"), @tr("Currency"), @tr("Description"), @tr("Category"), @tr("csv" => "Counterparty"), @tr("IBAN"), @tr("ID"), @tr("Reverses")],
+            [@tr("kind" => "Income"), @tr("Expense"), @tr("Transfer")]);
+    }
+}
+
+/// One part of the app profile.
+component Part inherits VerticalLayout {
+    in property <string> title;
+    in property <string> hint;
+    in property <bool> on;
+    callback toggled();
+    Switch { text: root.title; checked: root.on; toggled => { root.toggled(); } }
+    Caption { text: root.hint; min-width: 0; }
+}
+
+export component ProfileDialog inherits FormDialog {
+    title: Settings.importing ? @tr("Import profile") : @tr("Export profile");
+    hint: Settings.importing ? @tr("Which parts should be taken over? Existing categories and bank profiles with the same name stay unchanged.")
+        : @tr("Which parts go into the file? Accounts, transactions and paths are never included.");
+    save-text: Settings.importing ? @tr("Import") : @tr("Export");
+    save-enabled: !Settings.saving && ((Settings.has-categories && Settings.with-categories) || (Settings.has-banks && Settings.with-banks)
+        || (Settings.has-overview && Settings.with-overview) || (Settings.has-settings && Settings.with-settings));
+    dismissed => { Settings.cancel(); }
+    save => { Settings.apply-profile(@tr("App profile.json")); }
+    if Settings.has-categories: Part {
+        title: @tr("Categories");
+        hint: @tr("The category list, without transactions");
+        on: Settings.with-categories;
+        toggled => { Settings.with-categories = !Settings.with-categories; }
+    }
+    if Settings.has-banks: Part {
+        title: @tr("Bank profiles and rules");
+        hint: @tr("How your banks’ files are read and sorted");
+        on: Settings.with-banks;
+        toggled => { Settings.with-banks = !Settings.with-banks; }
+    }
+    if Settings.has-overview: Part {
+        title: @tr("Overview cards");
+        hint: @tr("Their arrangement and your own cards, without accounts");
+        on: Settings.with-overview;
+        toggled => { Settings.with-overview = !Settings.with-overview; }
+    }
+    if Settings.has-settings: Part {
+        title: @tr("Settings");
+        hint: @tr("Theme, language and date format");
+        on: Settings.with-settings;
+        toggled => { Settings.with-settings = !Settings.with-settings; }
+    }
+}
+
+export component LicenseList inherits ReaderDialog {
+    title: @tr("Open-source licenses");
+    entries: Settings.licenses;
+    picked(index) => { Settings.pick-license(index); }
+    dismissed => { Settings.cancel(); }
+}
+
+export component LicenseText inherits ReaderDialog {
+    title: Settings.license >= 0 ? Settings.licenses[Settings.license].name : "";
+    back-label: @tr("All licenses");
+    blocks: Settings.license-text;
+    back => { Settings.pick-license(-1); }
+    dismissed => { Settings.cancel(); }
+}

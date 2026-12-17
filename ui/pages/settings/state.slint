@@ -1,0 +1,100 @@
+import { TextBlock, LicenseRow } from "../../design/index.slint";
+
+// What the settings show. Theme and language are the start screens' (`Gate`); Rust passes values and codes.
+
+export enum SettingsSection { appearance, workspace, backups, export, shortcuts, about }
+
+export enum SettingsDialog { none, licenses, restore-version, restore-backup, export-zip, profile, remove-mirror }
+
+export enum BackupsState { loading, ready, failed }
+
+// `reason`: 0 automatic, 1 by hand, 2 before an import, 3 before an import rollback, 4 before merging categories,
+// 5 before deleting an account, 6 before going back to a version, 7 before an update.
+export struct VersionRow { when: string, reason: int, size: string }
+
+export struct BackupRow { name: string, size: string }
+
+export enum DataCheck { idle, running, ok }
+
+export { LicenseRow }
+
+export global Settings {
+    in-out property <SettingsSection> section;
+    in-out property <SettingsDialog> dialog;
+    // Today in each date style, and the one in use.
+    in property <[string]> date-styles;
+    in property <int> date-style;
+    // Shortcuts name the Command key.
+    in property <bool> mac;
+    in property <DataCheck> check;
+    in property <bool> saving;
+    in property <int> components;
+    in property <[LicenseRow]> licenses;
+    // -1 the list, else the picked row of `licenses`; the first is Folio.
+    in property <int> license: -1;
+    in property <[TextBlock]> license-text;
+
+    in property <BackupsState> backups-state;
+    in property <string> error;
+    in property <[VersionRow]> versions;
+    // The second location; empty if none is set. `reachable`: its folder is there.
+    in property <string> mirror;
+    in property <bool> reachable;
+    in property <[BackupRow]> backups;
+    in-out property <bool> all-versions;
+    in-out property <bool> all-backups;
+    // With every version, daily, weekly, only by hand.
+    in property <int> frequency;
+    in property <[string]> keep-options;
+    in property <int> keep;
+    // What a question is about: a version's time or a backup's name.
+    in property <string> target;
+
+    callback show-backups();
+    callback save-version();
+    callback choose-mirror();
+    callback ask-remove-mirror();
+    callback remove-mirror();
+    callback back-up();
+    callback pick-frequency(int);
+    callback pick-keep(int);
+    callback ask-version(int);
+    callback restore-version();
+    callback ask-backup(int);
+
+    public function show(section: SettingsSection) {
+        self.section = section;
+        if section == SettingsSection.backups { self.show-backups(); }
+    }
+
+    // The app profile's parts: which are picked, and which an imported file brings.
+    in property <bool> importing;
+    in-out property <bool> with-categories;
+    in-out property <bool> with-banks;
+    in-out property <bool> with-overview;
+    in-out property <bool> with-settings;
+    in property <bool> has-categories;
+    in property <bool> has-banks;
+    in property <bool> has-overview;
+    in property <bool> has-settings;
+
+    // Only when Folio runs from an AppImage: whether it can be added to the app menu (or its copy there updated),
+    // and whether it can be removed from it.
+    in property <bool> menu-add;
+    in property <bool> menu-remove;
+    callback add-to-menu();
+    callback remove-from-menu();
+    callback ask-zip();
+    // The word after the workspace's name, the CSV's column titles and kinds.
+    callback export-zip(string, [string], [string]);
+    callback ask-profile();
+    callback read-profile();
+    callback apply-profile(string);
+
+    callback pick-date-style(int);
+    callback cancel();
+    callback check-data();
+    callback close-workspace();
+    callback show-licenses();
+    callback pick-license(int);
+}
