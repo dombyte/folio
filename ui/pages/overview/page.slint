@@ -1,0 +1,214 @@
+import { PeriodNames } from "../shared/periods.slint";
+import { Theme, Icons, Body, Caption, Title, Button, ButtonKind, MenuButton, Card, Icon, Meter, Spinner, Callout, Tone, Totals, DragGhost, Eyebrow, LoadFailed } from "../../design/index.slint";
+import { Importer } from "../import/state.slint";
+import { Main, Page } from "../shell/state.slint";
+import { Overview, OverviewState } from "state.slint";
+import { Board, Cards, HiddenCard } from "cards.slint";
+
+export component PeriodPicker inherits MenuButton {
+    private property <[string]> names: PeriodNames.all;
+    text: root.names[Overview.period];
+    label: @tr("Period: {}", self.text);
+    icon: Icons.calendar;
+    kind: secondary;
+    chevron: true;
+    fixed: root.names;
+    current: Overview.period;
+    picked(index) => { Overview.pick-period(index); }
+}
+
+/// The period of the page, or what ends arranging its cards.
+export component OverviewActions inherits HorizontalLayout {
+    in property <bool> narrow;
+    spacing: Theme.space-s;
+    if !Overview.customizing: PeriodPicker { }
+    if root.narrow && Overview.customizing: Rectangle { horizontal-stretch: 1; }
+    if !Overview.customizing: Button {
+        width: Theme.control;
+        icon: Icons.edit;
+        label: @tr("Customize overview");
+        hint: @tr("Customize overview");
+        kind: secondary;
+        clicked => {
+            Overview.customizing = true;
+        }
+    }
+    if Overview.customizing: Button { text: @tr("Add card"); icon: Icons.plus; kind: secondary; enabled: !Overview.full; clicked => { Overview.add-card(); } }
+    if Overview.customizing: Button { text: @tr("Standard"); kind: ghost; clicked => { Overview.standard-cards(); } }
+    if Overview.customizing: Button {
+        text: @tr("Done");
+        clicked => {
+            Overview.customizing = false;
+            Main.keys-wanted += 1;
+        }
+    }
+    // Without something that stretches, this row would set the width of the whole page.
+    if root.narrow && !Overview.customizing: Rectangle { horizontal-stretch: 1; }
+}
+
+// One of the first steps; the next page that does it is opened from here.
+component Step inherits HorizontalLayout {
+    in property <int> step;
+    in property <bool> done;
+    property <string> title: step == 0 ? @tr("Add an account") : step == 1 ? @tr("Import a statement") : step == 2 ? @tr("Choose categories")
+        : step == 3 ? @tr("Add rules") : @tr("Choose a second backup location");
+    property <string> hint: step == 0 ? @tr("Checking, card, savings or cash") : step == 1 ? @tr("Bank profile from your CSV file")
+        : step == 2 ? @tr("from suggestions or your own") : step == 3 ? @tr("sort imports automatically") : @tr("e.g. a USB stick or NAS");
+    spacing: Theme.space-m;
+    VerticalLayout {
+        alignment: center;
+        Rectangle {
+            width: Theme.chip;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: root.done ? Theme.pos : Theme.track;
+            if root.done: Icon { source: Icons.check; colorize: Theme.on-accent; width: Theme.icon-chip; height: self.width; }
+            if !root.done: Caption { text: root.step + 1; width: 100%; height: 100%; horizontal-alignment: center; vertical-alignment: center; }
+        }
+    }
+    VerticalLayout {
+        horizontal-stretch: 1;
+        Body { text: root.title; font-weight: Theme.semibold; min-width: 0; }
+        Caption { text: root.hint; wrap: word-wrap; min-width: 0; }
+    }
+    VerticalLayout {
+        alignment: center;
+        if root.done: Caption { text: @tr("Done"); color: Theme.pos; font-weight: Theme.semibold; }
+        if !root.done: Button {
+            text: @tr("Set up");
+            label: @tr("Set up: {}", root.title);
+            kind: secondary;
+            clicked => {
+                Main.go(root.step == 0 ? Page.accounts : root.step == 2 ? Page.categories : root.step == 4 ? Page.settings : Page.imports);
+                // The rules live with the bank profiles.
+                if root.step == 1 || root.step == 3 { Importer.pick-tab(root.step == 3 ? 1 : 0); }
+            }
+        }
+    }
+}
+
+export component OverviewPage inherits VerticalLayout {
+    in property <bool> narrow;
+    // The width the cards share.
+    in property <length> available;
+    property <int> columns: root.available >= Theme.break-cards ? 2 : root.available >= Theme.break-cards-narrow ? 1 : 0;
+    // The first step still open.
+    property <int> next: !Overview.steps[0] ? 0 : !Overview.steps[1] ? 1 : !Overview.steps[2] ? 2 : !Overview.steps[3] ? 3 : 4;
+    changed columns => {
+        Overview.slim = self.columns == 0;
+        Overview.set-columns(self.columns);
+    }
+    init => {
+        Overview.slim = self.columns == 0;
+        Overview.set-columns(self.columns);
+    }
+    spacing: Theme.space-m;
+    if root.narrow && Overview.state == OverviewState.ready && !Overview.empty: OverviewActions { narrow: true; }
+    if Overview.state == OverviewState.ready && !Overview.empty && Overview.customizing: Caption {
+        text: @tr("Drag a card by its grip to move it and by the bottom-right corner to resize it; the eye hides it. The dots open its settings. Kept in this workspace.");
+        wrap: word-wrap;
+        min-width: 0;
+    }
+    if Overview.state == OverviewState.loading: HorizontalLayout {
+        alignment: center;
+        padding: Theme.space-xl;
+        Spinner { }
+    }
+    if Overview.state == OverviewState.failed: LoadFailed { error: Overview.error; retry => { Overview.shown(); } }
+    if Overview.state == OverviewState.ready && Overview.empty: Card {
+        Eyebrow { name: @tr("Get started"); }
+        Title { text: @tr("Set up your workspace"); min-width: 0; }
+        Body { text: @tr("Complete these steps to see your overview."); color: Theme.mut; min-width: 0; }
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Meter { fraction: Overview.steps-done / 5; }
+            }
+            Caption { text: @tr("{0} of {1}", Overview.steps-done, 5); }
+        }
+        for done[step] in Overview.steps: Step { step: step; done: done; }
+    }
+    if Overview.state == OverviewState.ready && !Overview.empty && !Overview.steps-hidden && Overview.steps-done < 5: Card {
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                Caption { text: @tr("{0} of {1} set up. Next:", Overview.steps-done, 5); wrap: word-wrap; min-width: 0; }
+                Step { step: root.next; done: false; }
+            }
+            VerticalLayout {
+                alignment: start;
+                Button { width: Theme.control; icon: Icons.x; label: @tr("Dismiss"); kind: ghost; clicked => { Overview.dismiss-steps(); } }
+            }
+        }
+    }
+    if Overview.state == OverviewState.ready && Overview.empty && Overview.currencies == 0: Totals {
+        narrow: root.columns == 0;
+        items: [
+            { label: @tr("Net worth"), value: Overview.zero },
+            { label: @tr("Income"), value: Overview.zero },
+            { label: @tr("Expenses"), value: Overview.zero },
+            { label: @tr("Savings rate"), value: "–" },
+        ];
+    }
+    // While arranging, this takes the pointer for all handles.
+    if Overview.state == OverviewState.ready: area := TouchArea {
+        enabled: Overview.customizing;
+        mouse-cursor: Overview.dragged >= 0 || Overview.handle == 1 ? MouseCursor.move
+            : Overview.resized >= 0 || Overview.handle == 2 ? MouseCursor.ew-resize : MouseCursor.default;
+        function at() {
+            Overview.pointer-x = self.absolute-position.x + self.mouse-x;
+            Overview.pointer-y = self.absolute-position.y + self.mouse-y;
+        }
+        function release(keep: bool) {
+            if Overview.dragged >= 0 || Overview.resized >= 0 {
+                Overview.dragged = -1;
+                Overview.resized = -1;
+                Overview.drop-card(keep);
+            }
+        }
+        // No handle stays marked once the pointer has left the cards.
+        changed has-hover => {
+            if !self.has-hover && !self.pressed {
+                Overview.pointer-x = 0;
+                Overview.pointer-y = 0;
+            }
+        }
+        pointer-event(event) => {
+            if event.kind == PointerEventKind.move {
+                self.at();
+                if Overview.resized >= 0 {
+                    Overview.drag-width(Overview.resized, (Overview.pointer-x - Overview.size-from) / Overview.size-sixth);
+                }
+            } else if event.kind == PointerEventKind.down && event.button == PointerEventButton.left {
+                self.at();
+                Overview.moved-x = Overview.pointer-x;
+                Overview.moved-y = Overview.pointer-y;
+                Overview.presses += 1;
+            } else if event.kind == PointerEventKind.up {
+                self.release(true);
+            } else if event.kind == PointerEventKind.cancel {
+                self.release(false);
+            }
+        }
+        VerticalLayout {
+            Board { sized: root.columns == 2; }
+        }
+        if Overview.dragged >= 0: DragGhost {
+            x: Overview.pointer-x - area.absolute-position.x - Overview.grab-x;
+            y: Overview.pointer-y - area.absolute-position.y - Overview.grab-y;
+            width: Overview.lift-width;
+            height: Overview.lift-height;
+            text: Overview.dragged-name;
+        }
+    }
+    if Overview.state == OverviewState.ready && Overview.customizing: HorizontalLayout {
+        spacing: Theme.space-s;
+        alignment: start;
+        Caption { text: @tr("Hidden:"); vertical-alignment: center; }
+        if Overview.hidden.length == 0: Caption { text: @tr("hidden" => "nothing"); vertical-alignment: center; height: Theme.control; }
+        for hidden in Overview.hidden: HiddenCard { card: hidden.card; name: hidden.name; }
+    }
+}

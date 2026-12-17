@@ -1,0 +1,159 @@
+import { PeriodNames } from "../shared/periods.slint";
+import { FormDialog, Segmented, SelectMenu, Labelled, Checkbox, Field, Card, Caption, Spinner, ChoiceCheck } from "../../design/index.slint";
+import { Main } from "../shell/state.slint";
+import { Overview } from "state.slint";
+import { Cards, Custom } from "cards.slint";
+
+/// What one card counts and how it looks. Only what applies to it is offered; "Done" keeps it.
+// A box of what a card counts; the settings decide whether it may be changed.
+component Choice inherits Checkbox {
+    in property <ChoiceCheck> data;
+    in property <int> list;
+    in property <int> at;
+    text: root.data.text;
+    checked: root.data.on;
+    fixed: root.data.fixed;
+    asks: true;
+    toggled => { Overview.toggle-choice(root.list, root.at); }
+}
+
+component PeriodChoice inherits Labelled {
+    label: @tr("Period");
+    SelectMenu {
+        label: @tr("Period");
+        fixed: PeriodNames.or-page;
+        current: Overview.settings.own;
+        picked(index) => { Overview.set-option(0, index); }
+    }
+}
+
+export component CardSettings inherits FormDialog {
+    property <int> card: Overview.settings.card;
+    title: @tr("{}: card settings", Cards.name(self.card));
+    save-text: @tr("Done");
+    save => { Overview.save-card(); }
+    dismissed => { Overview.configuring = -1; }
+    if root.card <= 5: PeriodChoice { }
+    if Overview.settings.currencies.length > 0: Labelled {
+        label: @tr("Currencies");
+        Segmented {
+            label: @tr("Currencies");
+            options: [@tr("One card each"), @tr("All in one card")];
+            current: Overview.settings.together ? 1 : 0;
+            picked(index) => { Overview.set-option(1, index); }
+        }
+        for choice[index] in Overview.settings.currencies: Choice { data: choice; list: 0; at: index; }
+    }
+    if root.card == 4 || root.card == 5: Labelled {
+        label: @tr("Chart type");
+        Segmented {
+            label: @tr("Chart type");
+            options: [@tr("Bars"), root.card == 4 ? @tr("Lines") : @tr("Ring")];
+            current: Overview.settings.other-look ? 1 : 0;
+            picked(index) => { Overview.set-option(2, index); }
+        }
+    }
+    if root.card == 5 || root.card == 6: Labelled {
+        label: root.card == 5 ? @tr("Categories shown") : @tr("Rows");
+        Segmented {
+            label: root.card == 5 ? @tr("Categories shown") : @tr("Rows");
+            options: root.card == 5 ? ["5", "8"] : ["5", "10"];
+            current: Overview.settings.more ? 1 : 0;
+            picked(index) => { Overview.set-option(3, index); }
+        }
+    }
+    if root.card == 7: Labelled {
+        label: @tr("Shows");
+        Segmented {
+            label: @tr("Shows");
+            options: [@tr("Both"), @tr("Budgets"), @tr("Savings goals")];
+            current: Overview.settings.plan;
+            picked(index) => { Overview.set-option(4, index); }
+        }
+    }
+    if Overview.settings.accounts.length > 0: Labelled {
+        label: @tr("Accounts counted");
+        for choice[index] in Overview.settings.accounts: Choice { data: choice; list: 1; at: index; }
+    }
+    if Overview.settings.categories.length > 0: Labelled {
+        label: @tr("Categories counted");
+        for choice[index] in Overview.settings.categories: Choice { data: choice; list: 2; at: index; }
+    }
+}
+
+/// A card of the user's own: added, or changed and removed again.
+export component CustomCardDialog inherits FormDialog {
+    title: Overview.settings.adding ? @tr("Add card") : @tr("{}: card settings", Overview.settings.name);
+    hint: @tr("Balance counts accounts; income, expenses and net count accounts or categories. A ring splits the figure by category (or by account for a balance).");
+    save-text: Overview.settings.adding ? @tr("Add card") : @tr("Done");
+    save-enabled: Overview.settings.valid;
+    extra-text: Overview.settings.adding ? "" : @tr("Remove card");
+    save => { Overview.save-card(); }
+    extra => { Overview.remove-card(); }
+    dismissed => { Overview.configuring = -1; }
+    Field {
+        label: @tr("Name");
+        autofocus: true;
+        text: Overview.settings.name;
+        edited(name) => { Overview.set-name(name); }
+    }
+    Labelled {
+        label: @tr("Shows");
+        Segmented {
+            label: @tr("Shows");
+            options: [@tr("Balance"), @tr("Income"), @tr("Expenses"), @tr("Net")];
+            current: Overview.settings.shows;
+            picked(index) => { Overview.set-option(5, index); }
+        }
+    }
+    if Overview.settings.currency-codes.length > 1: Labelled {
+        label: @tr("Currency");
+        SelectMenu {
+            label: @tr("Currency");
+            fixed: Overview.settings.currency-codes;
+            current: Overview.settings.currency;
+            picked(index) => { Overview.set-option(8, index); }
+        }
+    }
+    Labelled {
+        label: @tr("Measure");
+        // A balance is of accounts only.
+        if Overview.settings.shows != 0: Segmented {
+            label: @tr("Measure");
+            options: [@tr("Accounts"), @tr("Categories")];
+            current: Overview.settings.by-category ? 1 : 0;
+            picked(index) => { Overview.set-option(6, index); }
+        }
+        for choice[index] in Overview.settings.accounts: Choice { data: choice; list: 1; at: index; }
+        for choice[index] in Overview.settings.categories: Choice { data: choice; list: 2; at: index; }
+        if Overview.settings.by-category && !Overview.settings.valid: Caption { text: @tr("Pick at least one category and give the card a name."); wrap: word-wrap; min-width: 0; }
+    }
+    Labelled {
+        label: @tr("Chart type");
+        Segmented {
+            label: @tr("Chart type");
+            options: [@tr("Value"), @tr("With line"), @tr("Bars"), @tr("Ring")];
+            // A net has both signs, which a ring cannot show.
+            last: Overview.settings.shows == 3 ? 2 : 3;
+            current: Overview.settings.style;
+            picked(index) => { Overview.set-option(7, index); }
+        }
+    }
+    PeriodChoice { }
+    Labelled {
+        label: @tr("Width");
+        Segmented {
+            label: @tr("Width");
+            options: [@tr("width" => "Narrow"), @tr("width" => "Half"), @tr("width" => "Full")];
+            current: Overview.settings.width;
+            picked(index) => { Overview.set-option(9, index); }
+        }
+    }
+    Labelled {
+        label: @tr("Preview");
+        Card {
+            if Overview.settings.preview.length == 0: Spinner { }
+            for data in Overview.settings.preview: Custom { data: data; }
+        }
+    }
+}

@@ -1,0 +1,205 @@
+import { TxRow } from "../shared/types.slint";
+import { BarPair, ChartTick, ChoiceCheck, LinePlot, Slice } from "../../design/index.slint";
+
+// What the overview shows. Rust passes values, codes, formatted numbers and chart shapes, never texts.
+
+export enum OverviewState { loading, ready, failed }
+
+// `kind`: 0 checking, 1 credit card, 2 savings, 3 cash.
+export struct OverviewTile { id: string, name: string, kind: int, amount: string, negative: bool }
+
+export struct OverviewWorth {
+    amount: string,
+    // Income less expenses of the period; `tone` 0 plain, 1 positive, 2 negative.
+    change: string,
+    tone: int,
+    accounts: int,
+    // The balance day by day.
+    plot: LinePlot,
+    // The accounts of this currency.
+    tiles: [OverviewTile],
+}
+
+
+// `change`: percent against the stretch before, empty without one.
+export struct OverviewKpi { value: string, change: string, good: bool, plot: LinePlot }
+
+// Empty without income.
+export struct OverviewRate { currency: string, value: string, plot: LinePlot }
+
+// The lines through the columns' values; empty to show columns.
+export struct OverviewFlow { currency: string, empty: bool, columns: [BarPair], ticks: [ChartTick], first-line: string, second-line: string, zero: float }
+
+// `kind`: 0 a category, 1 no category, 2 all the smaller ones.
+export struct OverviewShare { id: string, kind: int, name: string, amount: string, fraction: float, coloured: bool, color: color }
+
+export struct OverviewSpending { currency: string, rows: [OverviewShare], ring: bool, slices: [Slice], total: string }
+
+export struct OverviewGoal { name: string, saved: string, target: string, fraction: float }
+
+// A card of the user's own. `shows`: 0 balance, 1 income, 2 expenses, 3 net; `style`: 0 the value, 1 a line in
+// `plot`, 2 columns in `flow`, 3 a ring in `spending`. `period` as `PeriodNames`.
+export struct OverviewCustom {
+    shows: int,
+    style: int,
+    period: int,
+    amount: string,
+    tone: int,
+    // Against the period before: an amount for a balance, a percentage for income and expenses; else empty.
+    change: string,
+    change-tone: int,
+    plot: LinePlot,
+    flow: OverviewFlow,
+    spending: OverviewSpending,
+}
+
+export struct OverviewHidden { card: int, name: string }
+
+// This month's budgets; `worst` is the category furthest over.
+export struct OverviewBudgets { month: int, count: int, over: int, worst: string, excess: string }
+
+// A card by its number. `present`: it is on the page, in row `row`, `span` sixths of six wide as laid out, after
+// `index` cards and their `before` sixths of the row's `count` cards and `total` sixths. `set-span` is the width
+// as chosen, `period` what it counts (as `PeriodNames`). With several `frames`, each shows the currency in `codes`.
+// `plan`: what the plan card shows, 0 both, 1 budgets, 2 goals.
+export struct OverviewCard {
+    card: int,
+    present: bool,
+    row: int,
+    index: int,
+    count: int,
+    before: int,
+    total: int,
+    span: int,
+    set-span: int,
+    period: int,
+    frames: int,
+    codes: [string],
+    plan: int,
+    // A card of the user's own: its place in `customs` (-1 a standard one) and its name.
+    custom: int,
+    name: string,
+    // Where its row starts, without the gaps above, and how tall it is.
+    top: length,
+    tall: length,
+}
+
+// The card being set up: `own` its period (0 the page's, then as `PeriodNames`). A list without entries is not
+// offered by this card.
+export struct OverviewSettings {
+    card: int,
+    own: int,
+    together: bool,
+    other-look: bool,
+    more: bool,
+    plan: int,
+    currencies: [ChoiceCheck],
+    accounts: [ChoiceCheck],
+    categories: [ChoiceCheck],
+    // The rest is for the user's own cards; `width` 0 narrow, 1 half, 2 full. `preview` holds one, once read.
+    adding: bool,
+    name: string,
+    shows: int,
+    by-category: bool,
+    style: int,
+    width: int,
+    currency: int,
+    currency-codes: [string],
+    valid: bool,
+    preview: [OverviewCustom],
+}
+
+export global Overview {
+    in property <OverviewState> state;
+    // What the system reported when reading failed.
+    in property <string> error;
+    // As `PeriodNames`.
+    in property <int> period: 2;
+    // No transaction yet.
+    in property <bool> empty;
+    // Account, import, categories, rules, second backup location.
+    in property <[bool]> steps;
+    in property <int> steps-done;
+    in property <bool> steps-hidden;
+    in property <int> currencies;
+    // Nothing, as an amount.
+    in property <string> zero;
+    // Every card at the place of its number, so a card that moves stays the same one on screen.
+    in property <[OverviewCard]> places;
+    // The rows of cards, and their heights added up.
+    in property <int> rows;
+    in property <length> stacked;
+    // How tall a card would be on its own.
+    callback measured(int, length);
+    // Cards taken off the page, by number.
+    in property <[OverviewHidden]> hidden;
+    in-out property <bool> customizing;
+    // The page has room for one card a row only.
+    in-out property <bool> slim;
+    // The card held by its grip or by its corner (-1 none) while the pointer is down; the others make room at once.
+    in-out property <int> dragged: -1;
+    in-out property <int> resized: -1;
+    // Where the pointer is in the window, how often it went down, and where it was when the cards last made room.
+    in-out property <length> pointer-x;
+    in-out property <length> pointer-y;
+    in-out property <int> presses;
+    in-out property <length> moved-x;
+    in-out property <length> moved-y;
+    // Where the resized card starts and how wide a sixth of a row is.
+    in-out property <length> size-from;
+    in-out property <length> size-sixth;
+    // The handle under the pointer: 1 a grip, 2 a corner.
+    in-out property <int> handle;
+    in property <[OverviewWorth]> worth;
+    in property <[OverviewTile]> tiles;
+    in property <[OverviewKpi]> income;
+    in property <[OverviewKpi]> expenses;
+    in property <[OverviewRate]> rates;
+    in property <[OverviewFlow]> flows;
+    in property <[OverviewSpending]> spending;
+    in property <[TxRow]> recent;
+    in property <[OverviewGoal]> goals;
+    in property <OverviewBudgets> budgets;
+
+    callback shown();
+    callback pick-period(int);
+    // How much room the cards have: 0 one a row, 1 halves take a row, 2 as set.
+    callback set-columns(int);
+    callback dismiss-steps();
+    // Shows a card in the place of another one, or with the width nearest these sixths, until `drop-card` keeps
+    // that (true) or not.
+    callback drag-card(int, int);
+    callback drag-width(int, float);
+    callback drop-card(bool);
+    // One place earlier (-1) or later (1).
+    callback shift-card(int, int);
+    // To the width nearest these sixths; one narrower (-1) or wider (1).
+    callback step-card(int, int);
+    // Takes a card off the page or back on.
+    callback hide-card(int, bool);
+    // The card in the settings dialog, -1 none.
+    in-out property <int> configuring: -1;
+    in property <OverviewSettings> settings;
+    callback configure(int);
+    // 0 period, 1 together, 2 look, 3 more, 4 plan, 5 shows, 6 by category, 7 style, 8 currency, 9 width.
+    callback set-option(int, int);
+    // In 0 currencies, 1 accounts or 2 categories, by place.
+    callback toggle-choice(int, int);
+    callback save-card();
+    callback add-card();
+    callback set-name(string);
+    callback remove-card();
+    // No number is left for another card.
+    in property <bool> full;
+    in property <[OverviewCustom]> customs;
+    in-out property <string> dragged-name;
+    // The lifted card: where it was taken, and how large it is.
+    in-out property <length> grab-x;
+    in-out property <length> grab-y;
+    in-out property <length> lift-width;
+    in-out property <length> lift-height;
+    callback standard-cards();
+    callback open-account(string);
+    callback open-category(string);
+    callback open-transaction(string);
+}

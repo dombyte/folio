@@ -1,0 +1,564 @@
+import { Words } from "../shared/words.slint";
+import { TxRow } from "../shared/types.slint";
+import { PeriodNames } from "../shared/periods.slint";
+import { Theme, Icons, Body, Caption, Title, Display, Button, ButtonKind, Card, LinkButton, Chip, Icon, Dates, TrendChart, PairChart, Meter, Grip, Corner, DragGhost, Donut, Press, Eyebrow } from "../../design/index.slint";
+import { Main, Page } from "../shell/state.slint";
+import { Overview, OverviewWorth, OverviewTile, OverviewKpi, OverviewShare, OverviewCard, OverviewCustom, OverviewSpending } from "state.slint";
+
+// While the cards are arranged, the line with the grip names them instead.
+component CardTitle inherits Eyebrow {
+    in property <bool> kept: !Overview.customizing;
+    visible: root.kept;
+    height: root.kept ? self.preferred-height : 0;
+    wrap: no-wrap;
+    overflow: elide;
+}
+
+// Which currency a figure is in, said only when there are several.
+component Currency inherits Caption {
+    font-weight: Theme.semibold;
+}
+
+component Amount inherits Body {
+    font-size: Theme.text-total;
+    font-weight: Theme.bold;
+    wrap: no-wrap;
+    overflow: elide;
+    min-width: 0;
+}
+
+// A row that leads somewhere.
+component Pressable inherits Rectangle {
+    in property <string> label;
+    in property <string> description;
+    in property <bool> inactive;
+    // Marked from outside.
+    in property <bool> lit;
+    out property <bool> over <=> touch.has-hover;
+    callback clicked();
+    min-width: 0;
+    border-radius: Theme.radius-small;
+    background: root.lit || (!root.inactive && touch.has-hover) ? Theme.nav-hover : transparent;
+    animate background { duration: Theme.motion; }
+    border-width: focus.has-focus ? Theme.focus : 0;
+    border-color: Theme.accent;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-enabled: !root.inactive;
+    accessible-label: root.label;
+    accessible-description: root.description;
+    accessible-action-default => {
+        if !root.inactive { root.clicked(); }
+    }
+    touch := TouchArea {
+        mouse-cursor: root.inactive ? MouseCursor.default : MouseCursor.pointer;
+        clicked => {
+            if !root.inactive { root.clicked(); }
+        }
+    }
+    focus := Press { enabled: !root.inactive; press => { root.clicked(); } }
+    VerticalLayout {
+        padding: Theme.space-xs;
+        @children
+    }
+}
+
+component Tile inherits Rectangle {
+    in property <OverviewTile> tile;
+    property <string> kind: Words.account-kind(tile.kind);
+    background: touch.has-hover ? Theme.nav-hover : Theme.bg;
+    border-color: focus.has-focus ? Theme.accent : Theme.line;
+    border-width: focus.has-focus ? Theme.focus : Theme.stroke;
+    border-radius: Theme.radius-row;
+    forward-focus: focus;
+    accessible-role: AccessibleRole.button;
+    accessible-label: root.tile.name;
+    accessible-description: root.kind + ", " + root.tile.amount;
+    accessible-action-default => { Overview.open-account(root.tile.id); }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { Overview.open-account(root.tile.id); }
+    }
+    focus := Press { press => { Overview.open-account(root.tile.id); } }
+    VerticalLayout {
+        padding: Theme.space-m - Theme.space-xs;
+        alignment: space-between;
+        VerticalLayout {
+            Body { text: root.tile.name; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+            Caption { text: root.kind; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+        }
+        Body { text: root.tile.amount; color: root.tile.negative ? Theme.neg : Theme.fg; font-size: Theme.text-brand; font-weight: Theme.bold; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+    }
+}
+
+// The accounts side by side, as many to a row as fit.
+component Tiles inherits Rectangle {
+    in property <[OverviewTile]> tiles;
+    property <int> columns: max(1, min(root.tiles.length, floor((self.width + Theme.space-s) / (Theme.account-tile + Theme.space-s))));
+    property <length> cell: (self.width - (self.columns - 1) * Theme.space-s) / self.columns;
+    height: root.tiles.length == 0 ? 0 : ceil(root.tiles.length / self.columns) * (Theme.account-tile-height + Theme.space-s) - Theme.space-s;
+    min-width: 0;
+    preferred-width: 0;
+    for tile[index] in root.tiles: Tile {
+        x: mod(index, root.columns) * (root.cell + Theme.space-s);
+        y: floor(index / root.columns) * (Theme.account-tile-height + Theme.space-s);
+        width: root.cell;
+        height: Theme.account-tile-height;
+        tile: tile;
+    }
+}
+
+// `only` is the one currency a frame shows, by place; -1 all of them.
+component Worth inherits VerticalLayout {
+    in property <int> period;
+    in property <int> only;
+    in property <string> title;
+    spacing: Theme.space-s;
+    CardTitle { name: root.title; }
+    for worth[index] in root.only < 0 ? Overview.worth : [Overview.worth[root.only]]: VerticalLayout {
+        spacing: Theme.space-s;
+        if index == 0: Display { text: worth.amount; font-size: root.only >= 0 ? Theme.text-title : Overview.slim ? Theme.text-heading : Theme.text-huge; wrap: no-wrap; overflow: elide; min-width: 0; }
+        if index > 0: Title { text: worth.amount; wrap: no-wrap; overflow: elide; min-width: 0; }
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            alignment: start;
+            Chip {
+                text: Cards.during(root.period, worth.change);
+                ink: worth.tone == 1 ? Theme.pos : worth.tone == 2 ? Theme.neg : Theme.mut;
+            }
+            Caption { text: @tr("{n} account" | "{n} accounts" % worth.accounts); vertical-alignment: center; }
+        }
+        if worth.plot.points.length > 1: TrendChart { name: root.title; plot: worth.plot; tall: index == 0 ? Theme.chart : Theme.chart-small; }
+        if root.only >= 0: Tiles { tiles: worth.tiles; }
+    }
+    if root.only < 0: Tiles { tiles: Overview.tiles; }
+}
+
+component Kpi inherits VerticalLayout {
+    in property <int> period;
+    in property <bool> expenses;
+    in property <int> only;
+    in property <string> title;
+    property <[OverviewKpi]> all: root.expenses ? Overview.expenses : Overview.income;
+    spacing: Theme.space-xs;
+    alignment: start;
+    CardTitle { name: root.title; }
+    for kpi in root.only < 0 ? root.all : [root.all[root.only]]: VerticalLayout {
+        spacing: Theme.space-xs;
+        Amount { text: kpi.value; font-size: Theme.text-title; }
+        if kpi.change != "": Caption {
+            text: Cards.versus(root.period, kpi.change);
+            color: kpi.good ? Theme.pos : Theme.mut;
+            wrap: word-wrap;
+            min-width: 0;
+        }
+        if kpi.plot.points.length > 1: TrendChart { name: root.expenses ? @tr("Expenses") : @tr("Income"); plot: kpi.plot; ink: root.expenses ? Theme.faint : Theme.accent; tall: Theme.chart-small; }
+    }
+}
+
+component Savings inherits VerticalLayout {
+    in property <int> only;
+    in property <string> title;
+    spacing: Theme.space-xs;
+    alignment: start;
+    CardTitle { name: root.title; }
+    for rate in root.only < 0 ? Overview.rates : [Overview.rates[root.only]]: VerticalLayout {
+        if root.only < 0 && Overview.currencies > 1: Currency { text: rate.currency; }
+        Amount { text: rate.value == "" ? "–" : @tr("{} %", rate.value); font-size: Theme.text-title; }
+        Caption { text: rate.value == "" ? @tr("No income in this period.") : @tr("Share of income not spent"); wrap: word-wrap; min-width: 0; }
+        if rate.value != "" && rate.plot.points.length > 1: TrendChart { name: @tr("Savings rate"); plot: rate.plot; tall: Theme.chart-small; }
+    }
+}
+
+component CashFlow inherits VerticalLayout {
+    in property <int> only;
+    in property <string> title;
+    spacing: Theme.space-s;
+    alignment: start;
+    CardTitle { name: root.title; }
+    for flow in root.only < 0 ? Overview.flows : [Overview.flows[root.only]]: VerticalLayout {
+        spacing: Theme.space-xs;
+        if root.only < 0 && Overview.currencies > 1: Currency { text: flow.currency; }
+        if flow.empty: Caption { text: @tr("Nothing in this period."); }
+        if !flow.empty: PairChart { columns: flow.columns; ticks: flow.ticks; first-name: @tr("Income"); second-name: @tr("Expenses"); first-line: flow.first-line; second-line: flow.second-line; }
+    }
+}
+
+component Share inherits Pressable {
+    in property <OverviewShare> share;
+    in property <bool> bar;
+    property <string> name: share.kind == 1 ? @tr("No category") : share.kind == 2 ? @tr("Other") : share.name;
+    property <color> ink: share.coloured ? Theme.category(share.color) : Theme.faint;
+    label: root.name;
+    description: share.amount;
+    // An account in the ring of a balance leads to its transactions.
+    inactive: share.kind != 0 && share.kind != 3;
+    clicked => {
+        if root.share.kind == 3 { Overview.open-account(root.share.id); } else { Overview.open-category(root.share.id); }
+    }
+    VerticalLayout {
+        spacing: Theme.space-s;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            VerticalLayout {
+                alignment: center;
+                Rectangle { width: Theme.space-s; height: self.width; border-radius: self.width / 2; background: root.ink; }
+            }
+            Body { text: root.name; wrap: no-wrap; overflow: elide; min-width: 0; horizontal-stretch: 1; accessible-role: none; }
+            Body { text: root.share.amount; font-weight: Theme.semibold; wrap: no-wrap; accessible-role: none; }
+        }
+        if root.bar: Meter { fraction: root.share.fraction; ink: root.ink; }
+    }
+}
+
+/// A ring or bars with their rows. As in the reports, the slice under the pointer or its row stands out, the
+/// others fade, and the middle of the ring names it.
+component Shares inherits VerticalLayout {
+    in property <OverviewSpending> spending;
+    // What the whole is, said in the middle of the ring.
+    in property <string> caption;
+    property <int> hovered: -1;
+    property <bool> picked: root.hovered >= 0 && root.hovered < root.spending.rows.length;
+    spacing: Theme.space-xs;
+    if root.spending.ring && root.spending.rows.length > 0: HorizontalLayout {
+        alignment: center;
+        Donut {
+            slices: root.spending.slices;
+            hovered <=> root.hovered;
+            value: root.picked ? root.spending.rows[root.hovered].amount : root.spending.total;
+            caption: !root.picked ? root.caption : root.spending.rows[root.hovered].kind == 1 ? @tr("No category")
+                : root.spending.rows[root.hovered].kind == 2 ? @tr("Other") : root.spending.rows[root.hovered].name;
+        }
+    }
+    for share[index] in root.spending.rows: Share {
+        share: share;
+        bar: !root.spending.ring;
+        lit: root.spending.ring && root.hovered == index;
+        changed over => {
+            if self.over { root.hovered = index; } else if root.hovered == index { root.hovered = -1; }
+        }
+    }
+}
+
+component Spending inherits VerticalLayout {
+    in property <int> only;
+    in property <string> title;
+    spacing: Theme.space-s;
+    alignment: start;
+    CardTitle { name: root.title; }
+    for spending in root.only < 0 ? Overview.spending : [Overview.spending[root.only]]: VerticalLayout {
+        spacing: Theme.space-xs;
+        if root.only < 0 && Overview.currencies > 1: Currency { text: spending.currency; }
+        if spending.rows.length == 0: Caption { text: @tr("No expenses in this period."); }
+        Shares { spending: spending; caption: @tr("spent"); }
+    }
+}
+
+component Entry inherits Pressable {
+    in property <TxRow> tx;
+    property <string> kind: Words.entry-kind(tx.entry-kind);
+    property <string> title: tx.title != "" ? tx.title : self.kind;
+    property <string> state: tx.reversed ? " · " + @tr("reversed") : tx.reversal ? " · " + @tr("reversal") : "";
+    property <string> about: (tx.entry-kind == 2 ? @tr("{0} → {1}", tx.account, tx.other)
+        : (tx.parts > 0 ? @tr("{n} part" | "{n} parts" % tx.parts) : tx.categorised ? tx.category : @tr("No category")) + " · " + tx.account)
+        + " · " + Dates.day-month(tx.day, tx.month) + self.state;
+    label: root.title + ", " + tx.amount;
+    description: root.about;
+    clicked => { Overview.open-transaction(root.tx.id); }
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            Body { text: root.title; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none;
+                   color: root.tx.reversed ? Theme.mut : Theme.fg; }
+            Caption { text: root.about; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+        }
+        Body { text: root.tx.amount; font-weight: Theme.semibold; color: root.tx.positive ? Theme.pos : Theme.fg; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+    }
+}
+
+component Recent inherits VerticalLayout {
+    in property <string> title;
+    spacing: Theme.space-xs;
+    alignment: start;
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        CardTitle { name: root.title; horizontal-stretch: 1; vertical-alignment: center; min-width: 0; }
+        LinkButton { text: @tr("All transactions"); clicked => { Main.go(Page.transactions); } }
+    }
+    if Overview.recent.length == 0: Caption { text: @tr("No transactions up to today."); }
+    for tx in Overview.recent: Entry { tx: tx; }
+}
+
+component Plan inherits VerticalLayout {
+    // 0 both, 1 budgets, 2 goals.
+    in property <int> which;
+    in property <string> title;
+    spacing: Theme.space-m;
+    alignment: start;
+    CardTitle { name: root.title; }
+    if root.which == 2 && Overview.goals.length == 0: Caption { text: @tr("No savings goals yet."); }
+    if root.which == 1 && Overview.budgets.count == 0: Caption { text: @tr("No budgets this month."); }
+    for goal in root.which == 1 ? [] : Overview.goals: VerticalLayout {
+        spacing: Theme.space-s;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Body { text: goal.name; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; horizontal-stretch: 1; }
+            Caption { text: goal.saved + " / " + goal.target; vertical-alignment: center; wrap: no-wrap; }
+        }
+        Meter { fraction: goal.fraction; }
+    }
+    if root.which != 2 && Overview.budgets.count > 0: VerticalLayout {
+        spacing: Theme.space-xs;
+        Body {
+            text: Overview.budgets.over == 0
+                ? @tr("Budgets, {0}: all {1} within", Dates.month(Overview.budgets.month), Overview.budgets.count)
+                : @tr("Budgets, {0}: {1} of {2} over", Dates.month(Overview.budgets.month), Overview.budgets.over, Overview.budgets.count);
+            min-width: 0;
+        }
+        if Overview.budgets.over > 0: HorizontalLayout {
+            alignment: start;
+            Chip { text: Overview.budgets.worst + " " + Overview.budgets.excess; ink: Theme.neg; }
+        }
+    }
+}
+
+/// What a card of the user's own shows; without a `title` it is the dialog's preview.
+export component Custom inherits VerticalLayout {
+    in property <OverviewCustom> data;
+    in property <string> title;
+    private property <[string]> periods: PeriodNames.all;
+    spacing: Theme.space-xs;
+    alignment: start;
+    if root.title != "": CardTitle { name: root.title; }
+    Amount { text: root.data.amount; font-size: Theme.text-title; color: root.data.tone == 1 ? Theme.pos : root.data.tone == 2 ? Theme.neg : Theme.fg; }
+    // The same line under the figure as the standard cards have.
+    if root.data.shows == 0 && root.data.change != "": HorizontalLayout {
+        alignment: start;
+        Chip { text: Cards.during(root.data.period, root.data.change); ink: root.data.change-tone == 1 ? Theme.pos : root.data.change-tone == 2 ? Theme.neg : Theme.mut; }
+    }
+    if root.data.shows != 0 && root.data.change != "": Caption {
+        text: Cards.versus(root.data.period, root.data.change);
+        color: root.data.change-tone == 1 ? Theme.pos : Theme.mut;
+        wrap: word-wrap;
+        min-width: 0;
+    }
+    if root.data.change == "": Caption { text: root.periods[root.data.period]; wrap: word-wrap; min-width: 0; }
+    if root.data.style == 1 && root.data.plot.points.length > 1: TrendChart { name: root.title; plot: root.data.plot; ink: root.data.shows == 2 ? Theme.faint : Theme.accent; tall: Theme.chart-small; }
+    if root.data.style == 2 && root.data.flow.columns.length > 0: PairChart {
+        columns: root.data.flow.columns;
+        ticks: root.data.flow.ticks;
+        zero: root.data.flow.zero;
+        first-name: root.data.shows == 0 ? @tr("Balance") : root.data.shows == 1 ? @tr("Income") : root.data.shows == 2 ? @tr("Expenses") : @tr("Net");
+    }
+    if root.data.style == 3: Shares {
+        spending: root.data.spending;
+        caption: root.data.shows == 0 ? @tr("in credit") : root.data.shows == 1 ? @tr("received") : @tr("spent");
+    }
+}
+
+export global Cards {
+    /// What a balance moved by in the period.
+    public pure function during(period: int, change: string) -> string {
+        return period == 0 ? @tr("{} this month", change) : period == 1 ? @tr("{} last month", change)
+            : period == 2 ? @tr("{} this quarter", change) : period == 3 ? @tr("{} in the last 3 months", change)
+            : period == 4 ? @tr("{} this year", change) : period == 5 ? @tr("{} last year", change)
+            : period == 6 ? @tr("{} in the last 2 years", change) : @tr("{} in the last 5 years", change);
+    }
+    /// A figure of the period against the same stretch before it.
+    public pure function versus(period: int, change: string) -> string {
+        return period == 0 ? @tr("{} % vs. last month", change) : period == 1 ? @tr("{} % vs. the month before", change)
+            : period == 2 ? @tr("{} % vs. last quarter", change) : period == 3 ? @tr("{} % vs. the 3 months before", change)
+            : period == 4 ? @tr("{} % vs. last year", change) : period == 5 ? @tr("{} % vs. the year before", change)
+            : period == 6 ? @tr("{} % vs. the 2 years before", change) : @tr("{} % vs. the 5 years before", change);
+    }
+    public pure function name(card: int) -> string {
+        return card == 0 ? @tr("Net worth") : card == 1 ? @tr("Income") : card == 2 ? @tr("Expenses") : card == 3 ? @tr("Savings rate")
+            : card == 4 ? @tr("Cash flow") : card == 5 ? @tr("Spending") : card == 6 ? @tr("Recent") : @tr("Plan");
+    }
+}
+
+/// A hidden card, brought back with a click.
+export component HiddenCard inherits Button {
+    in property <int> card;
+    in property <string> name;
+    text: self.name != "" ? self.name : Cards.name(self.card);
+    label: @tr("Show {}", self.text);
+    icon: Icons.eye;
+    kind: secondary;
+    clicked => {
+        Main.keys-wanted += 1;
+        Overview.hide-card(self.card, false);
+    }
+}
+
+/// One framed part of a card: all of it, or one of its currencies.
+component Frame inherits Card {
+    in property <OverviewCard> place;
+    // The currency it shows, by place; -1 all.
+    in property <int> only;
+    // The first frame carries what arranges the card.
+    in property <bool> first;
+    property <string> name: root.place.custom >= 0 ? root.place.name : Cards.name(root.place.card);
+    property <string> title: root.only < 0 ? root.name : root.name + " · " + root.place.codes[root.only];
+    property <bool> moving: Overview.customizing && (Overview.dragged == root.place.card || Overview.resized == root.place.card);
+    edge: root.moving ? Theme.accent : Overview.customizing ? Theme.c2 : Theme.line;
+    edge-width: root.moving ? Theme.focus : Theme.stroke;
+    background: Overview.customizing && Overview.dragged == root.place.card ? Theme.nav-hover : Theme.card;
+    horizontal-stretch: 1;
+    preferred-width: 0;
+    min-width: 0;
+    if Overview.customizing && root.first && root.place.present: HorizontalLayout {
+        spacing: Theme.space-xs;
+        Grip {
+            label: @tr("Move {}", root.name);
+            pointer-x: Overview.pointer-x;
+            pointer-y: Overview.pointer-y;
+            changed hot => { Overview.handle = self.hot ? 1 : 0; }
+            property <int> presses: Overview.presses;
+            changed presses => {
+                if self.hot {
+                    Overview.grab-x = Overview.pointer-x - root.absolute-position.x;
+                    Overview.grab-y = Overview.pointer-y - root.absolute-position.y;
+                    Overview.lift-width = root.width;
+                    Overview.lift-height = root.height;
+                    Overview.dragged = root.place.card;
+                    Overview.dragged-name = root.name;
+                }
+            }
+            stepped(by) => { Overview.shift-card(root.place.card, by); }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            min-width: 0;
+            CardTitle { name: root.name; kept: true; min-width: 0; }
+        }
+        Button {
+            width: Theme.control;
+            icon: Icons.more;
+            label: @tr("Customize card: {}", root.name);
+            hint: @tr("Card settings");
+            kind: ghost;
+            clicked => { Overview.configure(root.place.card); }
+        }
+        Button {
+            width: Theme.control;
+            icon: Icons.eye;
+            label: @tr("Hide {}", root.name);
+            hint: @tr("Hide");
+            kind: ghost;
+            clicked => {
+                Main.keys-wanted += 1;
+                Overview.hide-card(root.place.card, true);
+            }
+        }
+    }
+    // The other frames keep a line of that height with their name, so that nothing in them jumps.
+    if Overview.customizing && !root.first && root.place.present: HorizontalLayout {
+        height: Theme.control;
+        CardTitle { name: root.title; kept: true; vertical-alignment: center; min-width: 0; }
+    }
+    if root.place.present && root.place.card == 0: Worth { period: root.place.period; only: root.only; title: root.title; }
+    if root.place.present && root.place.card == 1: Kpi { period: root.place.period; only: root.only; title: root.title; }
+    if root.place.present && root.place.card == 2: Kpi { expenses: true; period: root.place.period; only: root.only; title: root.title; }
+    if root.place.present && root.place.card == 3: Savings { only: root.only; title: root.title; }
+    if root.place.present && root.place.card == 4: CashFlow { only: root.only; title: root.title; }
+    if root.place.present && root.place.card == 5: Spending { only: root.only; title: root.title; }
+    if root.place.present && root.place.card == 6: Recent { title: root.title; }
+    if root.place.present && root.place.card == 7: Plan { which: root.place.plan; title: root.title; }
+    if root.place.present && root.place.custom >= 0: Custom { data: Overview.customs[root.place.custom]; title: root.title; }
+}
+
+/// One card by its place, with what arranges it while customizing.
+component TileCard inherits Rectangle {
+    in property <OverviewCard> place;
+    // Whether the width can be set: only where cards stand side by side.
+    in property <bool> sized;
+    // Where it is going to be, which is what the pointer is tested against while cards glide.
+    in property <length> to-x;
+    in property <length> to-y;
+    in property <length> to-width;
+    // A sixth of the row: the step of a width.
+    in property <length> sixth;
+    property <string> name: root.place.custom >= 0 ? root.place.name : Cards.name(root.place.card);
+    // Frames beside each other where each has the room of a menu, else below.
+    property <bool> side: root.width >= root.place.frames * Theme.menu;
+    // The height its content asks for at the width it has; told to the shell, which gives every card of a row the
+    // same. Only from the first turn on, as a value that never changes is never told.
+    property <bool> ready;
+    property <length> natural: root.ready ? body.preferred-height : 0px;
+    init => { self.ready = true; }
+    changed natural => { Overview.measured(root.place.card, self.natural); }
+    visible: root.place.present;
+    property <length> at-x: self.absolute-position.x - self.x + root.to-x;
+    property <length> at-y: self.absolute-position.y - self.y + root.to-y;
+    property <bool> inside: root.place.present && Overview.pointer-x >= self.at-x && Overview.pointer-x < self.at-x + self.to-width
+        && Overview.pointer-y >= self.at-y && Overview.pointer-y < self.at-y + self.place.tall;
+    // The dragged card takes this one's place once the pointer is on it, but not before the pointer went on.
+    property <length> travelled: Overview.pointer-x + Overview.pointer-y;
+    changed travelled => {
+        if Overview.dragged >= 0 && Overview.dragged != root.place.card && self.inside
+            && (abs(Overview.pointer-x - Overview.moved-x) > Theme.space-xl || abs(Overview.pointer-y - Overview.moved-y) > Theme.space-xl) {
+            Overview.moved-x = Overview.pointer-x;
+            Overview.moved-y = Overview.pointer-y;
+            Overview.drag-card(Overview.dragged, root.place.card);
+        }
+    }
+    body := VerticalLayout {
+        if root.side: HorizontalLayout {
+            spacing: Theme.space-m;
+            for index in root.place.frames: Frame { place: root.place; only: root.place.frames > 1 ? index : -1; first: index == 0; }
+        }
+        if !root.side: VerticalLayout {
+            spacing: Theme.space-m;
+            for index in root.place.frames: Frame { place: root.place; only: root.place.frames > 1 ? index : -1; first: index == 0; }
+        }
+    }
+    if Overview.customizing && root.sized && root.place.present: Corner {
+        x: parent.width - self.width;
+        y: parent.height - self.height;
+        label: @tr("Width of {}", root.name);
+        pointer-x: Overview.pointer-x;
+        pointer-y: Overview.pointer-y;
+        changed hot => { Overview.handle = self.hot ? 2 : 0; }
+        property <int> presses: Overview.presses;
+        changed presses => {
+            if self.hot {
+                // From the width it has now, however far its row stretches it.
+                Overview.size-sixth = root.sixth;
+                Overview.size-from = Overview.pointer-x - root.place.set-span * root.sixth;
+                Overview.resized = root.place.card;
+            }
+        }
+        stepped(by) => { Overview.step-card(root.place.card, by); }
+    }
+}
+
+/// The cards in rows of six. Each stays the same one on screen while its place changes, so it can glide there. The
+/// shell stacks the rows from the heights the cards report: a row is as tall as its tallest card.
+// shortcut: Tab walks the cards in their standard order, not the arranged one; Slint has no focus order to set.
+export component Board inherits Rectangle {
+    // Whether the width can be set: only where cards stand side by side.
+    in property <bool> sized;
+    property <length> gap: Theme.space-m;
+    pure function room(place: OverviewCard) -> length { return self.width - max(0, place.count - 1) * self.gap; }
+    pure function wide(place: OverviewCard) -> length { return self.room(place) * place.span / max(1, place.total); }
+    pure function left(place: OverviewCard) -> length { return self.room(place) * place.before / max(1, place.total) + place.index * self.gap; }
+    height: Overview.stacked + max(0, Overview.rows - 1) * self.gap;
+    min-width: 0;
+    preferred-width: 0;
+    for place in Overview.places: TileCard {
+        place: place;
+        sized: root.sized;
+        x: self.to-x;
+        y: self.to-y;
+        width: self.to-width;
+        height: self.place.tall;
+        to-x: root.left(self.place);
+        to-y: self.place.top + self.place.row * root.gap;
+        to-width: root.wide(self.place);
+        sixth: root.width / 6;
+        animate x, y, width, height { duration: Overview.customizing ? Theme.glide : 0ms; easing: ease-in-out; }
+    }
+}
