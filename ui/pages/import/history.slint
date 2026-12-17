@@ -1,0 +1,51 @@
+import { Theme, Icons, Body, Button, ButtonKind, RowList, ListRow, EmptyState, FormDialog } from "../../design/index.slint";
+import { Importer } from "state.slint";
+
+export component HistoryList inherits VerticalLayout {
+    if Importer.runs.length == 0: RowList {
+        EmptyState { icon: Icons.doc; title: @tr("No imports yet"); text: @tr("Imported files show up here, and you can roll them back."); }
+    }
+    if Importer.runs.length > 0: RowList {
+        for run[index] in Importer.runs: ListRow {
+            icon: Icons.doc;
+            title: run.date + " · " + (run.profile == "" ? @tr("Deleted profile") : run.profile);
+            meta: @tr("{n} row" | "{n} rows" % run.rows) + " · " + @tr("{} still in Folio", run.live);
+            inert: true;
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    text: @tr("Show");
+                    label: @tr("Show the transactions of {}", run.date);
+                    kind: ghost;
+                    enabled: run.live > 0;
+                    clicked => { Importer.show-run(index); }
+                }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button {
+                    icon: Icons.undo;
+                    text: @tr("Undo import");
+                    label: @tr("Undo the import of {}", run.date);
+                    kind: secondary;
+                    enabled: run.live > 0;
+                    clicked => { Importer.ask-roll-back(index); }
+                }
+            }
+        }
+    }
+}
+
+export component RollBackQuestion inherits FormDialog {
+    title: @tr("Undo this import?");
+    save-text: @tr("Undo import");
+    save-enabled: !Importer.saving;
+    danger: true;
+    dismissed => { Importer.keep(); }
+    save => { Importer.roll-back(); }
+    Body {
+        text: @tr("The {n} transaction from {0} is removed. A safety version is saved first, so you can still go back." | "The {n} transactions from {0} are removed. A safety version is saved first, so you can still go back." % Importer.rolling-live, Importer.rolling);
+        wrap: word-wrap;
+        min-width: 0;
+    }
+}

@@ -1,0 +1,319 @@
+import {
+    Theme, Icons, Body, Caption, Title, Icon, Button, ButtonKind, Card, Callout, Tone, Spinner, SelectMenu, MenuButton, FilePick, FileRow,
+    RadioRow, Stepper, ReviewLine, Totals, Segmented, ListView, EmptyState, Disclosure, Labelled, RowList,
+} from "../../design/index.slint";
+import { Main, Page } from "../shell/state.slint";
+import { Importer, ImportStep, ImportFailure, ReviewRow, ProfileEditor } from "state.slint";
+import { ProfileList, ProfileEditorPage, ProfileQuestion, Described } from "profiles.slint";
+import { HistoryList, RollBackQuestion } from "history.slint";
+export { ProfileQuestion, RollBackQuestion }
+
+component Steps inherits Stepper {
+    steps: [@tr("File"), @tr("Bank profile"), @tr("Review"), @tr("step" => "Done")];
+    current: Importer.step == ImportStep.file ? 0 : Importer.step == ImportStep.profile ? 1 : Importer.step == ImportStep.review ? 2 : 3;
+}
+
+component Problem inherits VerticalLayout {
+    if Importer.failure != ImportFailure.none: Callout {
+        tone: Tone.warn;
+        title: Importer.failure == ImportFailure.too-large ? @tr("This file is too large.")
+            : Importer.failure == ImportFailure.already-imported ? @tr("This file was imported before.")
+            : Importer.failure == ImportFailure.unreadable ? @tr("The file could not be read.")
+            : @tr("Folio can’t read this file with this profile.");
+        text: Importer.failure == ImportFailure.too-large ? @tr("A bank statement may have up to 32 MB.")
+            : Importer.failure == ImportFailure.already-imported ? @tr("Roll the earlier import back to import it again.")
+            : Importer.failure == ImportFailure.parse ? @tr("Check that it is a CSV file and that the profile’s encoding and separator fit.")
+            : Importer.failure-detail;
+    }
+}
+
+// A step that is a single form: a card of a readable width.
+component Form inherits HorizontalLayout {
+    alignment: start;
+    in property <length> available;
+    Card {
+        width: min(root.available, Theme.wizard);
+        VerticalLayout {
+            spacing: Theme.space-m;
+            @children
+        }
+    }
+}
+
+component FileStep inherits VerticalLayout {
+    in property <length> available;
+    Form {
+        available: root.available;
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Title { text: @tr("File"); }
+            Body { text: @tr("Pick the account and your bank’s CSV export for it."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
+        }
+        if Importer.accounts.length == 0: EmptyState {
+            icon: Icons.accounts;
+            title: @tr("No accounts yet");
+            text: @tr("Add an account first.");
+            Button { text: @tr("Go to accounts"); kind: secondary; clicked => { Main.go(Page.accounts); } }
+        }
+        if Importer.accounts.length > 0: Labelled {
+            label: @tr("Account");
+            SelectMenu {
+                label: @tr("Account");
+                items: Importer.accounts;
+                leads: Importer.account-leads;
+                current: Importer.account;
+                picked(index) => { Importer.pick-account(index); }
+            }
+        }
+        if Importer.accounts.length > 0: Labelled {
+            label: @tr("Statement");
+            if Importer.file-name == "": FilePick {
+                title: @tr("Choose your CSV file");
+                text: @tr(".csv or .txt, up to 32 MB. The file stays on your computer.");
+                clicked => { Importer.choose-file(); }
+            }
+            if Importer.file-name != "": FileRow {
+                icon: Icons.doc;
+                name: Importer.file-name;
+                Caption {
+                    text: Importer.file-rows < 0 ? Importer.file-size : @tr("{n} row" | "{n} rows" % Importer.file-rows) + " · " + Importer.file-size;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                }
+                Button { width: Theme.control; icon: Icons.x; label: @tr("Remove file"); kind: ghost; clicked => { Importer.remove-file(); } }
+            }
+            if Importer.file-name != "" && Importer.detected: HorizontalLayout {
+                spacing: Theme.space-s;
+                VerticalLayout {
+                    alignment: center;
+                    Icon { source: Icons.check; colorize: Theme.pos; width: Theme.icon-chip; height: self.width; }
+                }
+                Caption { text: @tr("Account picked from the number in the file"); color: Theme.pos; wrap: word-wrap; min-width: 0; horizontal-stretch: 1; }
+            }
+        }
+        Problem { }
+        HorizontalLayout {
+            alignment: end;
+            spacing: Theme.space-s;
+            if Importer.busy: VerticalLayout { alignment: center; Spinner { } }
+            Button { text: @tr("Next"); enabled: Importer.file-name != "" && !Importer.busy; clicked => { Importer.to-profile(); } }
+        }
+    }
+}
+
+component ProfileStep inherits VerticalLayout {
+    in property <length> available;
+    Form {
+        available: root.available;
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Title { text: @tr("Bank profile"); }
+            Body {
+                text: @tr("A profile describes how your bank’s CSV file is laid out, and which category its rows get.");
+                color: Theme.mut;
+                wrap: word-wrap;
+                min-width: 0;
+            }
+        }
+        if Importer.profiles.length == 0: Body { text: @tr("No bank profiles yet."); color: Theme.mut; }
+        VerticalLayout {
+            spacing: Theme.space-s;
+            for choice[index] in Importer.profiles: RadioRow {
+                title: choice.name;
+                meta: Described.profile(choice);
+                on: index == Importer.profile;
+                clicked => { Importer.pick-profile(index); }
+                VerticalLayout {
+                    alignment: center;
+                    Button { width: Theme.control; icon: Icons.edit; label: @tr("Edit {}", choice.name); kind: ghost; clicked => { Importer.edit-profile(index); } }
+                }
+            }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Button { icon: Icons.plus; text: @tr("New bank profile"); kind: ghost; clicked => { Importer.new-profile(); } }
+        }
+        Problem { }
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Button { text: @tr("Back"); kind: secondary; enabled: !Importer.busy; clicked => { Importer.back(); } }
+            Rectangle { horizontal-stretch: 1; }
+            if Importer.busy: VerticalLayout { alignment: center; Spinner { } }
+            Button { text: @tr("Next"); enabled: Importer.profiles.length > 0 && !Importer.busy; clicked => { Importer.review(); } }
+        }
+    }
+}
+
+component DoneStep inherits VerticalLayout {
+    in property <length> available;
+    Form {
+        available: root.available;
+        EmptyState {
+            icon: Icons.check;
+            title: @tr("{n} transaction imported" | "{n} transactions imported" % Importer.imported);
+            text: @tr("Imported into {}. You can roll the import back from History at any time.", Importer.account-name);
+            Button { text: @tr("Show transactions"); clicked => { Importer.show-imported(); } }
+            Button { text: @tr("Import another file"); kind: secondary; clicked => { Importer.again(); } }
+        }
+    }
+}
+
+component Tabs inherits HorizontalLayout {
+    in property <length> available;
+    alignment: start;
+    Segmented {
+        width: min(root.available, Theme.page-tabs);
+        label: @tr("Import sections");
+        options: [@tr("Import"), @tr("Bank profiles"), @tr("History")];
+        current: Importer.tab;
+        picked(index) => { Importer.pick-tab(index); }
+    }
+}
+
+// Everything that scrolls with the page.
+export component ImportPage inherits VerticalLayout {
+    in property <length> available;
+    in property <bool> narrow;
+    property <bool> wizard: Importer.editor == ProfileEditor.none && Importer.tab == 0;
+    spacing: Theme.space-m;
+    if Importer.editor == ProfileEditor.none: Tabs { available: root.available; }
+    if Importer.editor != ProfileEditor.none: ProfileEditorPage { narrow: root.narrow; }
+    if Importer.editor == ProfileEditor.none && Importer.tab == 1: ProfileList { }
+    if Importer.editor == ProfileEditor.none && Importer.tab == 2: HistoryList { }
+    if root.wizard: HorizontalLayout {
+        alignment: start;
+        Steps { width: min(root.available, Theme.wizard); narrow: root.narrow; }
+    }
+    if root.wizard && Importer.step == ImportStep.file: FileStep { available: root.available; }
+    if root.wizard && Importer.step == ImportStep.profile: ProfileStep { available: root.available; }
+    if root.wizard && Importer.step == ImportStep.done: DoneStep { available: root.available; }
+}
+
+component Line inherits ReviewLine {
+    in property <ReviewRow> tx;
+    included: tx.include;
+    include-label: @tr("Include {}", tx.title);
+    title: tx.title;
+    detail: tx.detail == "" ? tx.date : tx.date + " · " + tx.detail;
+    warning: tx.duplicate ? @tr("Possibly already recorded") : "";
+    amount: tx.amount;
+    positive: tx.positive;
+    toggle => { Importer.toggle(tx.index); }
+}
+
+component Category inherits HorizontalLayout {
+    in property <ReviewRow> tx;
+    in property <length> name-limit;
+    spacing: Theme.space-s;
+    if tx.transfer != "": Caption { text: @tr("Transfer with {}", tx.transfer); vertical-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; }
+    if tx.transfer == "": MenuButton {
+        kind: secondary;
+        chevron: true;
+        text-limit: root.name-limit;
+        label: @tr("Category of {}", root.tx.title);
+        text: root.tx.category == 0 ? @tr("No category") : Importer.categories[root.tx.category - 1];
+        fixed: [@tr("No category")];
+        items: Importer.categories;
+        leads: Importer.category-leads;
+        current: root.tx.category;
+        picked(index) => { Importer.pick-category(root.tx.index, index); }
+    }
+    MenuButton {
+        label: @tr("More for {}", root.tx.title);
+        icon: Icons.more;
+        fixed: [@tr("Rule from this row")];
+        wide: true;
+        picked => { Importer.rule-from(root.tx.index); }
+    }
+}
+
+// The records the profile could not read; they are not imported.
+component Skipped inherits VerticalLayout {
+    spacing: Theme.space-xs;
+    head := Disclosure {
+        text: @tr("{n} line can’t be read" | "{n} lines can’t be read" % Importer.skipped.length);
+    }
+    if head.open: ListView {
+        mouse-drag-pan-enabled: false;
+        height: min(4, Importer.skipped.length) * Theme.control;
+        for line in Importer.skipped: Caption {
+            height: Theme.control;
+            text: line.quote ? @tr("Line {0}: a quote is never closed, so the lines after it are lost: “{1}”", line.line, line.value)
+                : line.amount ? @tr("Line {0}: can’t read the amount “{1}”", line.line, line.value)
+                : @tr("Line {0}: can’t read the date “{1}”", line.line, line.value);
+            vertical-alignment: center;
+            wrap: no-wrap;
+            overflow: elide;
+        }
+    }
+}
+
+// The review fills the page: its list scrolls by itself and the actions stay below it.
+export component ImportReview inherits VerticalLayout {
+    in property <length> gutter;
+    in property <length> available;
+    in property <bool> narrow;
+    padding-left: root.gutter;
+    padding-right: root.gutter;
+    padding-bottom: Theme.space-m;
+    spacing: Theme.space-s;
+    if !root.narrow: Tabs { available: root.available; }
+    if !root.narrow: HorizontalLayout {
+        alignment: start;
+        Steps { width: min(root.available, Theme.wizard); }
+    }
+    Totals {
+        narrow: root.narrow;
+        items: [
+            { label: @tr("To import"), value: @tr("{0} of {1}", Importer.selected, Importer.counts[0]), tone: 0 },
+            { label: @tr("Money in"), value: Importer.money-in, tone: 1 },
+            { label: @tr("Money out"), value: Importer.money-out, tone: 0 },
+            { label: @tr("Balance afterwards"), value: Importer.balance-after, tone: Importer.balance-negative ? 2 : 0 },
+        ];
+    }
+    Segmented {
+        label: @tr("Show");
+        options: [
+            @tr("All {}", Importer.counts[0]), @tr("New {}", Importer.counts[1]), @tr("Already recorded {}", Importer.counts[2]),
+            @tr("No category {}", Importer.counts[3]),
+        ];
+        current: Importer.filter;
+        picked(index) => { Importer.pick-filter(index); }
+    }
+    if Importer.header-differs: Callout {
+        tone: Tone.warn;
+        title: @tr("The columns of this file differ from the bank profile.");
+        text: @tr("Check the dates and amounts below. If the bank changed its export, update the profile.");
+    }
+    if Importer.skipped.length > 0: Skipped { }
+    if Importer.gap != "": Callout {
+        tone: Tone.warn;
+        title: @tr("The balance differs from the statement by {}.", Importer.gap);
+        text: @tr("On {0} the statement says {1}, the account would hold {2}. Look at skipped rows, transactions already recorded and the opening balance.", Importer.gap-date, Importer.gap-file, Importer.gap-held);
+    }
+    RowList {
+        vertical-stretch: 1;
+        if Importer.rows.length == 0: Body { text: @tr("No rows match this filter."); color: Theme.mut; horizontal-alignment: center; }
+        if Importer.rows.length > 0: ListView {
+            mouse-drag-pan-enabled: false;
+            for row[index] in Importer.rows: Line {
+                tx: row;
+                narrow: root.narrow;
+                last: index == Importer.rows.length - 1;
+                Category { tx: row; name-limit: Theme.filter-text-max; }
+            }
+        }
+    }
+    Problem { }
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        Button { text: @tr("Back"); kind: secondary; enabled: !Importer.busy; clicked => { Importer.back(); } }
+        Rectangle { horizontal-stretch: 1; }
+        if Importer.busy: VerticalLayout { alignment: center; Spinner { } }
+        Button {
+            text: @tr("Import {n} transaction" | "Import {n} transactions" % Importer.selected);
+            enabled: Importer.selected > 0 && !Importer.busy;
+            clicked => { Importer.run(); }
+        }
+    }
+}

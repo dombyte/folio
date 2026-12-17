@@ -1,0 +1,376 @@
+import {
+    Theme, Icons, Body, Caption, Title, Button, ButtonKind, Card, Callout, Tone, Field, SelectMenu, MenuButton, Labelled, RowList, ListRow,
+    EmptyState, SampleTable, PreviewRow, RuleBox, StatusChip, FormDialog, FileRow, Switch,
+} from "../../design/index.slint";
+import { Importer, ProfileEditor, ProfileChoice, RuleRow } from "state.slint";
+
+// A profile's second line: how many rules, the delimiter and the encoding.
+export global Described {
+    public pure function profile(choice: ProfileChoice) -> string {
+        return @tr("{n} rule" | "{n} rules" % choice.rules) + " · " + (choice.delimiter == "" ? @tr("Tab") : @tr("“{}”", choice.delimiter))
+            + " · " + choice.encoding;
+    }
+}
+
+export component ProfileList inherits VerticalLayout {
+    spacing: Theme.space-s;
+    Body { text: @tr("One profile per bank. The first rule that matches a row decides its category."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
+    if Importer.profiles.length == 0: RowList {
+        EmptyState { icon: Icons.bank; title: @tr("No bank profiles yet."); text: @tr("A profile describes how your bank’s CSV file is laid out."); }
+    }
+    if Importer.profiles.length > 0: RowList {
+        for choice[index] in Importer.profiles: ListRow {
+            icon: Icons.bank;
+            title: choice.name;
+            meta: Described.profile(choice);
+            clicked => { Importer.edit-profile(index); }
+            VerticalLayout {
+                alignment: center;
+                MenuButton {
+                    icon: Icons.more;
+                    label: @tr("Options for {}", choice.name);
+                    fixed: [@tr("Edit"), @tr("Delete")];
+                    danger: 1;
+                    picked(entry) => {
+                        if entry == 0 { Importer.edit-profile(index); } else { Importer.ask-delete(index); }
+                    }
+                }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button { icon: Icons.plus; text: @tr("New bank profile"); kind: secondary; clicked => { Importer.new-profile(); } }
+    }
+    Caption { text: @tr("Rules for every profile").to-uppercase(); font-weight: Theme.semibold; }
+    RowList {
+        ListRow {
+            icon: Icons.repeat;
+            title: @tr("Global rules");
+            meta: @tr("{n} rule, applied after the profile’s own rules" | "{n} rules, applied after the profile’s own rules" % Importer.global-rules);
+            clicked => { Importer.edit-rules(); }
+        }
+    }
+}
+
+component Panel inherits Card {
+    in property <string> title;
+    in property <string> text;
+    Title { text: root.title; font-size: Theme.text-brand; min-width: 0; }
+    if root.text != "": Caption { text: root.text; wrap: word-wrap; min-width: 0; }
+    @children
+}
+
+component Format inherits Labelled {
+    in property <int> which;
+    in property <[string]> fixed;
+    in property <[string]> others;
+    in property <int> current;
+    SelectMenu {
+        label: root.label;
+        fixed: root.fixed;
+        items: root.others;
+        current: root.current;
+        picked(index) => { Importer.pick-format(root.which, index); }
+    }
+}
+
+component FileFormat inherits Panel {
+    in property <bool> narrow;
+    title: @tr("File format");
+    Field {
+        label: @tr("Name");
+        placeholder: @tr("e.g. My bank");
+        text <=> Importer.name;
+        edited => { Importer.typed(); }
+    }
+    GridLayout {
+        spacing: Theme.space-s;
+        Format {
+            row: 0;
+            col: 0;
+            label: @tr("Delimiter");
+            which: 0;
+            fixed: [";", ",", @tr("Tab"), "|"];
+            others: Importer.other-delimiter;
+            current: Importer.delimiter;
+        }
+        Format {
+            row: 0;
+            col: 1;
+            label: @tr("Encoding");
+            which: 1;
+            fixed: ["UTF-8", "Windows-1252", "ISO-8859-1"];
+            others: Importer.other-encoding;
+            current: Importer.encoding;
+        }
+        Format {
+            row: root.narrow ? 1 : 0;
+            col: root.narrow ? 0 : 2;
+            label: @tr("Number format");
+            which: 2;
+            fixed: ["1.234,56", "1,234.56"];
+            others: Importer.other-decimal;
+            current: Importer.decimal;
+        }
+        Format {
+            row: root.narrow ? 1 : 0;
+            col: root.narrow ? 1 : 3;
+            label: @tr("Date format");
+            which: 3;
+            others: Importer.date-formats;
+            current: Importer.date-format;
+        }
+    }
+}
+
+component Need inherits Caption {
+    in property <bool> done;
+    in property <bool> required;
+    in property <string> name;
+    text: root.done ? "✓ " + root.name : root.required ? @tr("{} · required", root.name) : root.name;
+    color: root.done ? Theme.pos : root.required ? Theme.neg : Theme.mut;
+    font-weight: Theme.semibold;
+    wrap: no-wrap;
+}
+
+component Columns inherits Panel {
+    in property <bool> narrow;
+    title: @tr("Columns");
+    text: Importer.has-sample ? @tr("Say what each column holds. Click a line number if another line holds the column names.")
+        : @tr("Assign a field to each column. Load an example file above to see its columns.");
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-m;
+        Need { done: Importer.has-date; required: true; name: @tr("Date"); }
+        Need { done: Importer.has-amount; required: true; name: @tr("Amount"); }
+        Need { done: Importer.has-description; required: true; name: @tr("Description"); }
+        if !root.narrow: Need { done: Importer.has-counterparty; name: @tr("csv" => "Counterparty"); }
+        if !root.narrow: Need { done: Importer.has-reference; name: @tr("Bank reference"); }
+        if !root.narrow: Need { done: Importer.has-balance; name: @tr("column" => "Balance"); }
+    }
+    if Importer.has-sample: HorizontalLayout {
+        alignment: start;
+        Button { icon: Icons.sparkle; text: @tr("Detect columns"); kind: secondary; clicked => { Importer.detect(); } }
+    }
+    SampleTable {
+        columns: Importer.columns;
+        lines: Importer.lines;
+        assign(column, role) => { Importer.assign(column, role); }
+        pick-header(line) => { Importer.pick-header(line); }
+    }
+    if Importer.sample-error != "": Callout { tone: Tone.warn; title: @tr("Folio can’t read this file with this profile."); text: Importer.sample-error; }
+    if Importer.has-sample: Caption { text: @tr("Preview, as Folio reads it").to-uppercase(); font-weight: Theme.semibold; }
+    if Importer.has-sample && !(Importer.has-date && Importer.has-amount && Importer.has-description): Callout {
+        tone: Tone.warn;
+        title: @tr("Choose what the missing columns hold.");
+        text: @tr("Pick “Date”, “Amount” and “Description” in the headings above, or detect the columns from their names.");
+    }
+    if Importer.has-sample && Importer.has-date && Importer.has-amount: VerticalLayout {
+        for line in Importer.preview: PreviewRow {
+            date: line.date;
+            title: line.title;
+            detail: line.detail;
+            amount: line.amount;
+            positive: line.positive;
+        }
+        for line in Importer.unread: Caption {
+            text: line.amount ? @tr("Line {0}: can’t read the amount “{1}”", line.line, line.value)
+                : @tr("Line {0}: can’t read the date “{1}”", line.line, line.value);
+            color: Theme.warn;
+            wrap: word-wrap;
+            min-width: 0;
+        }
+    }
+}
+
+component Rule inherits RuleBox {
+    in property <RuleRow> rule;
+    in property <int> index;
+    in property <bool> narrow;
+    number: root.index + 1;
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        Caption { text: @tr("rule" => "If"); vertical-alignment: center; wrap: no-wrap; }
+        SelectMenu {
+            label: @tr("Field of rule {}", root.index + 1);
+            fixed: [@tr("Description"), @tr("Payee"), @tr("IBAN"), @tr("Bank category")];
+            current: root.rule.field;
+            picked(choice) => { Importer.rule-field(root.index, choice); }
+        }
+        SelectMenu {
+            label: @tr("Comparison of rule {}", root.index + 1);
+            fixed: [@tr("contains"), @tr("starts with"), @tr("is")];
+            current: root.rule.operator;
+            picked(choice) => { Importer.rule-operator(root.index, choice); }
+        }
+    }
+    Field {
+        label: @tr("Search text of rule {}", root.index + 1);
+        placeholder: @tr("e.g. supermarket");
+        text: root.rule.pattern;
+        edited(text) => { Importer.rule-pattern(root.index, text); }
+    }
+    if root.rule.kind != 3: HorizontalLayout {
+        spacing: Theme.space-s;
+        Caption { text: @tr("rule" => "then"); vertical-alignment: center; wrap: no-wrap; }
+        SelectMenu {
+            label: @tr("Category of rule {}", root.index + 1);
+            fixed: [@tr("No category")];
+            items: Importer.rule-categories;
+            leads: Importer.rule-category-leads;
+            current: root.rule.category;
+            picked(choice) => { Importer.rule-category(root.index, choice); }
+        }
+    }
+    if !root.rule.used: HorizontalLayout {
+        alignment: start;
+        Button {
+            icon: root.rule.open ? Icons.chev : Icons.chev-right;
+            text: @tr("More options");
+            label: @tr("More options for rule {}", root.index + 1);
+            kind: ghost;
+            hint: "";
+            clicked => { Importer.rule-extras(root.index); }
+        }
+    }
+    if root.rule.open: GridLayout {
+        spacing: Theme.space-s;
+        Labelled {
+            row: 0;
+            col: 0;
+            label: @tr("Type");
+            SelectMenu {
+                label: @tr("Type of rule {}", root.index + 1);
+                fixed: [@tr("Any amount"), @tr("Only income"), @tr("Only expenses"), @tr("Transfer")];
+                current: root.rule.kind;
+                picked(choice) => { Importer.rule-kind(root.index, choice); }
+            }
+        }
+        if root.rule.kind == 3: Labelled {
+            row: root.narrow ? 1 : 0;
+            col: root.narrow ? 0 : 1;
+            label: @tr("Other account");
+            SelectMenu {
+                label: @tr("Other account of rule {}", root.index + 1);
+                items: Importer.rule-accounts;
+                leads: Importer.rule-account-leads;
+                current: root.rule.account;
+                picked(choice) => { Importer.rule-account(root.index, choice); }
+            }
+        }
+    }
+    if root.rule.open: Field {
+        label: @tr("Replace description of rule {} with (optional)", root.index + 1);
+        placeholder: @tr("Keeps the file’s description");
+        text: root.rule.replaces;
+        edited(text) => { Importer.rule-replace(root.index, text); }
+    }
+    HorizontalLayout {
+        spacing: Theme.space-xs;
+        Caption {
+            horizontal-stretch: 1;
+            text: Importer.has-sample ? @tr("matches {n} row" | "matches {n} rows" % root.rule.matches) : "";
+            vertical-alignment: center;
+        }
+        Button { width: Theme.control; icon: Icons.to-top; label: @tr("Move rule {} up", root.index + 1); kind: ghost; enabled: root.index > 0; clicked => { Importer.move-rule(root.index, -1); } }
+        Button { width: Theme.control; icon: Icons.chev; label: @tr("Move rule {} down", root.index + 1); kind: ghost; enabled: root.index < Importer.rules.length - 1; clicked => { Importer.move-rule(root.index, 1); } }
+        Button { width: Theme.control; icon: Icons.trash; label: @tr("Delete rule {}", root.index + 1); kind: ghost; clicked => { Importer.delete-rule(root.index); } }
+    }
+}
+
+component Rules inherits Panel {
+    in property <bool> narrow;
+    in property <bool> profile;
+    title: @tr("Rules");
+    text: @tr("The first matching rule from the top wins. Case does not matter.");
+    HorizontalLayout {
+        alignment: start;
+        Button { icon: Icons.plus; text: @tr("Add rule"); kind: secondary; clicked => { Importer.add-rule(); } }
+    }
+    if Importer.rules.length == 0: Caption { text: @tr("No rules yet. Add one to sort rows automatically."); wrap: word-wrap; min-width: 0; }
+    for rule[index] in Importer.rules: Rule { rule: rule; index: index; narrow: root.narrow; }
+    if root.profile: Switch {
+        text: @tr("Apply global rules afterwards");
+        checked: Importer.general-rules;
+        toggled => { Importer.general-rules-toggled(); }
+    }
+    if root.profile: Caption { text: @tr("Rows this profile’s rules leave open"); wrap: word-wrap; min-width: 0; }
+    if Importer.rules.length > 0 && Importer.has-sample: Caption {
+        text: @tr("A rule assigns {0} of the file’s {1} rows.", Importer.assigned, Importer.sample-rows);
+        wrap: word-wrap;
+        min-width: 0;
+    }
+    Field {
+        label: @tr("Rule test");
+        placeholder: @tr("Test a sample text, e.g. SUPERMARKET 123");
+        text <=> Importer.test;
+        edited => { Importer.typed(); }
+    }
+    Caption {
+        property <string> what: Importer.tested.transfer != "" ? @tr("Transfer with {}", Importer.tested.transfer)
+            : Importer.tested.category != "" ? Importer.tested.category : @tr("No category");
+        property <string> how: Importer.tested.operator == 0 ? @tr("contains") : Importer.tested.operator == 1 ? @tr("starts with") : @tr("is");
+        text: Importer.tested.state == 0 ? "" : Importer.tested.state == 2 ? @tr("No rule matches.")
+            : Importer.tested.global ? @tr("Matches global rule {0}: {1} “{2}” → {3}", Importer.tested.number, self.how, Importer.tested.pattern, self.what)
+            : @tr("Matches rule {0}: {1} “{2}” → {3}", Importer.tested.number, self.how, Importer.tested.pattern, self.what);
+        wrap: word-wrap;
+        min-width: 0;
+    }
+}
+
+component Example inherits Panel {
+    title: @tr("Example file");
+    text: Importer.has-sample ? "" : @tr("Load a CSV file from your bank to set the profile up against its real columns.");
+    if Importer.has-sample: FileRow {
+        icon: Icons.doc;
+        name: Importer.sample-name;
+        warning: "";
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button {
+            icon: Icons.clip;
+            text: Importer.has-sample ? @tr("Choose another file …") : @tr("Choose CSV file …");
+            kind: secondary;
+            clicked => { Importer.choose-sample(); }
+        }
+    }
+}
+
+export component ProfileEditorPage inherits VerticalLayout {
+    in property <bool> narrow;
+    property <bool> profile: Importer.editor == ProfileEditor.profile;
+    spacing: Theme.space-m;
+    HorizontalLayout {
+        alignment: start;
+        Button { icon: Icons.chev-left; text: @tr("Bank profiles"); kind: ghost; clicked => { Importer.close-editor(); } }
+    }
+    Title {
+        text: !root.profile ? @tr("Global rules") : Importer.exists ? @tr("Edit bank profile") : @tr("New bank profile");
+        wrap: word-wrap;
+        min-width: 0;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-s;
+        if root.profile && Importer.exists: Button { icon: Icons.trash; text: root.narrow ? "" : @tr("Delete"); label: @tr("Delete"); kind: danger; clicked => { Importer.ask-delete(-1); } }
+        if root.profile && Importer.exists: Rectangle { horizontal-stretch: 1; }
+        Button { text: @tr("Cancel"); kind: secondary; clicked => { Importer.close-editor(); } }
+        Button { text: @tr("Save"); enabled: !Importer.saving && (!root.profile || Importer.ready); clicked => { Importer.save-editor(); } }
+    }
+    Example { }
+    if root.profile: FileFormat { narrow: root.narrow; }
+    if root.profile: Columns { narrow: root.narrow; }
+    Rules { narrow: root.narrow; profile: root.profile; }
+}
+
+export component ProfileQuestion inherits FormDialog {
+    title: @tr("Delete bank profile “{}”?", Importer.doomed);
+    save-text: @tr("Delete");
+    save-enabled: !Importer.saving;
+    danger: true;
+    dismissed => { Importer.keep(); }
+    save => { Importer.delete-profile(); }
+    Body { text: @tr("The profile and its rules are deleted. Transactions stay unchanged."); min-width: 0; }
+}

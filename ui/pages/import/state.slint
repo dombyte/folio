@@ -1,0 +1,233 @@
+import { Lead } from "../../design/index.slint";
+// The import wizard and the bank profiles; `crates/app` fills it in. Rust passes values and codes, never texts.
+import { SampleColumn, SampleLine } from "../../design/index.slint";
+export { SampleColumn, SampleLine }
+
+// What is edited: nothing, a bank profile, or the rules for every profile.
+export enum ProfileEditor { none, profile, rules }
+
+export struct PreviewLine { date: string, title: string, detail: string, amount: string, positive: bool }
+
+export struct RuleRow {
+    // 0 description, 1 payee, 2 IBAN, 3 bank category.
+    field: int,
+    // 0 contains, 1 starts with, 2 is.
+    operator: int,
+    pattern: string,
+    // 0 none, else one more than its place in `rule-categories`.
+    category: int,
+    // 0 as the file says, 1 income, 2 expense, 3 transfer with the account at `account` in `rule-accounts`.
+    kind: int,
+    account: int,
+    // Whether the rule uses any of its extras, and whether they show.
+    used: bool,
+    open: bool,
+    // The other account's name, when the rule makes a transfer.
+    transfer: string,
+    // The text the rule puts in place of the description, if any.
+    replaces: string,
+    matches: int,
+}
+
+// What the rule test says: nothing typed, a rule that matches, or none.
+export struct TestResult {
+    // 0 nothing, 1 a rule, 2 none.
+    state: int,
+    global: bool,
+    number: int,
+    operator: int,
+    pattern: string,
+    category: string,
+    transfer: string,
+}
+
+export enum ImportStep { file, profile, review, done }
+
+// Why the picked file got no further. `parse` and `unreadable` come with what the system said.
+export enum ImportFailure { none, unreadable, too-large, already-imported, parse }
+
+export struct ProfileChoice {
+    name: string,
+    rules: int,
+    // Empty for a tabulator.
+    delimiter: string,
+    encoding: string,
+}
+
+export struct ReviewRow {
+    // The row of the statement, as the callbacks name it.
+    index: int,
+    date: string,
+    title: string,
+    detail: string,
+    amount: string,
+    positive: bool,
+    include: bool,
+    duplicate: bool,
+    // 0 for none, else one more than its place in `categories`.
+    category: int,
+    // The other account, when the row is a transfer.
+    transfer: string,
+}
+
+// A record the profile could not read: its line, whether the amount (else the date) failed, and the text.
+export struct SkippedLine { line: int, amount: bool, quote: bool, value: string }
+
+// An earlier import: its day, the profile (empty once deleted), its rows and how many are still there.
+export struct RunRow {
+    date: string,
+    profile: string,
+    rows: int,
+    live: int,
+}
+
+export global Importer {
+    in property <[RunRow]> runs;
+    // The import a question is about to roll back; empty if none.
+    in-out property <string> rolling;
+    in property <int> rolling-live;
+    callback ask-roll-back(int);
+    callback show-run(int);
+    callback roll-back();
+    in property <ImportStep> step;
+    in property <bool> busy;
+    in property <ImportFailure> failure;
+    in property <string> failure-detail;
+
+    in property <[string]> accounts;
+    in property <[Lead]> account-leads;
+    in property <int> account;
+    // The account was picked from the number in the file.
+    in property <bool> detected;
+    in property <string> file-name;
+    in property <string> file-size;
+    in property <int> file-rows: -1;
+
+    in property <[ProfileChoice]> profiles;
+    in property <int> profile;
+
+    in property <[ReviewRow]> rows;
+    in property <[string]> categories;
+    in property <[Lead]> category-leads;
+    in property <[SkippedLine]> skipped;
+    in property <bool> header-differs;
+    // 0 all, 1 new, 2 duplicates, 3 without category.
+    in property <int> filter;
+    in property <[int]> counts;
+    in property <int> selected;
+    in property <string> money-in;
+    in property <string> money-out;
+    in property <string> balance-after;
+    in property <bool> balance-negative;
+    // Set when the statement's last balance differs from the account's with the ticked rows: the
+    // difference, the statement's day and both balances.
+    in property <string> gap;
+    in property <string> gap-date;
+    in property <string> gap-file;
+    in property <string> gap-held;
+
+    in property <int> imported;
+    in property <string> account-name;
+    in property <string> profile-name;
+
+    // 0 the wizard, 1 the bank profiles.
+    in-out property <int> tab;
+    in property <int> global-rules;
+    // The review fills the page by itself.
+    out property <bool> reviewing: self.tab == 0 && self.editor == ProfileEditor.none && self.step == ImportStep.review;
+
+    in property <ProfileEditor> editor;
+    in property <bool> exists;
+    in property <bool> saving;
+    // Whether the profile can be saved: it has a name, a date and an amount.
+    in property <bool> ready;
+    in-out property <string> name;
+    // The current choice in each list; one past the fixed entries is the profile's own odd value, in `other-*`.
+    in property <int> delimiter;
+    in property <int> encoding;
+    in property <int> decimal;
+    in property <int> date-format;
+    in property <[string]> other-delimiter;
+    in property <[string]> other-encoding;
+    in property <[string]> other-decimal;
+    in property <[string]> date-formats;
+    in property <bool> has-date;
+    in property <bool> has-amount;
+    in property <bool> has-description;
+    in property <bool> has-counterparty;
+    in property <bool> has-reference;
+    in property <bool> has-balance;
+    // A statement is picked, so the table and the preview show it.
+    in property <bool> has-sample;
+    // The name of that file.
+    in property <string> sample-name;
+    in property <string> sample-error;
+    in property <[SampleColumn]> columns;
+    in property <[SampleLine]> lines;
+    in property <[PreviewLine]> preview;
+    in property <[SkippedLine]> unread;
+    in property <[RuleRow]> rules;
+    in property <[string]> rule-categories;
+    in property <[Lead]> rule-category-leads;
+    in property <[string]> rule-accounts;
+    in property <[Lead]> rule-account-leads;
+    // Whether the global rules follow the profile's own.
+    in property <bool> general-rules;
+    in property <int> assigned;
+    in property <int> sample-rows;
+    in-out property <string> test;
+    in property <TestResult> tested;
+    // The profile a question is about to delete; empty when nothing is asked.
+    in property <string> doomed;
+
+    callback pick-tab(int);
+    callback new-profile();
+    callback edit-profile(int);
+    callback edit-rules();
+    callback close-editor();
+    // Picks an example CSV for the open editor.
+    callback choose-sample();
+    callback save-editor();
+    // The name or the test text changed.
+    callback typed();
+    // 0 delimiter, 1 encoding, 2 number format, 3 date format.
+    callback pick-format(int, int);
+    // A column and what it holds: 0 date, 1 amount, 2 description, 3 counterparty, 4 reference, 5 balance, 6 IBAN,
+    // 7 bank category, 8 nothing.
+    callback assign(int, int);
+    callback pick-header(int);
+    callback detect();
+    callback add-rule();
+    callback rule-field(int, int);
+    callback rule-operator(int, int);
+    callback rule-category(int, int);
+    // A rule and its type, its other account, or the text that replaces the description.
+    callback rule-kind(int, int);
+    callback rule-account(int, int);
+    callback rule-replace(int, string);
+    callback rule-extras(int);
+    callback general-rules-toggled();
+    callback rule-pattern(int, string);
+    callback move-rule(int, int);
+    callback delete-rule(int);
+    callback ask-delete(int);
+    callback delete-profile();
+    // Closes a question.
+    callback keep();
+
+    callback shown();
+    callback pick-account(int);
+    callback choose-file();
+    callback remove-file();
+    callback to-profile();
+    callback back();
+    callback pick-profile(int);
+    callback review();
+    callback pick-filter(int);
+    callback toggle(int);
+    callback pick-category(int, int);
+    callback rule-from(int);
+    callback run();
+    callback again();
+    callback show-imported();
+}
