@@ -1,0 +1,82 @@
+import { PlainExport } from "../shared/types.slint";
+import { Theme, Body, Title, Button, ButtonKind, Dialog, Dates } from "../../design/index.slint";
+import { Reports, ReportSummary, ReportWords } from "state.slint";
+
+/// Asks before the report leaves the workspace, as a file or a page to print.
+export component ReportExport inherits Dialog {
+    property <bool> printing: Reports.asked == PlainExport.print;
+    // The titles and heads of the tables, in the order the shell reads them.
+    property <[string]> words: [
+        @tr("Reports"), @tr("Cash flow"), @tr("Spending by category"), @tr("Largest payees"), @tr("Net worth"),
+        @tr("Period"), @tr("Income"), @tr("Expenses"), @tr("Net"), @tr("Total"), @tr("Category"), @tr("Share"), @tr("Payee"), @tr("Payments"),
+        @tr("Balance"), @tr("No category"), @tr("Other"),
+    ];
+    property <ReportSummary> facts: Reports.summary;
+    property <string> compared: root.facts.year != 0 ? "" + (root.facts.year - 1) : @tr("the period before");
+    pure function against(change: string) -> string {
+        return change == "" ? "" : @tr("{0} vs. {1}", change, root.compared);
+    }
+    // A month or year of the period, as a sentence names it.
+    pure function when(date: int) -> string {
+        return root.facts.yearly ? @tr("in a sentence" => "{}", floor(date / 512))
+            : root.facts.spans-years ? @tr("month" => "{0} {1}", Dates.month(floor(mod(date, 512) / 32)), floor(date / 512))
+            : Dates.month(floor(mod(date, 512) / 32));
+    }
+    // The texts of the printed report.
+    property <ReportWords> page: {
+        title: root.facts.year != 0 ? @tr("Report {}", root.facts.year) : @tr("Report"),
+        subtitle: @tr("{0} · {1} · all accounts", Dates.span(Reports.from, Reports.to), Reports.currencies[Reports.currency]),
+        footer: @tr("Folio · printed {}", Dates.short(root.facts.today)),
+        income: @tr("Income"),
+        expenses: @tr("Expenses"),
+        net: @tr("Net"),
+        savings: @tr("Savings rate"),
+        income-note: root.against(root.facts.income-change),
+        expense-note: root.against(root.facts.expense-change),
+        net-note: @tr("{} a month", root.facts.per-month),
+        rate-note: root.facts.rate-before == "" ? "" : @tr("{0}: {1}", root.compared, root.facts.rate-before),
+        cash-flow: @tr("Cash flow"),
+        net-worth: @tr("Net worth"),
+        short: @tr("Summary"),
+        sentences: [
+            root.facts.high-date == 0 ? "" : @tr("Highest spending in {0} ({1}), lowest in {2} ({3}).", root.when(root.facts.high-date), root.facts.high, root.when(root.facts.low-date), root.facts.low),
+            root.facts.top-name == "" ? "" : @tr("Largest category: {0} with {1} % of expenses.", root.facts.top-name, root.facts.top-share),
+            root.facts.worth-way == 1 ? @tr("Net worth grew by {0} to {1}.", root.facts.worth-change, root.facts.worth)
+                : root.facts.worth-way == 2 ? @tr("Net worth fell by {0} to {1}.", root.facts.worth-change, root.facts.worth)
+                : @tr("Net worth stayed at {}.", root.facts.worth),
+        ],
+        categories: @tr("Spending by category"),
+        spent: @tr("spent"),
+        no-category: @tr("No category"),
+        other: @tr("Other"),
+        payees: @tr("Largest payees"),
+        months-title: root.facts.yearly ? @tr("Year by year") : @tr("Month by month"),
+        month: @tr("Month"),
+        year: @tr("Year"),
+        total: @tr("Total"),
+        thousands: @tr("axis" => "{}k", ""),
+        millions: @tr("axis" => "{}M", ""),
+        months: [Dates.short-month(1), Dates.short-month(2), Dates.short-month(3), Dates.short-month(4), Dates.short-month(5), Dates.short-month(6),
+            Dates.short-month(7), Dates.short-month(8), Dates.short-month(9), Dates.short-month(10), Dates.short-month(11), Dates.short-month(12)],
+    };
+    dismissed => { Reports.asked = PlainExport.none; }
+    Title { text: root.printing ? @tr("Print as PDF") : @tr("Export report as CSV"); font-size: Theme.text-brand; }
+    Body {
+        text: root.printing
+            ? @tr("The report for {} as a PDF to print or keep. The temporary file is deleted when you close the workspace.", Dates.span(Reports.from, Reports.to))
+            : @tr("The tables of this report for {0}, in {1}, as CSV for spreadsheets.", Dates.span(Reports.from, Reports.to), Reports.currencies[Reports.currency]);
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-s;
+        Button { text: @tr("Cancel"); kind: secondary; clicked => { Reports.asked = PlainExport.none; } }
+        Button {
+            text: root.printing ? @tr("Open PDF") : @tr("Export");
+            clicked => {
+                if root.printing { Reports.print(root.page); } else { Reports.export(root.words); }
+                Reports.asked = PlainExport.none;
+            }
+        }
+    }
+}

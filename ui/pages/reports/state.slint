@@ -1,0 +1,122 @@
+import { PlainExport } from "../shared/types.slint";
+import { BarPair, ChartTick, Slice, LinePlot } from "../../design/index.slint";
+
+// What the reports show. Rust passes values and codes, never texts of its own.
+
+export enum ReportsState { loading, ready, failed }
+
+// A month (`date` is its first day) or a year of the period; `tone` of the net: 1 good, 2 bad.
+export struct PeriodRow { date: int, yearly: bool, income: string, expense: string, net: string, tone: int }
+
+// `kind`: 0 a category, 1 none, 2 the rest.
+export struct ReportShare { id: string, kind: int, name: string, percent: string, amount: string, coloured: bool, color: color, slice: int }
+
+export struct PayeeRow { name: string, payments: string, amount: string, share: string }
+
+// What the printed report says beyond the page: comparisons with the period before and the facts of its
+// sentences. `year` is 0 unless the period is a calendar year, dates are 0 without anything to say,
+// `top-name` empty without spending in a category, `worth-way` 1 grew, 2 fell, 0 unchanged.
+export struct ReportSummary {
+    today: int,
+    year: int,
+    spans-years: bool,
+    yearly: bool,
+    income-change: string,
+    expense-change: string,
+    per-month: string,
+    rate-before: string,
+    high-date: int,
+    high: string,
+    low-date: int,
+    low: string,
+    top-name: string,
+    top-share: string,
+    worth-way: int,
+    worth-change: string,
+    worth: string,
+}
+
+// The texts of the printed report, in the language shown.
+export struct ReportWords {
+    title: string,
+    subtitle: string,
+    footer: string,
+    income: string,
+    expenses: string,
+    net: string,
+    savings: string,
+    income-note: string,
+    expense-note: string,
+    net-note: string,
+    rate-note: string,
+    cash-flow: string,
+    net-worth: string,
+    short: string,
+    sentences: [string],
+    categories: string,
+    spent: string,
+    no-category: string,
+    other: string,
+    payees: string,
+    months-title: string,
+    month: string,
+    year: string,
+    total: string,
+    thousands: string,
+    millions: string,
+    months: [string],
+}
+
+export global Reports {
+    in property <ReportsState> state;
+    in property <string> error;
+    // 0 this month, last month, this quarter, last 3 months, this year, last year, last 5 years, 7 a picked range.
+    in property <int> period: 4;
+    in property <int> custom-from;
+    in property <int> custom-to;
+    in property <[string]> currencies;
+    in property <int> currency;
+    in property <string> main-currency;
+    // 0 there is something, 1 nothing in the period, 2 nothing in this currency.
+    in property <int> empty;
+
+    in property <string> income;
+    in property <string> expense;
+    in property <string> net;
+    in property <int> net-tone;
+    // Empty without income.
+    in property <string> rate;
+    in property <bool> yearly;
+    in property <[BarPair]> columns;
+    in property <[ChartTick]> ticks;
+    in property <[PeriodRow]> rows;
+    in property <[Slice]> slices;
+    in property <string> spent;
+    // Every category, and what the ring shows: the largest ones and the rest.
+    in property <[ReportShare]> shares;
+    in property <[ReportShare]> ring;
+    // The slice under the pointer, in the ring or the list, and the list row if it is there.
+    in-out property <int> hovered: -1;
+    in-out property <int> pointed: -1;
+    in property <[PayeeRow]> payees;
+    // Where zero is on the cash flow's axis, and the line through the net.
+    in property <float> zero;
+    in property <string> net-line;
+    // The balance day by day, and the first and last day of the period.
+    in property <LinePlot> worth;
+    in property <int> from;
+    in property <int> to;
+    in property <string> balance;
+
+    callback shown();
+    callback pick-period(int);
+    callback pick-currency(int);
+    callback reset();
+    callback apply-range();
+    callback open-category(string);
+    in-out property <PlainExport> asked;
+    in property <ReportSummary> summary;
+    callback print(ReportWords);
+    // The titles and heads of the tables, in the order the shell reads them.
+    callback export([string]);
+}
