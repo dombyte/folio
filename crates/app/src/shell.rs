@@ -664,3 +664,6 @@ fn wire(shared: &Shared, app: &App) {
         save_prefs(&state);
     });
 }
+
+#[cfg(test)]
+mod tests;
