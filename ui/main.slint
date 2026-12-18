@@ -1,0 +1,42 @@
+import { Theme } from "design/index.slint";
+import { GateScreens } from "pages/gate/gate.slint";
+import { MainWindow } from "pages/shell/shell.slint";
+import { Gate, Screen } from "pages/gate/state.slint";
+export { Main, Page, Notice, NoticeKind, FullCheckState, Toast, ToastKind } from "pages/shell/state.slint";
+export { Editor, EditorPart, EditorFile, SplitHint } from "pages/editor/state.slint";
+export { Budgets, BudgetsState, BudgetItem } from "pages/budgets/state.slint";
+export { Goals, GoalsState, GoalDialog, Goal } from "pages/goals/state.slint";
+export { Reports, ReportsState, PeriodRow, ReportShare, PayeeRow, ReportSummary, ReportWords } from "pages/reports/state.slint";
+export { Agenda, CalendarState, CalendarCell, CalendarWeek, PlannedItem, Deadline } from "pages/calendar/state.slint";
+export { Contracts, ContractsState, ContractDialog, Cost, DueItem, Hint, Item, PickedDate, Reserve, ReserveBill } from "pages/contracts/state.slint";
+export { Accounts, AccountsState, AccountDialog, AccountRow } from "pages/accounts/state.slint";
+export { Settings, SettingsSection, SettingsDialog, DataCheck, LicenseRow, BackupsState, VersionRow, BackupRow } from "pages/settings/state.slint";
+export { TextBlock } from "design/index.slint";
+export { Categories, CategoriesState, CategoryDialog, CategoryGroup, SubCategory, ArchivedCategory, Starter } from "pages/categories/state.slint";
+export { Importer, ImportStep, ImportFailure, ProfileChoice, ReviewRow, SkippedLine, ProfileEditor, PreviewLine, RuleRow, TestResult, SampleColumn, SampleLine } from "pages/import/state.slint";
+export { Overview, OverviewState, OverviewWorth, OverviewTile, OverviewKpi, OverviewRate, OverviewFlow, OverviewShare, OverviewSpending, OverviewGoal, OverviewBudgets, OverviewCard, OverviewSettings, OverviewCustom, OverviewHidden } from "pages/overview/state.slint";
+export { BarPair, ChartTick, ChoiceCheck } from "design/index.slint";
+export { Transactions, ListState, Detail, TxDetail, DetailPart, DetailFile, Question } from "pages/transactions/state.slint";
+export { TxRow, RowKind, DateParts, PlainExport } from "pages/shared/types.slint";
+export { RangePick } from "pages/shared/range.slint";
+export { Gate, Screen, Check, Failure, RecentWorkspace, Source } from "pages/gate/state.slint";
+export { MenuSearch, Month, Dates, CategoryIcons, Lead } from "design/index.slint";
+export { Gallery } from "design/gallery.slint";
+
+export component App inherits Window {
+    title: "Folio";
+    icon: @image-url("../crates/app/assets/icons/linux/hicolor/256x256/apps/folio.png");
+    preferred-width: 1100px;
+    preferred-height: 760px;
+    min-width: 420px;
+    min-height: 520px;
+    background: Theme.bg;
+
+    /// Applies the stored theme: 0 system, 1 light, 2 dark.
+    public function set-scheme(theme: int) {
+        Theme.set-scheme(theme);
+    }
+
+    if Gate.screen == Screen.open: MainWindow { width: 100%; height: 100%; }
+    if Gate.screen != Screen.open: GateScreens { width: 100%; height: 100%; }
+}

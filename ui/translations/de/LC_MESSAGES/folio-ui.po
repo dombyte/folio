@@ -1,0 +1,2823 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgid "Welcome to Folio"
+msgstr "Willkommen bei Folio"
+
+msgid "A workspace is a folder on your computer. It holds your accounts, transactions and receipts."
+msgstr "Ein Arbeitsbereich ist ein Ordner auf deinem Computer. Er enthält deine Konten, Buchungen und Belege."
+
+msgid "Open a workspace"
+msgstr "Arbeitsbereich öffnen"
+
+msgid "Pick a workspace or create a new one."
+msgstr "Wähle einen Arbeitsbereich oder lege einen neuen an."
+
+msgid "Recently used"
+msgstr "Zuletzt verwendet"
+
+msgid "Used today"
+msgstr "Heute verwendet"
+
+msgid "Workspace options"
+msgstr "Optionen zum Arbeitsbereich"
+
+msgid "Remove from list"
+msgstr "Aus der Liste entfernen"
+
+msgid "Open another workspace …"
+msgstr "Anderen Arbeitsbereich öffnen …"
+
+msgid "Pick its folder"
+msgstr "Ordner auswählen"
+
+msgid "Create new workspace"
+msgstr "Neuen Arbeitsbereich anlegen"
+
+msgid "Start empty"
+msgstr "Leer starten"
+
+msgid "The workspace is closed."
+msgstr "Der Arbeitsbereich ist geschlossen."
+
+msgid "This workspace is already open in another window."
+msgstr "Dieser Arbeitsbereich ist bereits in einem anderen Fenster geöffnet."
+
+msgid "This folder holds no workspace."
+msgstr "In diesem Ordner liegt kein Arbeitsbereich."
+
+msgid "This folder already holds a workspace."
+msgstr "In diesem Ordner liegt bereits ein Arbeitsbereich."
+
+msgid "There is no verified version."
+msgstr "Keine geprüfte Version vorhanden."
+
+msgid "The workspace or backup folder holds a shortcut or special file where only Folio's files belong. Remove it first."
+msgstr "Der Arbeitsbereich oder Sicherungsordner enthält eine Verknüpfung oder Spezialdatei. Entferne sie, bevor du fortfährst."
+
+msgid "This item was changed or deleted in the meantime."
+msgstr "Dieser Eintrag wurde inzwischen geändert oder gelöscht."
+
+msgid "Back"
+msgstr "Zurück"
+
+msgid "Folder"
+msgstr "Ordner"
+
+msgid "Workspace name"
+msgstr "Name des Arbeitsbereichs"
+
+msgid "e.g. Household"
+msgstr "z. B. Haushalt"
+
+msgid "Will be created as {}"
+msgstr "Wird angelegt als {}"
+
+msgid "Create"
+msgstr "Anlegen"
+
+msgid "Print"
+msgstr "Drucken"
+
+msgid "Workspace"
+msgstr "Arbeitsbereich"
+
+msgid "Done"
+msgstr "Fertig"
+
+msgid "Close workspace"
+msgstr "Arbeitsbereich schließen"
+
+msgid "Workspace checked"
+msgstr "Arbeitsbereich geprüft"
+
+msgid "Transactions loaded"
+msgstr "Buchungen geladen"
+
+msgid "Overview ready"
+msgstr "Übersicht bereit"
+
+msgid "Database damaged"
+msgstr "Datenbank beschädigt"
+
+msgid "The database cannot be read. A verified version exists; changes made after it will be lost."
+msgstr "Die Datenbank lässt sich nicht lesen. Eine geprüfte Version ist vorhanden; Änderungen seither gehen verloren."
+
+msgid "The database cannot be read and there is no verified version."
+msgstr "Die Datenbank lässt sich nicht lesen, und es gibt keine geprüfte Version."
+
+msgid "saved manually"
+msgstr "manuell gespeichert"
+
+msgid "saved before a change"
+msgstr "vor einer Änderung gespeichert"
+
+msgid "saved automatically"
+msgstr "automatisch gespeichert"
+
+msgid "No version to restore."
+msgstr "Keine Version zum Wiederherstellen vorhanden."
+
+msgid "Restore the last version"
+msgstr "Letzte Version wiederherstellen"
+
+msgid "Stays on your computer"
+msgstr "Deine Daten bleiben lokal"
+
+msgid "No account, no cloud, no network connection."
+msgstr "Kein Konto, keine Cloud, keine Netzwerkverbindung."
+
+msgid "Automatic versions and backups"
+msgstr "Automatische Versionen und Sicherungen"
+
+msgid "Earlier versions are saved and can be restored."
+msgstr "Frühere Versionen werden gespeichert und lassen sich wiederherstellen."
+
+msgid "Language"
+msgstr "Sprache"
+
+msgid "System"
+msgstr "System"
+
+msgid "Appearance"
+msgstr "Erscheinungsbild"
+
+msgid "Light"
+msgstr "Hell"
+
+msgid "Dark"
+msgstr "Dunkel"
+
+msgid "Used {n} day ago"
+msgid_plural "Used {n} days ago"
+msgstr[0] "Vor {n} Tag verwendet"
+msgstr[1] "Vor {n} Tagen verwendet"
+
+msgid "More options"
+msgstr "Weitere Optionen"
+
+msgid "Fewer options"
+msgstr "Weniger Optionen"
+
+msgid "Already have data?"
+msgstr "Bereits Daten vorhanden?"
+
+msgid "Choose a file"
+msgstr "Datei auswählen"
+
+msgid "File verified. Items that can’t be imported are listed afterwards."
+msgstr "Datei geprüft. Nicht importierbare Elemente werden anschließend aufgeführt."
+
+msgid "Valid"
+msgstr "Gültig"
+
+msgid "Remove file"
+msgstr "Datei entfernen"
+
+msgid "Accounts"
+msgstr "Konten"
+
+msgid "Transactions"
+msgstr "Buchungen"
+
+msgid "Categories"
+msgstr "Kategorien"
+
+msgid "Attachments"
+msgstr "Anhänge"
+
+msgid "{n} attachment is missing."
+msgid_plural "{n} attachments are missing."
+msgstr[0] "{n} Anhang fehlt."
+msgstr[1] "{n} Anhänge fehlen."
+
+msgid "Restore"
+msgstr "Wiederherstellen"
+
+msgid "This file can't be used: it is damaged or not a Folio export."
+msgstr "Diese Datei lässt sich nicht verwenden: Sie ist beschädigt oder kein Folio-Export."
+
+msgid "New transaction"
+msgstr "Neue Buchung"
+
+msgid "Overview"
+msgstr "Übersicht"
+
+msgid "Reports"
+msgstr "Auswertungen"
+
+msgid "Planning"
+msgstr "Planung"
+
+msgid "Calendar"
+msgstr "Kalender"
+
+msgid "Budgets"
+msgstr "Budgets"
+
+msgid "Goals"
+msgstr "Sparziele"
+
+msgid "Bills & subscriptions"
+msgstr "Rechnungen & Abos"
+
+msgid "Manage"
+msgstr "Verwalten"
+
+msgid "Settings"
+msgstr "Einstellungen"
+
+msgid "Expand sidebar"
+msgstr "Seitenleiste ausklappen"
+
+msgid "Collapse sidebar"
+msgstr "Seitenleiste einklappen"
+
+msgid "Version {}"
+msgstr "Version {}"
+
+msgid "Menu"
+msgstr "Menü"
+
+msgid "The data check found damage in the workspace"
+msgstr "Bei der Datenprüfung wurde ein Schaden im Arbeitsbereich gefunden"
+
+msgid "“{}”: cancel by {}, or the contract renews."
+msgstr "„{}“: kündigen bis {}, sonst verlängert sich der Vertrag."
+
+msgid "The data check could not be completed."
+msgstr "Die Datenprüfung konnte nicht abgeschlossen werden."
+
+msgid "{}. Restore a recent version in the settings."
+msgstr "{}. Stelle in den Einstellungen eine aktuelle Version wieder her."
+
+msgid "Show contract"
+msgstr "Vertrag anzeigen"
+
+msgid "Open settings"
+msgstr "Einstellungen öffnen"
+
+msgid "Dismiss"
+msgstr "Ausblenden"
+
+msgid "{n} attachment is damaged."
+msgid_plural "{n} attachments are damaged."
+msgstr[0] "{n} Anhang ist beschädigt."
+msgstr[1] "{n} Anhänge sind beschädigt."
+
+msgid "Collapse"
+msgstr "Einklappen"
+
+msgid "Checking the workspace …"
+msgstr "Arbeitsbereich wird geprüft …"
+
+msgid "Mon"
+msgstr "Mo"
+
+msgid "Tue"
+msgstr "Di"
+
+msgid "Wed"
+msgstr "Mi"
+
+msgid "Thu"
+msgstr "Do"
+
+msgid "Fri"
+msgstr "Fr"
+
+msgid "Sat"
+msgstr "Sa"
+
+msgid "Sun"
+msgstr "So"
+
+msgid "Jan"
+msgstr "Jan."
+
+msgid "Feb"
+msgstr "Feb."
+
+msgid "Mar"
+msgstr "März"
+
+msgid "Apr"
+msgstr "Apr."
+
+msgid "May"
+msgstr "Mai"
+
+msgid "Jun"
+msgstr "Juni"
+
+msgid "Jul"
+msgstr "Juli"
+
+msgid "Aug"
+msgstr "Aug."
+
+msgid "Sep"
+msgstr "Sept."
+
+msgid "Oct"
+msgstr "Okt."
+
+msgid "Nov"
+msgstr "Nov."
+
+msgid "Dec"
+msgstr "Dez."
+
+msgid "Today"
+msgstr "Heute"
+
+msgid "Yesterday"
+msgstr "Gestern"
+
+msgid "Transfer"
+msgstr "Umbuchung"
+
+msgid "Income"
+msgstr "Einnahmen"
+
+msgid "Expense"
+msgstr "Ausgabe"
+
+msgid "No category"
+msgstr "Ohne Kategorie"
+
+msgid "{0} → {1}"
+msgstr "{0} → {1}"
+
+msgid "reversed"
+msgstr "storniert"
+
+msgid "reversal"
+msgstr "Storno"
+
+msgid "recurring"
+msgstr "wiederkehrend"
+
+msgid "Back to top"
+msgstr "Nach oben"
+
+msgid "{} in this category"
+msgstr "{} in dieser Kategorie"
+
+msgid "This month"
+msgstr "Dieser Monat"
+
+msgid "Last month"
+msgstr "Letzter Monat"
+
+msgid "This quarter"
+msgstr "Dieses Quartal"
+
+msgid "Last 3 months"
+msgstr "Letzte 3 Monate"
+
+msgid "This year"
+msgstr "Dieses Jahr"
+
+msgid "Last year"
+msgstr "Letztes Jahr"
+
+msgid "Search payee, category, description"
+msgstr "Buchungen durchsuchen"
+
+msgid "Search the selected period only"
+msgstr "Nur im gewählten Zeitraum suchen"
+
+msgid "Search all history"
+msgstr "Gesamten Verlauf durchsuchen"
+
+msgid "Expenses"
+msgstr "Ausgaben"
+
+msgid "Net"
+msgstr "Saldo"
+
+msgid "No transactions found"
+msgstr "Keine Buchungen gefunden"
+
+msgid "Try another period or clear the filters."
+msgstr "Wähle einen anderen Zeitraum oder setze die Filter zurück."
+
+msgid "Clear filters"
+msgstr "Filter zurücksetzen"
+
+msgid "No transactions yet"
+msgstr "Noch keine Buchungen"
+
+msgid "Your transactions will show here."
+msgstr "Deine Buchungen erscheinen hier."
+
+msgid "The transactions could not be read."
+msgstr "Die Buchungen konnten nicht gelesen werden."
+
+msgid "Account"
+msgstr "Konto"
+
+msgid "All accounts"
+msgstr "Alle Konten"
+
+msgid "Category"
+msgstr "Kategorie"
+
+msgid "All categories"
+msgstr "Alle Kategorien"
+
+msgid "Period"
+msgstr "Zeitraum"
+
+msgid "Clear"
+msgstr "Zurücksetzen"
+
+msgid "{n} part"
+msgid_plural "{n} parts"
+msgstr[0] "{n} Teil"
+msgstr[1] "{n} Teile"
+
+msgctxt "kind"
+msgid "Income"
+msgstr "Einnahme"
+
+msgid "{} · recurring"
+msgstr "{} · wiederkehrend"
+
+msgid "Close"
+msgstr "Schließen"
+
+msgid "Reversed."
+msgstr "Storniert."
+
+msgid "A counter-entry cancels it. The history keeps both."
+msgstr "Eine Gegenbuchung hebt sie auf. Im Verlauf bleiben beide."
+
+msgid "Reversal."
+msgstr "Storno."
+
+msgid "Created when the original was reversed."
+msgstr "Beim Stornieren des Originals entstanden."
+
+msgid "Date"
+msgstr "Datum"
+
+msgid "From"
+msgstr "Von"
+
+msgid "To"
+msgstr "An"
+
+msgid "Payer"
+msgstr "Zahler"
+
+msgid "Payee"
+msgstr "Empfänger"
+
+msgid "Description"
+msgstr "Beschreibung"
+
+msgid "IBAN"
+msgstr "IBAN"
+
+msgid "Last edited"
+msgstr "Zuletzt bearbeitet"
+
+msgid "Reversed on"
+msgstr "Storniert am"
+
+msgid "Split into categories"
+msgstr "Auf Kategorien aufgeteilt"
+
+msgid "The file is missing."
+msgstr "Die Datei fehlt."
+
+msgid "The file is damaged."
+msgstr "Die Datei ist beschädigt."
+
+msgid "View attachment"
+msgstr "Anhang ansehen"
+
+msgid "Save attachment as"
+msgstr "Anhang speichern unter"
+
+msgid "Delete attachment"
+msgstr "Anhang löschen"
+
+msgid "Edit"
+msgstr "Bearbeiten"
+
+msgid "Undo reversal"
+msgstr "Storno aufheben"
+
+msgid "Reverse"
+msgstr "Stornieren"
+
+msgid "Delete"
+msgstr "Löschen"
+
+msgid "Edits are saved as a reversal plus a new transaction, so the history stays."
+msgstr "Änderungen werden als Storno und neue Buchung gespeichert, damit der Verlauf erhalten bleibt."
+
+msgid "Monday"
+msgstr "Montag"
+
+msgid "Tuesday"
+msgstr "Dienstag"
+
+msgid "Wednesday"
+msgstr "Mittwoch"
+
+msgid "Thursday"
+msgstr "Donnerstag"
+
+msgid "Friday"
+msgstr "Freitag"
+
+msgid "Saturday"
+msgstr "Samstag"
+
+msgid "Sunday"
+msgstr "Sonntag"
+
+msgid "January"
+msgstr "Januar"
+
+msgid "February"
+msgstr "Februar"
+
+msgid "March"
+msgstr "März"
+
+msgid "April"
+msgstr "April"
+
+msgid "June"
+msgstr "Juni"
+
+msgid "July"
+msgstr "Juli"
+
+msgid "August"
+msgstr "August"
+
+msgid "September"
+msgstr "September"
+
+msgid "October"
+msgstr "Oktober"
+
+msgid "November"
+msgstr "November"
+
+msgid "December"
+msgstr "Dezember"
+
+msgid "Delete attachment “{}”?"
+msgstr "Anhang „{}“ löschen?"
+
+msgid "Delete this reversal permanently?"
+msgstr "Dieses Storno endgültig löschen?"
+
+msgid "Delete this transaction permanently?"
+msgstr "Diese Buchung endgültig löschen?"
+
+msgid "The file is removed. The transaction does not change."
+msgstr "Die Datei wird entfernt. Die Buchung bleibt unverändert."
+
+msgid "Only the reversal is removed, so the original transaction counts again. This cannot be undone."
+msgstr "Nur das Storno wird entfernt, die ursprüngliche Buchung zählt dann wieder. Das lässt sich nicht rückgängig machen."
+
+msgid "The transaction is removed together with its reversal, the other half of a transfer and its attachments. This cannot be undone. To keep a visible correction, reverse it instead."
+msgstr "Die Buchung wird mitsamt Storno, der Gegenseite einer Umbuchung und ihren Anhängen entfernt. Das lässt sich nicht rückgängig machen. Soll die Korrektur sichtbar bleiben, storniere sie stattdessen."
+
+msgid "I understand: deleting cannot be undone."
+msgstr "Ich habe verstanden, dass sich das Löschen nicht rückgängig machen lässt."
+
+msgid "Cancel"
+msgstr "Abbrechen"
+
+msgid "Delete permanently"
+msgstr "Endgültig löschen"
+
+msgid "Select a transaction"
+msgstr "Buchung auswählen"
+
+msgid "Details, attachments and actions appear here."
+msgstr "Details, Anhänge und Aktionen erscheinen hier."
+
+msgid "edited"
+msgstr "bearbeitet"
+
+msgid "Reversal undone."
+msgstr "Storno aufgehoben."
+
+msgid "Attachment deleted."
+msgstr "Anhang gelöscht."
+
+msgid "Attachment saved."
+msgstr "Anhang gespeichert."
+
+msgid "The action failed: {}"
+msgstr "Aktion fehlgeschlagen: {}"
+
+msgid "Undo"
+msgstr "Rückgängig"
+
+msgid "{n} transaction deleted."
+msgid_plural "{n} transactions deleted."
+msgstr[0] "{n} Buchung gelöscht."
+msgstr[1] "{n} Buchungen gelöscht."
+
+msgid "Its earlier versions are removed too."
+msgstr "Auch ihre früheren Versionen werden entfernt."
+
+msgid "Search"
+msgstr "Suchen"
+
+msgid "Custom range…"
+msgstr "Eigener Zeitraum …"
+
+msgid "Custom range"
+msgstr "Eigener Zeitraum"
+
+msgid "Previous month"
+msgstr "Voriger Monat"
+
+msgid "Next month"
+msgstr "Nächster Monat"
+
+msgid "Start"
+msgstr "Beginn"
+
+msgid "End"
+msgstr "Ende"
+
+msgid "Apply"
+msgstr "Anwenden"
+
+msgid "{0} – {1}"
+msgstr "{0} – {1}"
+
+msgctxt "day"
+msgid "{0} {1}"
+msgstr "{0}. {1}"
+
+msgid "{0} {1}"
+msgstr "{0} {1}"
+
+msgid "Export transactions as CSV"
+msgstr "Buchungen als CSV exportieren"
+
+msgid "Export"
+msgstr "Exportieren"
+
+msgid "Export saved."
+msgstr "Export gespeichert."
+
+msgid "Transactions.csv"
+msgstr "Buchungen.csv"
+
+msgid "Type"
+msgstr "Art"
+
+msgid "Amount"
+msgstr "Betrag"
+
+msgid "Currency"
+msgstr "Währung"
+
+msgid "ID"
+msgstr "ID"
+
+msgid "Reverses"
+msgstr "Storno von"
+
+msgid "{n} transaction of the current view (filters applied), as CSV for spreadsheets."
+msgid_plural "{n} transactions of the current view (filters applied), as CSV for spreadsheets."
+msgstr[0] "{n} Buchung der aktuellen Ansicht (mit Filtern), als CSV für Tabellenprogramme."
+msgstr[1] "{n} Buchungen der aktuellen Ansicht (mit Filtern), als CSV für Tabellenprogramme."
+
+msgctxt "csv"
+msgid "Counterparty"
+msgstr "Gegenpartei"
+
+msgid "Up to 10,000 transactions can be printed. Narrow the filter."
+msgstr "Es lassen sich bis zu 10.000 Buchungen drucken. Grenze den Filter weiter ein."
+
+msgid "{n} transaction, printed on"
+msgid_plural "{n} transactions, printed on"
+msgstr[0] "{n} Buchung, gedruckt am"
+msgstr[1] "{n} Buchungen, gedruckt am"
+
+msgid "Edit transaction"
+msgstr "Buchung bearbeiten"
+
+msgid "Saved as a reversal plus a new transaction, so the history is kept."
+msgstr "Wird als Storno und neue Buchung gespeichert, der Verlauf bleibt erhalten."
+
+msgid "From account"
+msgstr "Von Konto"
+
+msgid "To account"
+msgstr "Auf Konto"
+
+msgid "Employer, client"
+msgstr "Arbeitgeber, Kunde"
+
+msgid "Shop, company"
+msgstr "Geschäft, Firma"
+
+msgid "Category of part {}"
+msgstr "Kategorie von Teil {}"
+
+msgid "Amount of part {}"
+msgstr "Betrag von Teil {}"
+
+msgid "Remove part {}"
+msgstr "Teil {} entfernen"
+
+msgid "Add part"
+msgstr "Teil hinzufügen"
+
+msgid "{} too much"
+msgstr "{} zu viel"
+
+msgid "{} left to assign"
+msgstr "{} noch offen"
+
+msgid "Optional"
+msgstr "Optional"
+
+msgid "Remove {}"
+msgstr "{} entfernen"
+
+msgid "Add files"
+msgstr "Dateien hinzufügen"
+
+msgid "Only PDF, PNG and JPEG files up to 50 MB can be attached."
+msgstr "Als Anhang sind nur PDF-, PNG- und JPEG-Dateien bis 50 MB möglich."
+
+msgid "Save and add another"
+msgstr "Speichern und neu"
+
+msgid "Save"
+msgstr "Speichern"
+
+msgid "Transaction saved."
+msgstr "Buchung gespeichert."
+
+msgid "Saved as a reversal plus a new transaction."
+msgstr "Als Storno und neue Buchung gespeichert."
+
+msgid "A file could not be attached. Nothing was saved."
+msgstr "Eine Datei konnte nicht angehängt werden. Nichts wurde gespeichert."
+
+msgid "Add an account first."
+msgstr "Lege zuerst ein Konto an."
+
+msgctxt "type"
+msgid "Expense"
+msgstr "Ausgabe"
+
+msgctxt "type"
+msgid "Income"
+msgstr "Einnahme"
+
+msgctxt "type"
+msgid "Transfer"
+msgstr "Umbuchung"
+
+msgctxt "switch"
+msgid "Split into categories"
+msgstr "Auf Kategorien aufteilen"
+
+msgid "Add an account"
+msgstr "Konto anlegen"
+
+msgid "Add rules"
+msgstr "Regeln anlegen"
+
+msgid "All transactions"
+msgstr "Alle Buchungen"
+
+msgid "Bank profile from your CSV file"
+msgstr "Bankprofil aus deiner CSV-Datei"
+
+msgid "Budgets, {0}: all {1} within"
+msgstr "Budgets, {0}: alle {1} eingehalten"
+
+msgid "Budgets, {0}: {1} of {2} over"
+msgstr "Budgets, {0}: {1} von {2} überschritten"
+
+msgid "Cash"
+msgstr "Bargeld"
+
+msgid "Cash flow"
+msgstr "Geldfluss"
+
+msgid "Checking"
+msgstr "Girokonto"
+
+msgid "Checking, card, savings or cash"
+msgstr "Giro, Karte, Sparen oder Bargeld"
+
+msgid "Choose a second backup location"
+msgstr "Zweiten Sicherungsort wählen"
+
+msgid "Choose categories"
+msgstr "Kategorien wählen"
+
+msgid "Credit card"
+msgstr "Kreditkarte"
+
+msgid "Get started"
+msgstr "Erste Schritte"
+
+msgid "Import a statement"
+msgstr "Kontoauszug importieren"
+
+msgid "Month"
+msgstr "Monat"
+
+msgid "Net worth"
+msgstr "Nettovermögen"
+
+msgid "No expenses in this period."
+msgstr "Keine Ausgaben in diesem Zeitraum."
+
+msgid "No income in this period."
+msgstr "Keine Einnahmen in diesem Zeitraum."
+
+msgid "No transactions up to today."
+msgstr "Bis heute keine Buchungen."
+
+msgid "Nothing in this period."
+msgstr "Nichts in diesem Zeitraum."
+
+msgid "Set up"
+msgstr "Einrichten"
+
+msgid "Set up: {}"
+msgstr "Einrichten: {}"
+
+msgid "Other"
+msgstr "Sonstiges"
+
+msgid "Plan"
+msgstr "Plan"
+
+msgid "Recent"
+msgstr "Zuletzt"
+
+msgid "Savings"
+msgstr "Sparkonto"
+
+msgid "Savings rate"
+msgstr "Sparquote"
+
+msgid "Set up your workspace"
+msgstr "Richte deinen Arbeitsbereich ein"
+
+msgid "Share of income not spent"
+msgstr "Nicht ausgegebener Anteil der Einnahmen"
+
+msgid "This page couldn’t be loaded"
+msgstr "Diese Seite konnte nicht geladen werden"
+
+msgid "Try again"
+msgstr "Erneut versuchen"
+
+msgid "Spending"
+msgstr "Ausgaben"
+
+msgid "Year"
+msgstr "Jahr"
+
+msgid "Complete these steps to see your overview."
+msgstr "Schließe diese Schritte ab, um deine Übersicht zu sehen."
+
+msgid "e.g. a USB stick or NAS"
+msgstr "z. B. ein USB-Stick oder NAS"
+
+msgid "from suggestions or your own"
+msgstr "aus Vorschlägen oder eigene"
+
+msgid "sort imports automatically"
+msgstr "Importe automatisch kategorisieren"
+
+msgid "{0} of {1}"
+msgstr "{0} von {1}"
+
+msgid "{0} of {1} set up. Next:"
+msgstr "{0} von {1} eingerichtet. Als Nächstes:"
+
+msgid "{} %"
+msgstr "{} %"
+
+msgid "{} % vs. last month"
+msgstr "{} % zum Vormonat"
+
+msgid "{} % vs. last quarter"
+msgstr "{} % zum Vorquartal"
+
+msgid "{} % vs. last year"
+msgstr "{} % zum Vorjahr"
+
+msgid "{} this month"
+msgstr "{} diesen Monat"
+
+msgid "{} this quarter"
+msgstr "{} dieses Quartal"
+
+msgid "{} this year"
+msgstr "{} dieses Jahr"
+
+msgid "{n} account"
+msgid_plural "{n} accounts"
+msgstr[0] "{n} Konto"
+msgstr[1] "{n} Konten"
+
+msgid "Currencies"
+msgstr "Währungen"
+
+msgid "Customize card: {}"
+msgstr "Karte anpassen: {}"
+
+msgid "Customize overview"
+msgstr "Übersicht anpassen"
+
+msgid "Drag a card by its grip to move it and by the bottom-right corner to resize it; the eye hides it. The dots open its settings. Kept in this workspace."
+msgstr "Karten am Griff verschieben, an der Ecke unten rechts breiter oder schmaler ziehen, mit dem Auge ausblenden. Die Punkte öffnen ihre Einstellungen. Wird in diesem Arbeitsbereich gespeichert."
+
+msgid "Hidden:"
+msgstr "Ausgeblendet:"
+
+msgid "Hide"
+msgstr "Ausblenden"
+
+msgid "Hide {}"
+msgstr "{} ausblenden"
+
+msgid "Same as page"
+msgstr "Wie auf der Seite"
+
+msgid "Move {}"
+msgstr "{} verschieben"
+
+msgid "Show {}"
+msgstr "{} einblenden"
+
+msgid "Standard"
+msgstr "Standard"
+
+msgid "Width"
+msgstr "Breite"
+
+msgid "Width of {}"
+msgstr "Breite von {}"
+
+msgctxt "hidden"
+msgid "nothing"
+msgstr "nichts"
+
+msgctxt "width"
+msgid "Full"
+msgstr "Voll"
+
+msgctxt "width"
+msgid "Half"
+msgstr "Halb"
+
+msgctxt "width"
+msgid "Narrow"
+msgstr "Schmal"
+
+msgid "EUR · Euro"
+msgstr "EUR · Euro"
+
+msgid "USD · US dollar"
+msgstr "USD · US-Dollar"
+
+msgid "Account archived."
+msgstr "Konto archiviert."
+
+msgid "Account created."
+msgstr "Konto angelegt."
+
+msgid "Account deleted."
+msgstr "Konto gelöscht."
+
+msgid "Account restored."
+msgstr "Konto wiederhergestellt."
+
+msgid "Account saved."
+msgstr "Konto gespeichert."
+
+msgid "Add the accounts you want to keep track of, such as your checking account or cash."
+msgstr "Lege die Konten an, die du im Blick behalten willst, etwa Girokonto oder Bargeld."
+
+msgid "Archive"
+msgstr "Archivieren"
+
+msgid "Archive {}?"
+msgstr "{} archivieren?"
+
+msgid "Archived ({})"
+msgstr "Archiviert ({})"
+
+msgid "As your bank’s export shows it. Folio then picks this account when you import."
+msgstr "So, wie sie im Export deiner Bank steht. Beim Import wählt Folio dann dieses Konto."
+
+msgid "Assets"
+msgstr "Vermögen"
+
+msgid "Checking and cards"
+msgstr "Giro und Karten"
+
+msgid "Create account"
+msgstr "Konto anlegen"
+
+msgid "Debts"
+msgstr "Schulden"
+
+msgid "Delete account “{}”?"
+msgstr "Konto „{}“ löschen?"
+
+msgid "Edit account"
+msgstr "Konto bearbeiten"
+
+msgid "IBAN or account number"
+msgstr "IBAN oder Kontonummer"
+
+msgid "More about {}"
+msgstr "Mehr zu {}"
+
+msgid "Name"
+msgstr "Name"
+
+msgid "New account"
+msgstr "Neues Konto"
+
+msgid "No accounts yet"
+msgstr "Noch keine Konten"
+
+msgid "Opening balance"
+msgstr "Anfangssaldo"
+
+msgid "Preview"
+msgstr "Vorschau"
+
+msgid "Savings and cash"
+msgstr "Sparen und Bargeld"
+
+msgid "Show transactions"
+msgstr "Buchungen anzeigen"
+
+msgid "The account has no transactions. This cannot be undone."
+msgstr "Das Konto hat keine Buchungen. Das lässt sich nicht rückgängig machen."
+
+msgid "The account keeps its transactions and balance but can’t be used for new ones. You can restore it any time."
+msgstr "Das Konto behält Buchungen und Saldo, nimmt aber keine neuen Buchungen an. Wiederherstellen geht jederzeit."
+
+msgid "The currency cannot be changed later. For debt, enter the opening balance with a minus sign."
+msgstr "Die Währung lässt sich später nicht ändern. Bei Schulden den Anfangssaldo mit Minus eingeben."
+
+msgid "Totals are in {0}. Other currencies are not converted: {1}."
+msgstr "Summen in {0}. Andere Währungen werden nicht umgerechnet: {1}."
+
+msgid "Type “{}” to confirm"
+msgstr "Zum Bestätigen „{}“ eingeben"
+
+msgid "Account balances, including all transactions."
+msgstr "Kontostände einschließlich aller Buchungen."
+
+msgid "e.g. Checking, Credit card"
+msgstr "z. B. Girokonto, Kreditkarte"
+
+msgid "This also deletes {n} transaction and its attachments, including transfers on both accounts. This cannot be undone."
+msgid_plural "This also deletes {n} transactions and their attachments, including transfers on both accounts. This cannot be undone."
+msgstr[0] "{n} Buchung wird mit ihren Anhängen gelöscht, Umbuchungen auf beiden Konten. Das lässt sich nicht rückgängig machen."
+msgstr[1] "{n} Buchungen werden mit ihren Anhängen gelöscht, Umbuchungen auf beiden Konten. Das lässt sich nicht rückgängig machen."
+
+msgid "Add sub-category"
+msgstr "Unterkategorie hinzufügen"
+
+msgid "Add sub-category to {}"
+msgstr "Unterkategorie zu {} hinzufügen"
+
+msgid "Add suggestions"
+msgstr "Vorschläge anlegen"
+
+msgid "Archived"
+msgstr "Archiviert"
+
+msgid "Archived categories can’t be used for new transactions; existing ones keep their category. You can restore it at any time."
+msgstr "Archivierte Kategorien nehmen keine neuen Buchungen an; bestehende behalten ihre Kategorie. Du kannst sie jederzeit wiederherstellen."
+
+msgid "Category archived."
+msgstr "Kategorie archiviert."
+
+msgid "Category created."
+msgstr "Kategorie angelegt."
+
+msgid "Category deleted."
+msgstr "Kategorie gelöscht."
+
+msgid "Category restored."
+msgstr "Kategorie wiederhergestellt."
+
+msgid "Category saved."
+msgstr "Kategorie gespeichert."
+
+msgid "Collapse {}"
+msgstr "{} zuklappen"
+
+msgid "Expand {}"
+msgstr "{} aufklappen"
+
+msgid "Colour"
+msgstr "Farbe"
+
+msgid "Colour {}"
+msgstr "Farbe {}"
+
+msgid "Create category"
+msgstr "Kategorie anlegen"
+
+msgid "Delete category “{}”?"
+msgstr "Kategorie „{}“ löschen?"
+
+msgid "Edit category"
+msgstr "Kategorie bearbeiten"
+
+msgid "Groceries"
+msgstr "Lebensmittel"
+
+msgid "Supermarket, Bakery"
+msgstr "Supermarkt, Bäckerei"
+
+msgid "Housing"
+msgstr "Wohnen"
+
+msgid "Rent, Energy, Internet & phone"
+msgstr "Miete, Strom & Heizung, Internet & Telefon"
+
+msgid "Transport"
+msgstr "Mobilität"
+
+msgid "Fuel, Public transport, Car"
+msgstr "Tanken, Bus & Bahn, Auto"
+
+msgid "Leisure"
+msgstr "Freizeit"
+
+msgid "Restaurants, Hobbies, Travel"
+msgstr "Restaurant, Hobbys, Urlaub"
+
+msgid "Health"
+msgstr "Gesundheit"
+
+msgid "Pharmacy, Doctor"
+msgstr "Apotheke, Arzt"
+
+msgid "Shopping"
+msgstr "Einkäufe"
+
+msgid "Clothing, Household"
+msgstr "Kleidung, Haushalt"
+
+msgid "Insurance"
+msgstr "Versicherungen"
+
+msgid "Salary, Other income"
+msgstr "Gehalt, Sonstige Einnahmen"
+
+msgid "Merge"
+msgstr "Zusammenführen"
+
+msgid "Merge into"
+msgstr "Zusammenführen in"
+
+msgid "Merge into…"
+msgstr "Zusammenführen in …"
+
+msgid "Merge undone."
+msgstr "Zusammenführen rückgängig gemacht."
+
+msgid "Merge “{}”"
+msgstr "„{}“ zusammenführen"
+
+msgid "Merged."
+msgstr "Zusammengeführt."
+
+msgid "Merged. Ctrl+Z undoes it."
+msgstr "Zusammengeführt. Strg+Z macht es rückgängig."
+
+msgid "New category"
+msgstr "Neue Kategorie"
+
+msgid "No categories yet"
+msgstr "Noch keine Kategorien"
+
+msgid "No other category"
+msgstr "Keine andere Kategorie"
+
+msgid "None (top level)"
+msgstr "Keine (oberste Ebene)"
+
+msgid "Parent category"
+msgstr "Übergeordnete Kategorie"
+
+msgid "Assign transactions to categories. Use sub-categories for more detail."
+msgstr "Ordne Buchungen Kategorien zu. Unterkategorien erlauben eine feinere Aufteilung."
+
+msgid "Sort your transactions into categories. Start with a set of common ones or create your own."
+msgstr "Ordne deine Buchungen Kategorien zu. Beginne mit ein paar üblichen oder lege eigene an."
+
+msgid "Sub-categories use the colour and icon of their parent."
+msgstr "Unterkategorien übernehmen Farbe und Symbol ihrer Oberkategorie."
+
+msgid "Suggested categories added."
+msgstr "Vorschläge angelegt."
+
+msgid "e.g. Groceries"
+msgstr "z. B. Lebensmittel"
+
+msgid "{n} sub-category"
+msgid_plural "{n} sub-categories"
+msgstr[0] "{n} Unterkategorie"
+msgstr[1] "{n} Unterkategorien"
+
+msgid "{n} sub-category is archived with it."
+msgid_plural "{n} sub-categories are archived with it."
+msgstr[0] "{n} Unterkategorie wird mit archiviert."
+msgstr[1] "{n} Unterkategorien werden mit archiviert."
+
+msgid "{n} sub-category is deleted with it."
+msgid_plural "{n} sub-categories are deleted with it."
+msgstr[0] "{n} Unterkategorie wird mit gelöscht."
+msgstr[1] "{n} Unterkategorien werden mit gelöscht."
+
+msgid "{n} transaction"
+msgid_plural "{n} transactions"
+msgstr[0] "{n} Buchung"
+msgstr[1] "{n} Buchungen"
+
+msgid "{n} transaction loses its category but stays recorded."
+msgid_plural "{n} transactions lose their category but stay recorded."
+msgstr[0] "{n} Buchung verliert ihre Kategorie, bleibt aber erhalten."
+msgstr[1] "{n} Buchungen verlieren ihre Kategorie, bleiben aber erhalten."
+
+msgid "{n} transaction, sub-categories and import rules move to the chosen category, and this category is removed. Ctrl+Z undoes it."
+msgid_plural "{n} transactions, sub-categories and import rules move to the chosen category, and this category is removed. Ctrl+Z undoes it."
+msgstr[0] "{n} Buchung, Unterkategorien und Import-Regeln wechseln in die gewählte Kategorie; diese Kategorie verschwindet danach. Strg+Z macht es rückgängig."
+msgstr[1] "{n} Buchungen, Unterkategorien und Import-Regeln wechseln in die gewählte Kategorie; diese Kategorie verschwindet danach. Strg+Z macht es rückgängig."
+
+msgid "The data check found errors. See the notices."
+msgstr "Bei der Datenprüfung wurden Fehler gefunden. Details stehen in den Hinweisen."
+
+msgid "Open-source licenses"
+msgstr "Open-Source-Lizenzen"
+
+msgid "All licenses"
+msgstr "Alle Lizenzen"
+
+msgid "Theme"
+msgstr "Design"
+
+msgid "Follows your system unless you choose."
+msgstr "Folgt dem System, solange du nichts wählst."
+
+msgid "Date format"
+msgstr "Datumsformat"
+
+msgid "How dates written in numbers look. Stored data and the date column of bank profiles stay as they are."
+msgstr "So sehen Daten in Zahlen aus. Gespeicherte Daten und die Datumsspalte von Bankprofilen bleiben unverändert."
+
+msgid "Location"
+msgstr "Speicherort"
+
+msgid "The folder that holds your data."
+msgstr "Der Ordner mit deinen Daten."
+
+msgid "Copy location"
+msgstr "Speicherort kopieren"
+
+msgid "Data check"
+msgstr "Datenprüfung"
+
+msgid "Checks the database and every attachment."
+msgstr "Prüft die Datenbank und jeden Anhang."
+
+msgid "Checking …"
+msgstr "Prüfe …"
+
+msgid "Data check passed."
+msgstr "Datenprüfung erfolgreich."
+
+msgid "Check again"
+msgstr "Erneut prüfen"
+
+msgid "Check now"
+msgstr "Jetzt prüfen"
+
+msgid "Closes it and goes back to the start screen."
+msgstr "Schließt ihn und geht zurück zum Startbildschirm."
+
+msgid "Ctrl"
+msgstr "Strg"
+
+msgid "Redo"
+msgstr "Wiederholen"
+
+msgid "Shift"
+msgstr "Umschalt"
+
+msgid "Save the dialog"
+msgstr "Dialog speichern"
+
+msgid "Enter"
+msgstr "Eingabe"
+
+msgid "Save a transaction"
+msgstr "Buchung speichern"
+
+msgid "Close the dialog"
+msgstr "Dialog schließen"
+
+msgid "Esc"
+msgstr "Esc"
+
+msgid "Version {} · Local, no network."
+msgstr "Version {} · Lokal, ohne Netzwerk."
+
+msgid "Folio is licensed under the Apache License 2.0 and comes without any warranty. It builds on {} open-source components by other authors."
+msgstr "Folio steht unter der Apache License 2.0 und wird ohne Gewährleistung bereitgestellt. Es verwendet {} Open-Source-Komponenten von Drittanbietern."
+
+msgid "Show licenses"
+msgstr "Lizenzen anzeigen"
+
+msgid "Source code"
+msgstr "Quellcode"
+
+msgid "The source of this version, as a download with every release."
+msgstr "Der Quellcode dieser Version liegt jedem Release zum Herunterladen bei."
+
+msgid "Keyboard shortcuts"
+msgstr "Tastenkürzel"
+
+msgid "About Folio"
+msgstr "Über Folio"
+
+msgid "Saved locally, but the second location can’t be reached"
+msgstr "Lokal gespeichert, aber der zweite Speicherort ist nicht erreichbar"
+
+msgid "The automatic version failed"
+msgstr "Automatische Version fehlgeschlagen"
+
+msgid "Version saved."
+msgstr "Version angelegt."
+
+msgid "Second location set up; the first backup is there."
+msgstr "Zweiter Speicherort eingerichtet; die erste Sicherung liegt dort."
+
+msgid "Second location removed; existing backups stay."
+msgstr "Zweiter Speicherort entfernt; vorhandene Sicherungen bleiben liegen."
+
+msgid "Backup saved to the second location."
+msgstr "Sicherung am zweiten Speicherort angelegt."
+
+msgid "Version restored."
+msgstr "Version wiederhergestellt."
+
+msgid "automatic"
+msgstr "automatisch"
+
+msgid "before an import"
+msgstr "vor einem Import"
+
+msgid "before an import rollback"
+msgstr "vor dem Rückgängigmachen eines Imports"
+
+msgid "before merging categories"
+msgstr "vor dem Zusammenführen von Kategorien"
+
+msgid "before deleting an account"
+msgstr "vor dem Löschen eines Kontos"
+
+msgid "before going back to a version"
+msgstr "vor einer Wiederherstellung"
+
+msgid "before an update"
+msgstr "vor einer Aktualisierung"
+
+msgid "Folio saves a version of the workspace after changes: daily, on exit and before risky actions such as an import. It keeps up to 7 from the last 24 hours, one per day for the last week, and always the newest. Versions are not a backup; they are stored inside the workspace folder."
+msgstr "Folio speichert nach Änderungen eine Version des Arbeitsbereichs: täglich, beim Beenden und vor riskanten Aktionen wie einem Import. Aufbewahrt werden bis zu 7 Versionen der letzten 24 Stunden, eine pro Tag der letzten Woche und immer die neueste. Versionen ersetzen keine Datensicherung, denn sie liegen im Ordner des Arbeitsbereichs."
+
+msgid "Show fewer"
+msgstr "Weniger anzeigen"
+
+msgid "Show all {}"
+msgstr "Alle {} anzeigen"
+
+msgid "Local versions"
+msgstr "Lokale Versionen"
+
+msgid "Save a version now"
+msgstr "Jetzt Version anlegen"
+
+msgid "No version yet."
+msgstr "Noch keine Version."
+
+msgid "Restore {}"
+msgstr "{} wiederherstellen"
+
+msgid "Second location"
+msgstr "Zweiter Speicherort"
+
+msgid "A copy outside the workspace, for example on a USB stick or a NAS."
+msgstr "Eine Kopie außerhalb des Arbeitsbereichs, zum Beispiel auf einem USB-Stick oder einem NAS."
+
+msgid "Not set up"
+msgstr "Nicht eingerichtet"
+
+msgid "This folder can’t be reached right now."
+msgstr "Dieser Ordner ist gerade nicht erreichbar."
+
+msgid "Choose folder"
+msgstr "Ordner wählen"
+
+msgid "Remove"
+msgstr "Entfernen"
+
+msgid "Back up to the second location"
+msgstr "Am zweiten Speicherort sichern"
+
+msgid "With every version"
+msgstr "Mit jeder Version"
+
+msgid "Daily"
+msgstr "Täglich"
+
+msgid "Weekly"
+msgstr "Wöchentlich"
+
+msgid "Manual only"
+msgstr "Nur manuell"
+
+msgid "Backups kept there"
+msgstr "Dort aufbewahrte Sicherungen"
+
+msgid "Backups in the second location"
+msgstr "Sicherungen am zweiten Speicherort"
+
+msgid "Versions and backups"
+msgstr "Versionen und Sicherungen"
+
+msgid "Go back to this version?"
+msgstr "Zu dieser Version zurückkehren?"
+
+msgid "The workspace returns to its state of {}. The current state is kept as a version of its own."
+msgstr "Der Arbeitsbereich kehrt zum Stand vom {} zurück. Der jetzige Stand bleibt als eigene Version erhalten."
+
+msgid "Profile saved."
+msgstr "Profil gespeichert."
+
+msgid "Profile applied."
+msgstr "Profil übernommen."
+
+msgid "Export everything"
+msgstr "Alles exportieren"
+
+msgid "All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it."
+msgstr "Alle Daten als ZIP: Konten, Kategorien, Buchungen, Bankprofile und Anhänge, dazu eine CSV für Tabellenprogramme. Daraus lässt sich ein neuer Arbeitsbereich wiederherstellen."
+
+msgid "Export everything as ZIP …"
+msgstr "Alles als ZIP exportieren …"
+
+msgid "App profile"
+msgstr "App-Profil"
+
+msgid "Share categories, bank profiles with rules, overview cards and settings as a file, or take them into another workspace. Accounts and transactions are never included."
+msgstr "Gib Kategorien, Bankprofile mit Regeln, Karten der Übersicht und Einstellungen als Datei weiter oder übernimm sie in einen anderen Arbeitsbereich. Konten und Buchungen sind nie enthalten."
+
+msgid "Export profile"
+msgstr "Profil exportieren"
+
+msgid "Which parts go into the file?"
+msgstr "Welche Teile kommen in die Datei?"
+
+msgid "Export profile …"
+msgstr "Profil exportieren …"
+
+msgid "Import profile"
+msgstr "Profil importieren"
+
+msgid "Existing categories and bank profiles with the same name stay unchanged."
+msgstr "Vorhandene Kategorien und Bankprofile mit gleichem Namen bleiben unverändert."
+
+msgid "Import profile …"
+msgstr "Profil importieren …"
+
+msgid "Export and app profile"
+msgstr "Export und App-Profil"
+
+msgid "Export everything as ZIP"
+msgstr "Alles als ZIP exportieren"
+
+msgid "Which parts should be taken over? Existing categories and bank profiles with the same name stay unchanged."
+msgstr "Welche Teile sollen übernommen werden? Vorhandene Kategorien und Bankprofile mit gleichem Namen bleiben unverändert."
+
+msgid "Which parts go into the file? Accounts, transactions and paths are never included."
+msgstr "Welche Teile kommen in die Datei? Konten, Buchungen und Pfade sind nie enthalten."
+
+msgid "Import"
+msgstr "Importieren"
+
+msgid "App profile.json"
+msgstr "App-Profil.json"
+
+msgid "The category list, without transactions"
+msgstr "Die Liste der Kategorien, ohne Buchungen"
+
+msgid "Bank profiles and rules"
+msgstr "Bankprofile und Regeln"
+
+msgid "How your banks’ files are read and sorted"
+msgstr "Wie die Dateien deiner Banken gelesen und kategorisiert werden"
+
+msgid "File"
+msgstr "Datei"
+
+msgid "Bank profile"
+msgstr "Bankprofil"
+
+msgid "Review"
+msgstr "Prüfen"
+
+msgid "This file is too large."
+msgstr "Diese Datei ist zu groß."
+
+msgid "This file was imported before."
+msgstr "Diese Datei wurde schon importiert."
+
+msgid "The file could not be read."
+msgstr "Die Datei konnte nicht gelesen werden."
+
+msgid "Folio can’t read this file with this profile."
+msgstr "Mit diesem Profil kann Folio die Datei nicht lesen."
+
+msgid "A bank statement may have up to 32 MB."
+msgstr "Ein Kontoauszug darf bis zu 32 MB groß sein."
+
+msgid "Roll the earlier import back to import it again."
+msgstr "Mache den früheren Import rückgängig, um die Datei erneut zu importieren."
+
+msgid "Pick the account and your bank’s CSV export for it."
+msgstr "Wähle das Konto und den CSV-Export deiner Bank dazu."
+
+msgid "Go to accounts"
+msgstr "Zu den Konten"
+
+msgid "Statement"
+msgstr "Kontoauszug"
+
+msgid "Choose your CSV file"
+msgstr "CSV-Datei wählen"
+
+msgid ".csv or .txt, up to 32 MB. The file stays on your computer."
+msgstr ".csv oder .txt, bis 32 MB. Die Datei bleibt auf deinem Computer."
+
+msgid "Account picked from the number in the file"
+msgstr "Konto anhand der Nummer in der Datei gewählt"
+
+msgid "Next"
+msgstr "Weiter"
+
+msgid "A profile describes how your bank’s CSV file is laid out, and which category its rows get."
+msgstr "Ein Profil beschreibt, wie die CSV-Datei deiner Bank aufgebaut ist und welche Kategorie ihre Zeilen bekommen."
+
+msgid "No bank profiles yet."
+msgstr "Noch keine Bankprofile."
+
+msgid "Tab"
+msgstr "Tabulator"
+
+msgid "“{}”"
+msgstr "„{}“"
+
+msgid "Imported into {}. You can roll the import back from History at any time."
+msgstr "In {} importiert. Im Verlauf kannst du den Import jederzeit rückgängig machen."
+
+msgid "Import another file"
+msgstr "Weitere Datei importieren"
+
+msgid "Include {}"
+msgstr "{} übernehmen"
+
+msgid "Possibly already recorded"
+msgstr "Eventuell schon erfasst"
+
+msgid "Transfer with {}"
+msgstr "Umbuchung mit {}"
+
+msgid "Category of {}"
+msgstr "Kategorie von {}"
+
+msgid "More for {}"
+msgstr "Mehr zu {}"
+
+msgid "Rule from this row"
+msgstr "Regel aus dieser Zeile"
+
+msgid "Line {0}: can’t read the amount “{1}”"
+msgstr "Zeile {0}: Betrag „{1}“ nicht lesbar"
+
+msgid "Line {0}: can’t read the date “{1}”"
+msgstr "Zeile {0}: Datum „{1}“ nicht lesbar"
+
+msgid "To import"
+msgstr "Zu importieren"
+
+msgid "Money in"
+msgstr "Eingänge"
+
+msgid "Money out"
+msgstr "Ausgänge"
+
+msgid "Balance afterwards"
+msgstr "Kontostand danach"
+
+msgid "Show"
+msgstr "Anzeigen"
+
+msgid "All {}"
+msgstr "Alle {}"
+
+msgid "New {}"
+msgstr "Neu {}"
+
+msgid "Already recorded {}"
+msgstr "Schon erfasst {}"
+
+msgid "No category {}"
+msgstr "Ohne Kategorie {}"
+
+msgid "No rows match this filter."
+msgstr "Keine Zeile passt zu diesem Filter."
+
+msgid "Rule added to {0}: “{1}”."
+msgstr "Regel zu {0} hinzugefügt: „{1}“."
+
+msgid "Back to transactions"
+msgstr "Zurück zu den Buchungen"
+
+msgctxt "step"
+msgid "Done"
+msgstr "Fertig"
+
+msgid "{n} rule"
+msgid_plural "{n} rules"
+msgstr[0] "{n} Regel"
+msgstr[1] "{n} Regeln"
+
+msgid "{n} transaction imported"
+msgid_plural "{n} transactions imported"
+msgstr[0] "{n} Buchung importiert"
+msgstr[1] "{n} Buchungen importiert"
+
+msgid "{n} line can’t be read"
+msgid_plural "{n} lines can’t be read"
+msgstr[0] "{n} Zeile nicht lesbar"
+msgstr[1] "{n} Zeilen nicht lesbar"
+
+msgid "Import {n} transaction"
+msgid_plural "Import {n} transactions"
+msgstr[0] "{n} Buchung importieren"
+msgstr[1] "{n} Buchungen importieren"
+
+msgid "Bank reference"
+msgstr "Bankreferenz"
+
+msgid "Bank category"
+msgstr "Bankkategorie"
+
+msgid "Ignore"
+msgstr "Ignorieren"
+
+msgid "What column {} holds"
+msgstr "Inhalt von Spalte {}"
+
+msgid "Description (several allowed)"
+msgstr "Beschreibung (mehrere möglich)"
+
+msgid "Ignore this column"
+msgstr "Spalte ignorieren"
+
+msgid "Column {}"
+msgstr "Spalte {}"
+
+msgid "Line {} holds the column names"
+msgstr "Zeile {} enthält die Spaltennamen"
+
+msgid "Rule {}"
+msgstr "Regel {}"
+
+msgid "One profile per bank. The first rule that matches a row decides its category."
+msgstr "Ein Profil je Bank. Die erste passende Regel bestimmt die Kategorie einer Zeile."
+
+msgid "A profile describes how your bank’s CSV file is laid out."
+msgstr "Ein Profil beschreibt, wie die CSV-Datei deiner Bank aufgebaut ist."
+
+msgid "Options for {}"
+msgstr "Optionen für {}"
+
+msgid "New bank profile"
+msgstr "Neues Bankprofil"
+
+msgid "Rules for every profile"
+msgstr "Regeln für alle Profile"
+
+msgid "Global rules"
+msgstr "Globale Regeln"
+
+msgid "File format"
+msgstr "Dateiformat"
+
+msgid "e.g. My bank"
+msgstr "z. B. Meine Bank"
+
+msgid "Delimiter"
+msgstr "Trennzeichen"
+
+msgid "Encoding"
+msgstr "Zeichensatz"
+
+msgid "Number format"
+msgstr "Zahlenformat"
+
+msgid "{} · required"
+msgstr "{} · erforderlich"
+
+msgid "Columns"
+msgstr "Spalten"
+
+msgid "Say what each column holds. Click a line number if another line holds the column names."
+msgstr "Lege fest, was jede Spalte enthält. Stehen die Spaltennamen in einer anderen Zeile, klicke auf deren Nummer."
+
+msgid "Assign a field to each column. Load an example file above to see its columns."
+msgstr "Weise jeder Spalte ein Feld zu. Lade oben eine Beispieldatei, um ihre Spalten zu sehen."
+
+msgid "Detect columns"
+msgstr "Spalten erkennen"
+
+msgid "Preview, as Folio reads it"
+msgstr "Vorschau, wie Folio liest"
+
+msgid "Choose what the missing columns hold."
+msgstr "Lege die fehlenden Spalten fest."
+
+msgid "Pick “Date”, “Amount” and “Description” in the headings above, or detect the columns from their names."
+msgstr "Wähle in den Spaltenköpfen „Datum“, „Betrag“ und „Beschreibung“ oder erkenne die Spalten aus ihren Namen."
+
+msgid "Field of rule {}"
+msgstr "Feld der Regel {}"
+
+msgid "Comparison of rule {}"
+msgstr "Vergleich der Regel {}"
+
+msgid "contains"
+msgstr "enthält"
+
+msgid "starts with"
+msgstr "beginnt mit"
+
+msgid "Search text of rule {}"
+msgstr "Suchtext der Regel {}"
+
+msgid "e.g. supermarket"
+msgstr "z. B. Supermarkt"
+
+msgid "Category of rule {}"
+msgstr "Kategorie der Regel {}"
+
+msgid "Move rule {} up"
+msgstr "Regel {} nach oben"
+
+msgid "Move rule {} down"
+msgstr "Regel {} nach unten"
+
+msgid "Delete rule {}"
+msgstr "Regel {} löschen"
+
+msgid "Rules"
+msgstr "Regeln"
+
+msgid "The first matching rule from the top wins. Case does not matter."
+msgstr "Die oberste passende Regel gewinnt. Groß- und Kleinschreibung ist egal."
+
+msgid "Add rule"
+msgstr "Regel hinzufügen"
+
+msgid "No rules yet. Add one to sort rows automatically."
+msgstr "Noch keine Regeln. Füge eine hinzu, um Zeilen automatisch einzuordnen."
+
+msgid "A rule assigns {0} of the file’s {1} rows."
+msgstr "Regeln erfassen {0} von {1} Zeilen der Datei."
+
+msgid "Rule test"
+msgstr "Regeltest"
+
+msgid "Test a sample text, e.g. SUPERMARKET 123"
+msgstr "Beispieltext testen, z. B. SUPERMARKT 123"
+
+msgid "No rule matches."
+msgstr "Keine Regel passt."
+
+msgid "Matches global rule {0}: {1} “{2}” → {3}"
+msgstr "Globale Regel {0} passt: {1} „{2}“ → {3}"
+
+msgid "Matches rule {0}: {1} “{2}” → {3}"
+msgstr "Regel {0} passt: {1} „{2}“ → {3}"
+
+msgid "Bank profiles"
+msgstr "Bankprofile"
+
+msgid "Edit bank profile"
+msgstr "Bankprofil bearbeiten"
+
+msgid "Delete bank profile “{}”?"
+msgstr "Bankprofil „{}“ löschen?"
+
+msgid "The profile and its rules are deleted. Transactions stay unchanged."
+msgstr "Das Profil und seine Regeln werden gelöscht. Buchungen bleiben unverändert."
+
+msgid "Edit {}"
+msgstr "{} bearbeiten"
+
+msgid "Import sections"
+msgstr "Bereiche des Imports"
+
+msgid "Rules saved."
+msgstr "Regeln gespeichert."
+
+msgid "Bank profile deleted."
+msgstr "Bankprofil gelöscht."
+
+msgctxt "column"
+msgid "Balance"
+msgstr "Kontostand"
+
+msgctxt "rule"
+msgid "If"
+msgstr "Wenn"
+
+msgctxt "rule"
+msgid "then"
+msgstr "dann"
+
+msgid "{n} rule, applied after the profile’s own rules"
+msgid_plural "{n} rules, applied after the profile’s own rules"
+msgstr[0] "{n} Regel, gilt nach den Regeln des Profils"
+msgstr[1] "{n} Regeln, gelten nach den Regeln des Profils"
+
+msgid "matches {n} row"
+msgid_plural "matches {n} rows"
+msgstr[0] "trifft {n} Zeile"
+msgstr[1] "trifft {n} Zeilen"
+
+msgid "History"
+msgstr "Verlauf"
+
+msgid "No imports yet"
+msgstr "Noch keine Importe"
+
+msgid "Imported files show up here, and you can roll them back."
+msgstr "Importierte Dateien erscheinen hier und lassen sich rückgängig machen."
+
+msgid "Deleted profile"
+msgstr "Gelöschtes Profil"
+
+msgid "{} still in Folio"
+msgstr "noch {} in Folio"
+
+msgid "Undo import"
+msgstr "Import rückgängig machen"
+
+msgid "Undo the import of {}"
+msgstr "Import vom {} rückgängig machen"
+
+msgid "Undo this import?"
+msgstr "Diesen Import rückgängig machen?"
+
+msgid "Import undone."
+msgstr "Import rückgängig gemacht."
+
+msgid "{n} row"
+msgid_plural "{n} rows"
+msgstr[0] "{n} Zeile"
+msgstr[1] "{n} Zeilen"
+
+msgid "The {n} transaction from {0} is removed. A safety version is saved first, so you can still go back."
+msgid_plural "The {n} transactions from {0} are removed. A safety version is saved first, so you can still go back."
+msgstr[0] "Die {n} Buchung vom {0} wird entfernt. Vorher wird eine Sicherheitsversion gespeichert, du kannst also zurück."
+msgstr[1] "Die {n} Buchungen vom {0} werden entfernt. Vorher wird eine Sicherheitsversion gespeichert, du kannst also zurück."
+
+msgctxt "month"
+msgid "{0} {1}"
+msgstr "{0} {1}"
+
+msgid "No budget"
+msgstr "Ohne Budget"
+
+msgid "{} over"
+msgstr "{} überschritten"
+
+msgid "{} left"
+msgstr "{} übrig"
+
+msgid "{} spent"
+msgstr "{} ausgegeben"
+
+msgid "Set budget"
+msgstr "Budget festlegen"
+
+msgid "No categories to budget"
+msgstr "Keine Kategorien für Budgets"
+
+msgid "Create a category first, then set a monthly limit for it."
+msgstr "Lege zuerst eine Kategorie an und dann ihr monatliches Limit fest."
+
+msgid "Monthly limits per category. Click a category to set or change its budget."
+msgstr "Monatliche Limits je Kategorie. Klicke auf eine Kategorie, um ihr Budget festzulegen oder zu ändern."
+
+msgid "Budgeted"
+msgstr "Budgetiert"
+
+msgid "Spent"
+msgstr "Ausgegeben"
+
+msgid "Over"
+msgstr "Überschritten"
+
+msgid "Left"
+msgstr "Übrig"
+
+msgid "Monthly budget, applies from {} on"
+msgstr "Monatsbudget, gilt ab {}"
+
+msgid "Remove budget"
+msgstr "Budget entfernen"
+
+msgid "Budget per month"
+msgstr "Budget je Monat"
+
+msgid "Suggested: {}"
+msgstr "Vorschlag: {}"
+
+msgid "A typical month of the last six full months (the median)"
+msgstr "Ein typischer Monat der letzten sechs vollen Monate (Median)"
+
+msgid "Budget saved."
+msgstr "Budget gespeichert."
+
+msgid "Budget removed."
+msgstr "Budget entfernt."
+
+msgid "of {}"
+msgstr "von {}"
+
+msgid "Reached"
+msgstr "Erreicht"
+
+msgid "No target date"
+msgstr "Ohne Zieldatum"
+
+msgid "{0} a month to reach it by {1}"
+msgstr "{0} im Monat, um es bis {1} zu erreichen"
+
+msgid "No savings goals yet."
+msgstr "Noch keine Sparziele."
+
+msgid "Set a target to track your progress."
+msgstr "Lege ein Ziel fest, um deinen Fortschritt zu verfolgen."
+
+msgid "New savings goal"
+msgstr "Neues Sparziel"
+
+msgid "Your savings goals and their progress."
+msgstr "Deine Sparziele und ihr Fortschritt."
+
+msgid "Edit savings goal"
+msgstr "Sparziel bearbeiten"
+
+msgid "Create goal"
+msgstr "Ziel anlegen"
+
+msgid "e.g. Holiday, new car"
+msgstr "z. B. Urlaub, neues Auto"
+
+msgid "Target amount"
+msgstr "Zielbetrag"
+
+msgid "Target date (optional)"
+msgstr "Zieldatum (optional)"
+
+msgid "Remove date"
+msgstr "Datum entfernen"
+
+msgid "Track progress from"
+msgstr "Fortschritt aus"
+
+msgid "Progress is the account’s balance."
+msgstr "Der Fortschritt ist der Kontostand."
+
+msgid "Income in this category adds to the goal; spending from it takes it back out."
+msgstr "Einnahmen in dieser Kategorie zählen zum Ziel, Ausgaben daraus ziehen wieder ab."
+
+msgid "Delete savings goal “{}”?"
+msgstr "Sparziel „{}“ löschen?"
+
+msgid "Only the goal is deleted. Accounts and transactions stay unchanged."
+msgstr "Nur das Ziel wird gelöscht. Konten und Buchungen bleiben unverändert."
+
+msgid "Savings goal saved."
+msgstr "Sparziel gespeichert."
+
+msgid "Savings goal deleted."
+msgstr "Sparziel gelöscht."
+
+msgid "Record payment"
+msgstr "Zahlung erfassen"
+
+msgid "Monthly"
+msgstr "Monatlich"
+
+msgid "Quarterly"
+msgstr "Vierteljährlich"
+
+msgid "Half-yearly"
+msgstr "Halbjährlich"
+
+msgid "Yearly"
+msgstr "Jährlich"
+
+msgid "Due today"
+msgstr "Heute fällig"
+
+msgid "Due tomorrow"
+msgstr "Morgen fällig"
+
+msgid "Next {}"
+msgstr "Nächste am {}"
+
+msgid "Ends {}"
+msgstr "Endet am {}"
+
+msgid "Ended {}"
+msgstr "Beendet am {}"
+
+msgid "Cancel by {}"
+msgstr "Kündigen bis {}"
+
+msgid "Contract runs out {}"
+msgstr "Vertrag läuft am {} aus"
+
+msgid "Contract over"
+msgstr "Vertrag beendet"
+
+msgid "No recurring items yet."
+msgstr "Noch keine wiederkehrenden Posten."
+
+msgid "Add rent, subscriptions or your salary."
+msgstr "Füge Miete, Abos oder dein Gehalt hinzu."
+
+msgid "New recurring item"
+msgstr "Neuer wiederkehrender Posten"
+
+msgid "Regular payments and income, with contract terms and notice periods."
+msgstr "Regelmäßige Ausgaben und Einnahmen mit Vertragslaufzeiten und Kündigungsfristen."
+
+msgid "Fixed costs a month"
+msgstr "Fixkosten je Monat"
+
+msgid "Fixed costs a year"
+msgstr "Fixkosten je Jahr"
+
+msgid "Detected regular payments"
+msgstr "Erkannte regelmäßige Zahlungen"
+
+msgid "Regular payments with no item here yet. Add one to plan for it, or dismiss the hint."
+msgstr "Regelmäßige Zahlungen ohne Posten. Lege einen an, um sie einzuplanen, oder blende den Hinweis aus."
+
+msgid "Dismiss {}"
+msgstr "{} ausblenden"
+
+msgid "Add"
+msgstr "Hinzufügen"
+
+msgid "Add {}"
+msgstr "{} hinzufügen"
+
+msgid "Coming up"
+msgstr "Demnächst"
+
+msgid "Nothing due in the next 30 days."
+msgstr "In den nächsten 30 Tagen ist nichts fällig."
+
+msgid "Already recorded"
+msgstr "Schon erfasst"
+
+msgid "Already recorded: {}"
+msgstr "Schon erfasst: {}"
+
+msgid "Record"
+msgstr "Erfassen"
+
+msgid "Record {}"
+msgstr "{} erfassen"
+
+msgid "All items"
+msgstr "Alle Posten"
+
+msgid "Filter"
+msgstr "Filter"
+
+msgid "All"
+msgstr "Alle"
+
+msgid "Contracts"
+msgstr "Verträge"
+
+msgid "No items match this filter."
+msgstr "Keine Einträge für diesen Filter."
+
+msgid "Edit recurring item"
+msgstr "Wiederkehrenden Posten bearbeiten"
+
+msgid "Create item"
+msgstr "Posten anlegen"
+
+msgid "Rent, streaming, salary"
+msgstr "Miete, Streaming, Gehalt"
+
+msgid "Interval"
+msgstr "Rhythmus"
+
+msgid "First due date"
+msgstr "Erste Fälligkeit"
+
+msgid "Choose a date"
+msgstr "Datum wählen"
+
+msgid "Last due date (optional)"
+msgstr "Letzte Fälligkeit (optional)"
+
+msgid "No end date"
+msgstr "Ohne Enddatum"
+
+msgid "It’s a contract with a minimum term and notice period"
+msgstr "Es ist ein Vertrag mit Mindestlaufzeit und Kündigungsfrist"
+
+msgid "Minimum term ends"
+msgstr "Mindestlaufzeit endet"
+
+msgid "Notice period"
+msgstr "Kündigungsfrist"
+
+msgid "Unit"
+msgstr "Einheit"
+
+msgid "days"
+msgstr "Tage"
+
+msgid "weeks"
+msgstr "Wochen"
+
+msgid "months"
+msgstr "Monate"
+
+msgid "Renews for (months, empty = doesn’t renew)"
+msgstr "Verlängert sich um (Monate, leer = gar nicht)"
+
+msgid "Remind me (days before the deadline)"
+msgstr "Erinnern (Tage vor der Frist)"
+
+msgid "Delete “{}”?"
+msgstr "„{}“ löschen?"
+
+msgid "The item and its contract terms are deleted. Recorded transactions stay."
+msgstr "Der Posten und seine Vertragsdaten werden gelöscht. Erfasste Buchungen bleiben."
+
+msgid "Recurring item saved."
+msgstr "Wiederkehrender Posten gespeichert."
+
+msgid "Recurring item deleted."
+msgstr "Wiederkehrender Posten gelöscht."
+
+msgid "Marked as recorded."
+msgstr "Als erfasst markiert."
+
+msgid "Hint dismissed."
+msgstr "Hinweis ausgeblendet."
+
+msgid "{n} day overdue"
+msgid_plural "{n} days overdue"
+msgstr[0] "{n} Tag überfällig"
+msgstr[1] "{n} Tage überfällig"
+
+msgid "Due in {n} day"
+msgid_plural "Due in {n} days"
+msgstr[0] "Fällig in {n} Tag"
+msgstr[1] "Fällig in {n} Tagen"
+
+msgid "{n} payment since {0}"
+msgid_plural "{n} payments since {0}"
+msgstr[0] "{n} Zahlung seit {0}"
+msgstr[1] "{n} Zahlungen seit {0}"
+
+msgid "+{} more"
+msgstr "+{} mehr"
+
+msgid "Recorded"
+msgstr "Erfasst"
+
+msgid "Planned"
+msgstr "Geplant"
+
+msgid "Notice deadline"
+msgstr "Kündigungsfrist"
+
+msgid "Selected day"
+msgstr "Gewählter Tag"
+
+msgid "New transaction on this day"
+msgstr "Neue Buchung an diesem Tag"
+
+msgid "No entries on this day."
+msgstr "Keine Einträge an diesem Tag."
+
+msgid "Last day to cancel"
+msgstr "Letzter Tag zum Kündigen"
+
+msgid "Net for the day"
+msgstr "Saldo des Tages"
+
+msgid "Open in transactions"
+msgstr "In den Buchungen öffnen"
+
+msgid "{n} item on {0}"
+msgid_plural "{n} items on {0}"
+msgstr[0] "{n} Eintrag am {0}"
+msgstr[1] "{n} Einträge am {0}"
+
+msgid "Cancel {}"
+msgstr "{} kündigen"
+
+msgid "Last 5 years"
+msgstr "Letzte 5 Jahre"
+
+msgid "Spending by category"
+msgstr "Ausgaben nach Kategorie"
+
+msgid "Largest payees"
+msgstr "Größte Empfänger"
+
+msgid "Total"
+msgstr "Summe"
+
+msgid "Share"
+msgstr "Anteil"
+
+msgid "Payments"
+msgstr "Zahlungen"
+
+msgid "Export CSV"
+msgstr "CSV exportieren"
+
+msgid "spent"
+msgstr "ausgegeben"
+
+msgid "No transactions in {}"
+msgstr "Keine Buchungen in {}"
+
+msgid "No transactions in this period"
+msgstr "Keine Buchungen in diesem Zeitraum"
+
+msgid "Reports show one currency and one period at a time. Choose a different one."
+msgstr "Auswertungen zeigen jeweils eine Währung und einen Zeitraum. Wähle eine andere Währung oder einen anderen Zeitraum."
+
+msgid "Show this year in {}"
+msgstr "Dieses Jahr in {} anzeigen"
+
+msgid "Balance"
+msgstr "Kontostand"
+
+msgid "Print as PDF"
+msgstr "Als PDF drucken"
+
+msgid "Export report as CSV"
+msgstr "Auswertung als CSV exportieren"
+
+msgid "The tables of this report for {0}, in {1}, as CSV for spreadsheets."
+msgstr "Die Tabellen dieser Auswertung für {0} in {1} als CSV für Tabellenprogramme."
+
+msgid "Open PDF"
+msgstr "PDF öffnen"
+
+msgid "Remove the second location?"
+msgstr "Zweiten Speicherort entfernen?"
+
+msgid "No more backups are written there. The existing ones stay."
+msgstr "Dorthin werden keine Sicherungen mehr geschrieben. Vorhandene bleiben erhalten."
+
+msgid "The balance differs from the statement by {}."
+msgstr "Der Kontostand weicht um {} vom Auszug ab."
+
+msgid "On {0} the statement says {1}, the account would hold {2}. Look at skipped rows, transactions already recorded and the opening balance."
+msgstr "Am {0} nennt der Auszug {1}, das Konto hätte {2}. Prüfe übersprungene Zeilen, bereits erfasste Buchungen und den Anfangssaldo."
+
+msgctxt "axis"
+msgid "{}k"
+msgstr "{}k"
+
+msgctxt "axis"
+msgid "{}M"
+msgstr "{} Mio."
+
+msgid "Undone. The due date is open again."
+msgstr "Rückgängig gemacht. Der Termin ist wieder offen."
+
+msgid "{} % vs. the 2 years before"
+msgstr "{} % ggü. den 2 Jahren davor"
+
+msgid "Period: {}"
+msgstr "Zeitraum: {}"
+
+msgid "Deleted when you save"
+msgstr "Wird beim Speichern gelöscht"
+
+msgid "Keep {}"
+msgstr "{} behalten"
+
+msgid "It happens when the transaction is saved and cannot be undone."
+msgstr "Gelöscht wird beim Speichern der Buchung. Das lässt sich nicht rückgängig machen."
+
+msgid "Delete and save"
+msgstr "Löschen und speichern"
+
+msgid "Delete {n} attachment?"
+msgid_plural "Delete {n} attachments?"
+msgstr[0] "{n} Anhang löschen?"
+msgstr[1] "{n} Anhänge löschen?"
+
+msgid "{0}, {1}"
+msgstr "{0}, {1}"
+
+msgctxt "date"
+msgid "{0} {1} {2}"
+msgstr "{0}. {1} {2}"
+
+msgid "Last 2 years"
+msgstr "Letzte 2 Jahre"
+
+msgid "{} in the last 2 years"
+msgstr "{} in den letzten 2 Jahren"
+
+msgid "Undo this reversal?"
+msgstr "Dieses Storno aufheben?"
+
+msgid "Reverse this transaction?"
+msgstr "Diese Buchung stornieren?"
+
+msgid "The reversal is removed and the original transaction counts again."
+msgstr "Das Storno wird entfernt, und die ursprüngliche Buchung zählt wieder."
+
+msgid "A counter-entry cancels it out. Both stay visible, and you can undo this."
+msgstr "Eine Gegenbuchung hebt sie auf. Beide bleiben sichtbar, und du kannst das Storno aufheben."
+
+msgid "Example file"
+msgstr "Beispieldatei"
+
+msgid "Load a CSV file from your bank to set the profile up against its real columns."
+msgstr "Lade eine CSV-Datei deiner Bank, um das Profil an ihren echten Spalten einzurichten."
+
+msgid "Choose another file …"
+msgstr "Andere Datei wählen …"
+
+msgid "Choose CSV file …"
+msgstr "CSV-Datei wählen …"
+
+msgid "User interface"
+msgstr "Benutzeroberfläche"
+
+msgid "The user interface of Folio is built with Slint."
+msgstr "Die Benutzeroberfläche von Folio basiert auf Slint."
+
+msgid "Show fewer due items"
+msgstr "Weniger fällige Posten anzeigen"
+
+msgid "Show all {} due items"
+msgstr "Alle {} fälligen Posten anzeigen"
+
+msgid "Payer (optional)"
+msgstr "Zahlende Person (optional)"
+
+msgid "Payee (optional)"
+msgstr "Empfänger (optional)"
+
+msgid "Description (optional)"
+msgstr "Beschreibung (optional)"
+
+msgid "The name, if left empty"
+msgstr "Ohne Eingabe der Name"
+
+msgid "Icon"
+msgstr "Symbol"
+
+msgid "No icon"
+msgstr "Kein Symbol"
+
+msgid "Icon {}"
+msgstr "Symbol {}"
+
+msgid "{0} · next {1}"
+msgstr "{0} · nächste am {1}"
+
+msgid "Reserve · {}"
+msgstr "Rücklage · {}"
+
+msgid "Reserve account in {}"
+msgstr "Rücklagenkonto in {}"
+
+msgid "None"
+msgstr "Keines"
+
+msgid "Pick an account to see whether enough is set aside for your quarterly and yearly bills."
+msgstr "Wähle ein Konto, um zu sehen, ob für deine vierteljährlichen und jährlichen Rechnungen genug zurückgelegt ist."
+
+msgid "Choose reserve account"
+msgstr "Rücklagenkonto wählen"
+
+msgid "Choose reserve account in {}"
+msgstr "Rücklagenkonto in {} wählen"
+
+msgid "In the reserve account"
+msgstr "Auf dem Rücklagenkonto"
+
+msgid "Should be there today"
+msgstr "Sollte heute dort liegen"
+
+msgid "Put aside each month"
+msgstr "Monatlich zurücklegen"
+
+msgid "{} short of what the coming bills need."
+msgstr "{} fehlen für die kommenden Rechnungen."
+
+msgid "is"
+msgstr "ist"
+
+msgid "More options for rule {}"
+msgstr "Weitere Optionen für Regel {}"
+
+msgid "Type of rule {}"
+msgstr "Art von Regel {}"
+
+msgid "Other account"
+msgstr "Gegenkonto"
+
+msgid "Other account of rule {}"
+msgstr "Gegenkonto von Regel {}"
+
+msgid "Replace description of rule {} with (optional)"
+msgstr "Beschreibung bei Regel {} ersetzen durch (optional)"
+
+msgid "Keeps the file’s description"
+msgstr "Beschreibung aus der Datei bleibt"
+
+msgid "Apply global rules afterwards"
+msgstr "Danach globale Regeln anwenden"
+
+msgid "Rows this profile’s rules leave open"
+msgstr "Für Zeilen, die die Regeln dieses Profils offen lassen"
+
+msgid "Add to app menu"
+msgstr "Zum App-Menü hinzufügen"
+
+msgid "Folio appears in your desktop’s menu with its icon. It keeps its own copy of the AppImage; add a newer download again to update it."
+msgstr "Folio erscheint mit Symbol im Menü deines Desktops. Dafür legt es eine eigene Kopie des AppImage an; füge einen neueren Download erneut hinzu, um sie zu aktualisieren."
+
+msgid "Remove from app menu"
+msgstr "Aus dem App-Menü entfernen"
+
+msgid "Added to the app menu."
+msgstr "Zum App-Menü hinzugefügt."
+
+msgid "Removed from the app menu."
+msgstr "Aus dem App-Menü entfernt."
+
+msgid "the period before"
+msgstr "Vorzeitraum"
+
+msgid "{0} vs. {1}"
+msgstr "{0} ggü. {1}"
+
+msgid "Report {}"
+msgstr "Bericht {}"
+
+msgid "Report"
+msgstr "Bericht"
+
+msgid "{0} · {1} · all accounts"
+msgstr "{0} · {1} · alle Konten"
+
+msgid "Folio · printed {}"
+msgstr "Folio · gedruckt am {}"
+
+msgid "{} a month"
+msgstr "{} pro Monat"
+
+msgid "{0}: {1}"
+msgstr "{0}: {1}"
+
+msgid "Summary"
+msgstr "Zusammenfassung"
+
+msgid "Highest spending in {0} ({1}), lowest in {2} ({3})."
+msgstr "Höchste Ausgaben im {0} ({1}), niedrigste im {2} ({3})."
+
+msgid "Largest category: {0} with {1} % of expenses."
+msgstr "Größte Kategorie: {0} mit {1} % der Ausgaben."
+
+msgid "Net worth grew by {0} to {1}."
+msgstr "Das Nettovermögen ist um {0} auf {1} gestiegen."
+
+msgid "Net worth fell by {0} to {1}."
+msgstr "Das Nettovermögen ist um {0} auf {1} gesunken."
+
+msgid "Net worth stayed at {}."
+msgstr "Das Nettovermögen ist bei {} geblieben."
+
+msgid "Year by year"
+msgstr "Jahr für Jahr"
+
+msgid "Month by month"
+msgstr "Monat für Monat"
+
+msgctxt "in a sentence"
+msgid "{}"
+msgstr "Jahr {}"
+
+msgid "Any amount"
+msgstr "Jeder Betrag"
+
+msgid "Only income"
+msgstr "Nur Einnahmen"
+
+msgid "Only expenses"
+msgstr "Nur Ausgaben"
+
+msgid "Dismissed and ticked off ({})"
+msgstr "Ausgeblendet und abgehakt ({})"
+
+msgid "Ticked off {0} · was due {1}"
+msgstr "Abgehakt am {0} · war fällig am {1}"
+
+msgid "Hint dismissed"
+msgstr "Hinweis ausgeblendet"
+
+msgid "Reopen"
+msgstr "Wieder öffnen"
+
+msgid "Show again"
+msgstr "Wieder zeigen"
+
+msgid "Reopen {}"
+msgstr "{} wieder öffnen"
+
+msgid "Show {} again"
+msgstr "{} wieder zeigen"
+
+msgid "The hint shows again."
+msgstr "Der Hinweis wird wieder gezeigt."
+
+msgid "{} last month"
+msgstr "{} im letzten Monat"
+
+msgid "{} in the last 3 months"
+msgstr "{} in den letzten 3 Monaten"
+
+msgid "{} last year"
+msgstr "{} im letzten Jahr"
+
+msgid "{} in the last 5 years"
+msgstr "{} in den letzten 5 Jahren"
+
+msgid "{} % vs. the month before"
+msgstr "{} % zum Monat davor"
+
+msgid "{} % vs. the 3 months before"
+msgstr "{} % zu den 3 Monaten davor"
+
+msgid "{} % vs. the year before"
+msgstr "{} % zum Jahr davor"
+
+msgid "{} % vs. the 5 years before"
+msgstr "{} % zu den 5 Jahren davor"
+
+msgid "{}: card settings"
+msgstr "{}: Karteneinstellungen"
+
+msgid "Card settings"
+msgstr "Karteneinstellungen"
+
+msgid "One card each"
+msgstr "Je eine Karte"
+
+msgid "All in one card"
+msgstr "Alle in einer Karte"
+
+msgid "Chart type"
+msgstr "Diagrammtyp"
+
+msgid "Bars"
+msgstr "Balken"
+
+msgid "Lines"
+msgstr "Linien"
+
+msgid "Ring"
+msgstr "Ring"
+
+msgid "Categories shown"
+msgstr "Angezeigte Kategorien"
+
+msgid "Rows"
+msgstr "Zeilen"
+
+msgid "Shows"
+msgstr "Zeigt"
+
+msgid "Both"
+msgstr "Beides"
+
+msgid "Savings goals"
+msgstr "Sparziele"
+
+msgid "Accounts counted"
+msgstr "Gezählte Konten"
+
+msgid "Categories counted"
+msgstr "Gezählte Kategorien"
+
+msgid "No budgets this month."
+msgstr "Keine Budgets in diesem Monat."
+
+msgid "Add card"
+msgstr "Karte hinzufügen"
+
+msgid "Remove card"
+msgstr "Karte entfernen"
+
+msgid "Measure"
+msgstr "Kennzahl"
+
+msgid "Pick at least one category and give the card a name."
+msgstr "Wähle mindestens eine Kategorie und gib der Karte einen Namen."
+
+msgid "Value"
+msgstr "Wert"
+
+msgid "With line"
+msgstr "Mit Linie"
+
+msgid "Overview cards"
+msgstr "Karten der Übersicht"
+
+msgid "Their arrangement and your own cards, without accounts"
+msgstr "Anordnung und eigene Karten, ohne Konten"
+
+msgid "Balance counts accounts; income, expenses and net count accounts or categories. A ring splits the figure by category (or by account for a balance)."
+msgstr "Der Kontostand zählt Konten; Einnahmen, Ausgaben und Saldo zählen Konten oder Kategorien. Ein Ring teilt den Wert nach Kategorien auf (beim Kontostand nach Konten)."
+
+msgid "in credit"
+msgstr "Guthaben"
+
+msgid "received"
+msgstr "eingenommen"
+
+msgid "They are listed in the export’s manifest. Everything else is imported."
+msgstr "Sie stehen im Manifest des Exports. Alles andere wird importiert."
+
+msgid "Import a workspace"
+msgstr "Arbeitsbereich importieren"
+
+msgid "A new workspace is created from it. The source is not changed."
+msgstr "Daraus entsteht ein neuer Arbeitsbereich. Die Quelle bleibt unverändert."
+
+msgid "Choose a backup folder"
+msgstr "Sicherungsordner wählen"
+
+msgid "The folder of one workspace at your backup location"
+msgstr "Der Ordner eines Arbeitsbereichs an deinem Sicherungsort"
+
+msgid "Backup of {}"
+msgstr "Sicherung vom {}"
+
+msgid "The workspace is not encrypted. Use disk encryption to protect it."
+msgstr "Der Arbeitsbereich ist nicht verschlüsselt. Schütze ihn mit einer Festplattenverschlüsselung."
+
+msgid "Importing …"
+msgstr "Wird importiert …"
+
+msgid "Show the transactions of {}"
+msgstr "Buchungen vom {} ansehen"
+
+msgid "Imported on {}"
+msgstr "Importiert am {}"
+
+msgid "Back to import history"
+msgstr "Zurück zum Importverlauf"
+
+msgid "Count from"
+msgstr "Zählen ab"
+
+msgid "Check that it is a CSV file and that the profile’s encoding and separator fit."
+msgstr "Prüfe, ob es eine CSV-Datei ist und ob Zeichensatz und Trennzeichen des Profils passen."
+
+msgid "Line {0}: a quote is never closed, so the lines after it are lost: “{1}”"
+msgstr "Zeile {0}: Ein Anführungszeichen wird nie geschlossen, die folgenden Zeilen gehen verloren: „{1}“"
+
+msgid "The columns of this file differ from the bank profile."
+msgstr "Die Spalten dieser Datei weichen vom Bankprofil ab."
+
+msgid "Check the dates and amounts below. If the bank changed its export, update the profile."
+msgstr "Prüfe Daten und Beträge unten. Hat die Bank ihren Export geändert, passe das Profil an."
+
+msgid "{n} attachment could not be imported."
+msgid_plural "{n} attachments could not be imported."
+msgstr[0] "{n} Anhang konnte nicht importiert werden."
+msgstr[1] "{n} Anhänge konnten nicht importiert werden."
+
+msgid "They are missing or damaged in the source. Keep it and look for another copy."
+msgstr "Sie fehlen in der Quelle oder sind dort beschädigt. Behalte sie und suche nach einer weiteren Kopie."
+
+msgid "The newest backup is damaged, so an older one was imported."
+msgstr "Die neueste Sicherung ist beschädigt, deshalb wurde eine ältere importiert."
+
+msgid "Check the latest transactions; some may be missing."
+msgstr "Prüfe die letzten Buchungen; einige können fehlen."
+
+msgid "Bank import"
+msgstr "Bankimport"
+
+msgid "Import CSV statements from your bank."
+msgstr "CSV-Kontoauszüge deiner Bank einlesen."
+
+msgid "From a ZIP export or a backup folder"
+msgstr "Aus einem ZIP-Export oder einem Sicherungsordner"
+
+msgid "If you have a backup or an export, you can restore from that."
+msgstr "Wenn du eine Sicherung oder einen Export hast, kannst du daraus wiederherstellen."
+
+msgid "Restore from export or backup"
+msgstr "Aus Export oder Sicherung wiederherstellen"
+
+msgid "The report for {} as a PDF to print or keep. The temporary file is deleted when you close the workspace."
+msgstr "Der Bericht für {} als PDF zum Drucken oder Aufheben. Die temporäre Datei wird gelöscht, wenn du den Arbeitsbereich schließt."
+
+msgid "Theme, language and date format"
+msgstr "Darstellung, Sprache und Datumsformat"
+
+msgid "Workspace opened"
+msgstr "Arbeitsbereich geöffnet"
+
+msgid "Personal finance manager"
+msgstr "Persönlicher Finanzmanager"
+
+msgid "ZIP export"
+msgstr "ZIP-Export"
+
+msgid "{n} transaction of the current view (filters applied) as a PDF to print or keep. The temporary file is deleted when you close the workspace."
+msgid_plural "{n} transactions of the current view (filters applied) as a PDF to print or keep. The temporary file is deleted when you close the workspace."
+msgstr[0] "{n} Buchung der aktuellen Ansicht (mit Filtern) als PDF zum Drucken oder Aufheben. Die temporäre Datei wird gelöscht, wenn du den Arbeitsbereich schließt."
+msgstr[1] "{n} Buchungen der aktuellen Ansicht (mit Filtern) als PDF zum Drucken oder Aufheben. Die temporäre Datei wird gelöscht, wenn du den Arbeitsbereich schließt."
+
+msgid "Not done: the database was changed outside Folio."
+msgstr "Nicht ausgeführt: Die Datenbank wurde außerhalb von Folio verändert."
+
+msgid "A damaged copy of the database was kept"
+msgstr "Eine beschädigte Kopie der Datenbank wurde aufbewahrt"
+
+msgid "The database was changed outside Folio"
+msgstr "Die Datenbank wurde außerhalb von Folio verändert"
+
+msgid "{} is in the workspace folder. While it is there, unused attachments are not removed."
+msgstr "{} liegt im Ordner des Arbeitsbereichs. Solange die Datei dort liegt, werden nicht mehr genutzte Anhänge nicht entfernt."
+
+msgid "Nothing can be saved. Close the workspace and open it again."
+msgstr "Es kann nichts gespeichert werden. Schließe den Arbeitsbereich und öffne ihn erneut."

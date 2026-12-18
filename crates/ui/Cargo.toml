@@ -1,0 +1,22 @@
+[package]
+name = "folio-ui"
+description = "The Slint UI of Folio (ui/), compiled."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[dev-dependencies]
+i-slint-backend-testing.workspace = true
+
+# Not the workspace lints: Slint's generated code carries `#[allow(unsafe_code)]`, which `forbid` rejects. This
+# crate holds nothing but that code and its tests; every other crate keeps `forbid`.
+[lints.rust]
+unsafe_code = "deny"
