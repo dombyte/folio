@@ -1,0 +1,36 @@
+# deb and rpm: `VERSION=0.1.0 ARCH=amd64 nfpm pkg -f packaging/nfpm.yaml -p deb -t dist/`
+# ARCH uses Go names (amd64, arm64); nfpm maps them to deb and rpm names.
+name: folio
+version: ${VERSION}
+arch: ${ARCH}
+platform: linux
+maintainer: dombyte <dom@ixsrv.de>
+description: Folio, a local personal finance manager without cloud.
+homepage: https://github.com/dombyte/folio
+license: Apache-2.0
+# Slint links fontconfig.
+overrides:
+  deb:
+    depends: [libfontconfig1]
+  rpm:
+    depends: [fontconfig]
+contents:
+  # Folio's license and the third-party notices (packaging/notices.sh, run by linux.sh first).
+  - src: LICENSE
+    dst: /usr/share/doc/folio/LICENSE
+  - src: LICENSE
+    dst: /usr/share/doc/folio/copyright
+    packager: deb
+  - src: NOTICE
+    dst: /usr/share/doc/folio/NOTICE
+  - src: target/THIRD-PARTY-LICENSES.txt
+    dst: /usr/share/doc/folio/THIRD-PARTY-LICENSES.txt
+  - src: target/release/folio
+    dst: /usr/bin/folio
+  - src: crates/app/assets/icons/linux/folio.desktop
+    dst: /usr/share/applications/folio.desktop
+  - src: crates/app/assets/icons/linux/hicolor/
+    dst: /usr/share/icons/hicolor/
+    type: tree
+  - src: crates/app/assets/icons/linux/scalable/apps/folio.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/folio.svg
