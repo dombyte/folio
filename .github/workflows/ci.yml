@@ -1,0 +1,56 @@
+# The gate before every merge: the checks of `make check`, on Linux only and in one job to save
+# runner minutes. Windows and macOS are built by release.yml; push an -rc tag to check them early.
+# Renovate pull requests run it too; merge them only when it is green.
+name: ci
+
+on:
+  pull_request:
+    paths-ignore: ["**.md"]
+  # Writes the dependency cache that pull requests restore.
+  push:
+    branches: [main]
+    paths: [Cargo.lock]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # Less memory, time and cache; the headless UI tests do not need it.
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "rustfmt, clippy" }
+      - run: cargo fmt --all --check
+      # Licenses, bans and advisories for every dependency change.
+      - uses: EmbarkStudios/cargo-deny-action@v2
+      # The third-party notices (crates/app/assets/licenses.txt) match Cargo.lock: run
+      # `make licenses` after every dependency change, Renovate's included, and commit the result.
+      - uses: taiki-e/install-action@v2
+        with: { tool: cargo-about@0.9.3 }
+      - run: packaging/licenses.sh
+      - run: git diff --exit-code crates/app/assets/licenses.txt
+      # Every Rust file carries the SPDX header.
+      - run: packaging/check-licenses.sh
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Only main writes the cache; pull requests restore it.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # Slint links fontconfig.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfontconfig1-dev
+      # Compiling the generated UI code peaks near 9 GB, more than the runner's memory.
+      - run: sudo fallocate -l 6G /ci.swap && sudo chmod 600 /ci.swap && sudo mkswap /ci.swap && sudo swapon /ci.swap
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo test --workspace --locked
