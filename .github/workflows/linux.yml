@@ -1,0 +1,36 @@
+# Linux packages (tar.gz, deb, rpm, AppImage), called by release.yml.
+name: linux
+
+on: workflow_call
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  # renovate: datasource=github-releases depName=goreleaser/nfpm
+  NFPM_VERSION: v2.49.0
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          # 22.04 keeps the glibc floor low (2.35) for the binary and the AppImage.
+          - { runner: ubuntu-22.04, arch: x86_64, nfpm: x86_64, nfpm_sha256: 2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7 }
+          - { runner: ubuntu-22.04-arm, arch: aarch64, nfpm: arm64, nfpm_sha256: d4eee71839e92c68cbd3b101640bad32d2856fc551acae0635be9118e48c9d9c }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: { toolchain: stable }
+      - run: .github/set-version.sh
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libfontconfig1-dev
+      - run: cargo build --release --locked -p folio
+      - name: package
+        run: |
+          curl -fsSL -o nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/${NFPM_VERSION}/nfpm_${NFPM_VERSION#v}_Linux_${{ matrix.nfpm }}.tar.gz
+          # A new NFPM_VERSION needs the new checksums above.
+          echo "${{ matrix.nfpm_sha256 }}  nfpm.tar.gz" | sha256sum -c
+          tar -xzf nfpm.tar.gz nfpm
+          NFPM=./nfpm packaging/linux.sh "${GITHUB_REF_NAME#v}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "linux-${{ matrix.arch }}", path: dist/*, retention-days: 1 }
