@@ -1,0 +1,34 @@
+# Windows setup per architecture, called by release.yml.
+name: windows
+
+on: workflow_call
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        # arm64 cross-builds on the x64 runner.
+        target: [x86_64-pc-windows-msvc, aarch64-pc-windows-msvc]
+    runs-on: windows-latest
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with: { toolchain: stable, targets: "${{ matrix.target }}" }
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2
+        with: { tool: cargo-packager@0.11.8 }
+      - run: .github/set-version.sh
+      - run: cargo build --release --locked -p folio --target ${{ matrix.target }}
+      - name: package
+        run: |
+          mkdir -p dist
+          packaging/notices.sh target/THIRD-PARTY-LICENSES.txt
+          cargo packager --release --target ${{ matrix.target }} -f nsis \
+            --binaries-dir "$(pwd -W)/target/${{ matrix.target }}/release" -o "$(pwd -W)/dist"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with: { name: "windows-${{ matrix.target }}", path: dist/*.exe, retention-days: 1 }
