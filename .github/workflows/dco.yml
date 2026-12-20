@@ -1,0 +1,20 @@
+# Developer Certificate of Origin (CONTRIBUTING.md): every commit of a pull request is signed off.
+# Read-only: a plain pull_request run, no secrets and no write access.
+name: dco
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  dco:
+    # Exempt: pull requests opened by the maintainer or a dependency bot.
+    if: >-
+      !contains(fromJSON('["dombyte", "renovate[bot]", "dependabot[bot]", "github-actions[bot]"]'),
+      github.event.pull_request.user.login)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - run: packaging/check-dco.sh "${{ github.event.pull_request.base.sha }}" "${{ github.event.pull_request.head.sha }}"
