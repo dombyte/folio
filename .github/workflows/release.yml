@@ -1,0 +1,48 @@
+# Release: a pushed tag vX.Y.Z builds the packages on native runners
+# (linux.yml, macos.yml, windows.yml) and publishes them with SHA256SUMS. No cache: tag runs
+# cannot share caches with each other, and releases are rare.
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]*"]
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    uses: ./.github/workflows/linux.yml
+  macos:
+    uses: ./.github/workflows/macos.yml
+  windows:
+    uses: ./.github/workflows/windows.yml
+
+  publish:
+    needs: [linux, macos, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with: { fetch-depth: 0 }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with: { path: dist, merge-multiple: true }
+      # Attestations need a public repository, or GitHub Enterprise.
+      - if: github.event.repository.visibility == 'public'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with: { subject-path: "dist/*" }
+      - name: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Folio's source for the tag beside the binaries; the
+          # dependencies' exact sources are on crates.io as pinned in its Cargo.lock.
+          git archive --format=tar.gz --prefix="folio-${GITHUB_REF_NAME#v}/" -o "dist/folio-${GITHUB_REF_NAME#v}-source.tar.gz" "$GITHUB_REF_NAME"
+          (cd dist && sha256sum * > SHA256SUMS)
+          packaging/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+          # A tag with a suffix (v1.0.0-rc1) is a pre-release, like goreleaser's "prerelease: auto".
+          pre=$([[ $GITHUB_REF_NAME == *-* ]] && echo --prerelease || true)
+          gh release create "$GITHUB_REF_NAME" dist/* $pre --title "Folio ${GITHUB_REF_NAME#v}" --notes-file notes.md
