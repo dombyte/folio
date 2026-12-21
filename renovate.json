@@ -1,0 +1,96 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Dependency updates. Safeguards: a release must be 7 days old, majors and 0.x minors (breaking in Cargo) wait for approval on the dependency dashboard, nothing merges automatically, and CI (ci.yml) must be green. New crates still need approval under AGENTS.md and a license that deny.toml allows.",
+  "extends": [
+    "config:recommended",
+    ":dependencyDashboard",
+    "helpers:pinGitHubActionDigests",
+    "customManagers:githubActionsVersions"
+  ],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on monday"],
+  "labels": ["dependencies"],
+  "automerge": false,
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "rangeStrategy": "bump",
+  "prConcurrentLimit": 5,
+  "semanticCommits": "enabled",
+  "semanticCommitType": "chore",
+  "semanticCommitScope": "deps",
+  "commitMessageLowerCase": "auto",
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"]
+  },
+  "vulnerabilityAlerts": {
+    "minimumReleaseAge": null,
+    "labels": ["dependencies", "security"]
+  },
+  "osvVulnerabilityAlerts": true,
+  "packageRules": [
+    {
+      "description": "Majors wait for approval on the dependency dashboard.",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "In Cargo a 0.x minor bump is breaking: treat it like a major.",
+      "matchManagers": ["cargo"],
+      "matchCurrentVersion": "/^0\\./",
+      "matchUpdateTypes": ["minor"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Slint crates are pinned to one exact version and move together.",
+      "matchPackageNames": ["slint", "slint-build", "i-slint-backend-testing"],
+      "groupName": "slint"
+    },
+    {
+      "description": "Compatible crate updates in one pull request.",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "matchCurrentVersion": "!/^0\\./",
+      "groupName": "rust crates (non-breaking)"
+    },
+    {
+      "description": "0.x patch updates are compatible too.",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["patch"],
+      "matchCurrentVersion": "/^0\\./",
+      "groupName": "rust crates (non-breaking)"
+    },
+    {
+      "description": "Workflow actions and pinned tools: commit type ci.",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "semanticCommitType": "ci",
+      "groupName": "ci tools",
+      "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"]
+    },
+    {
+      "description": "rust-toolchain reads the toolchain from its ref (@stable); a digest pin would break that.",
+      "matchPackageNames": ["dtolnay/rust-toolchain"],
+      "pinDigests": false
+    },
+    {
+      "description": "Both link SQLite and move together; after an update run `make cksumvfs`, which a test demands.",
+      "matchPackageNames": ["rusqlite", "libsqlite3-sys"],
+      "groupName": "sqlite"
+    },
+    {
+      "description": "Workspace crates are path dependencies.",
+      "matchPackageNames": ["folio-*"],
+      "enabled": false
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Tool versions in packaging scripts, marked with a `# renovate:` comment.",
+      "managerFilePatterns": ["/^packaging/.+\\.sh$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n[A-Z_]+_VERSION=(?<currentValue>\\S+)"
+      ]
+    }
+  ]
+}
