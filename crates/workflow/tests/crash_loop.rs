@@ -17,7 +17,7 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use common::{create_transfer, create_with};
+use common::{create_transfer, create_with, entries_of};
 use folio_core::{AccountKind, Currency, EntryDraft, EntryKind, TransferDraft};
 use folio_workflow::*;
 use time::macros::date;

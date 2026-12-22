@@ -24,6 +24,8 @@ use folio_storage::version::{self, Reason};
 
 use folio_storage::Db;
 
+use crate::copies::backup_after_version;
+use crate::workspace::write_version;
 use crate::{Error, Result, Workspace, save_version};
 
 /// Idle time after which the worker checks for due maintenance.
@@ -59,7 +61,15 @@ pub fn run_due_maintenance(workspace: &mut Workspace) -> Result<Option<PathBuf>>
         return Ok(None);
     }
     let due = version::versions(&workspace.layout)?.first().and_then(|v| v.created.elapsed().ok()).is_none_or(|age| age >= VERSION_MAX_AGE);
-    if due { save_version(workspace, Reason::Auto) } else { Ok(None) }
+    if due && let Some(path) = write_version(workspace, Reason::Auto)? {
+        backup_after_version(workspace, Reason::Auto)?;
+        return Ok(Some(path));
+    }
+    // A drive that is away is reported when a version is written and on opening, not on every idle tick.
+    match crate::catch_up_backup(workspace) {
+        Err(Error::MirrorUnavailable(_)) => Ok(None),
+        done => done.map(|()| None),
+    }
 }
 
 /// The full check after opening: every page read against its checksum and every
@@ -213,6 +223,18 @@ mod tests {
     use crate::create_workspace;
 
     const WAIT: Duration = Duration::from_secs(10);
+
+    #[test]
+    fn an_idle_tick_does_not_repeat_that_the_drive_is_away() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut workspace = create_workspace(&dir.path().join("w")).unwrap();
+        let usb = dir.path().join("usb");
+        std::fs::create_dir(&usb).unwrap();
+        crate::set_backup_mirror(&mut workspace, Some(&usb)).unwrap();
+        std::fs::remove_dir_all(&usb).unwrap();
+        assert_matches!(run_due_maintenance(&mut workspace), Err(Error::MirrorUnavailable(_)), "told once, with the version");
+        assert_eq!(run_due_maintenance(&mut workspace).unwrap(), None);
+    }
 
     fn versions(dir: &std::path::Path) -> usize {
         version::versions(&folio_storage::Layout::new(dir)).unwrap().len()

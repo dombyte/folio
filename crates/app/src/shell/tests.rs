@@ -477,6 +477,22 @@ async fn versions(shell: &Shell, app: &App, dir: &Path) {
     {
         let state = lock(&shell.0);
         let runner = &state.session.as_ref().expect("a session").runner;
+        let attached = runner.submit(Priority::User, |v| {
+            let account_id = wf::account_balances(v).unwrap()[0].0.id;
+            let draft = EntryDraft {
+                account_id,
+                date: time::macros::date!(2026 - 11 - 02),
+                amount_cents: 1,
+                kind: EntryKind::Expense,
+                description: "Receipt".into(),
+                category_id: None,
+                splits: Vec::new(),
+                counterparty: None,
+                counterparty_iban: None,
+            };
+            record(v, draft, Some(wf::NewFile { name: "receipt.pdf".into(), content: b"%PDF-1.4 r".to_vec() }))
+        });
+        attached.recv().unwrap();
         let to = usb.clone();
         runner.submit(Priority::User, move |v| wf::set_backup_mirror(v, Some(&to))).recv().unwrap().unwrap();
     }
@@ -497,6 +513,14 @@ async fn versions(shell: &Shell, app: &App, dir: &Path) {
     ui.invoke_cancel();
     std::fs::write(&backup, good).unwrap();
     // Restoring it goes the way of a version: confirmed in the dialog, then the workspace opens again.
+    // An attachment that is lost everywhere does not stop it; opening says which.
+    let root = lock(&shell.0).prefs.recent[0].path.clone();
+    let folder = std::fs::read_dir(&usb).unwrap().next().unwrap().unwrap().path();
+    let blobs = [root.join("blobs"), folder.join("blobs")];
+    for (i, blobs) in blobs.iter().enumerate() {
+        std::fs::rename(blobs, dir.join(format!("aside-{i}"))).unwrap();
+    }
+    std::fs::create_dir(&blobs[0]).unwrap();
     ui.invoke_ask_backup(0);
     turn().await;
     assert!(ui.get_dialog() == SettingsDialog::RestoreBackup && shows(app, "Restore"));
@@ -507,6 +531,19 @@ async fn versions(shell: &Shell, app: &App, dir: &Path) {
     })
     .await;
     assert_eq!(accounts(), before + 1);
+    assert!(app.global::<Main>().get_notices().iter().any(|n| n.kind == NoticeKind::AttachmentMissing));
+    std::fs::remove_dir_all(&blobs[0]).unwrap();
+    for (i, blobs) in blobs.iter().enumerate() {
+        std::fs::rename(dir.join(format!("aside-{i}")), blobs).unwrap();
+    }
+    // A backup that is missing is made up after the check on opening.
+    press(app, "Close workspace");
+    let snapshots = folder.join("snapshots");
+    std::fs::remove_dir_all(&snapshots).unwrap();
+    std::fs::create_dir(&snapshots).unwrap();
+    open(&shell.0, app, root);
+    until("backed up after the check", || gate.get_screen() == Screen::Open && std::fs::read_dir(&snapshots).unwrap().count() > 0).await;
+    turn().await;
     press(app, "Settings");
     turn().await;
     ui.invoke_show(folio_ui::SettingsSection::Backups);

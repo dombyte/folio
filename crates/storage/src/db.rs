@@ -284,6 +284,9 @@ impl UnitOfWork for Db {
     fn transaction<R, E: From<RepoError>>(&mut self, f: impl FnOnce(&mut Tx<'_>) -> Result<R, E>) -> Result<R, E> {
         self.check_file()?;
         let tx = self.conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(repo)?;
+        // References are checked at commit: rows may go in or out in any order. Ids follow the clock,
+        // so a clock that was ahead can leave an original with a later id than its edit.
+        tx.execute_batch("PRAGMA defer_foreign_keys = ON").map_err(repo)?;
         let before = tx.total_changes();
         let mut tx = Tx { tx };
         let result = f(&mut tx)?; // dropping `tx` on error rolls back

@@ -8,7 +8,7 @@ mod common;
 
 use std::assert_matches;
 
-use common::{create_entry, create_transfer, create_with, edit_entry, save};
+use common::{create_entry, create_transfer, create_with, edit_entry, entries_of, save};
 use folio_core::{AccountKind, Currency, DomainError, EntryDraft, EntryKind, Interval, Recurring, Split, TransferDraft};
 use folio_workflow::*;
 use time::macros::date;

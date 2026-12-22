@@ -4,9 +4,8 @@
 //! Import use cases: bank profiles with rules, preview and the atomic
 //! import of one statement. Each call is one transaction.
 
-use folio_core::ports::{AccountRepository, EntryRepository, ImportRepository, UnitOfWork};
+use folio_core::ports::{AccountRepository, CategoryRepository, EntryRepository, ImportRepository, UnitOfWork};
 use folio_core::{BankProfile, DomainError, EntryDraft, EntryKind, ImportRow, ImportRule, ImportRun, SkippedRow, ledger};
-use std::collections::HashSet;
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
@@ -189,7 +188,10 @@ pub fn preview_import<U: UnitOfWork>(uow: &mut U, account_id: Uuid, profile_id: 
                 row.category_id = None;
             }
         }
+        let categories = tx.categories()?;
         for row in &mut rows {
+            // A rule may still name an archived category; it takes no new entries.
+            row.category_id = row.category_id.filter(|id| categories.iter().any(|c| c.id == *id && !c.archived));
             if let Some(target) = row.transfer_account_id {
                 let usable = target != account_id && tx.account(target)?.is_some_and(|t| !t.archived && t.currency == account.currency);
                 if !usable {
@@ -197,23 +199,16 @@ pub fn preview_import<U: UnitOfWork>(uow: &mut U, account_id: Uuid, profile_id: 
                 }
             }
         }
-        let recorded = tx.postings_of(account_id)?;
-        let replaced: HashSet<Uuid> = recorded.iter().filter_map(|b| b.replaces).collect();
-        let reversed: HashSet<Uuid> = recorded.iter().filter_map(|b| b.cancels).collect();
-        // An edit keeps the import key; the version it replaced must not count a second time.
-        let live: Vec<_> = recorded.iter().filter(|b| !replaced.contains(&b.id)).collect();
-        folio_importer::mark_duplicates(&mut rows, live.iter().filter_map(|b| b.import_hash.as_deref()));
+        folio_importer::mark_duplicates(&mut rows, tx.import_keys(account_id)?.iter().map(String::as_str));
         // The other half of a transfer another account's import recorded carries no key of its own.
-        let halves = live
-            .iter()
-            .filter(|b| b.kind == EntryKind::Transfer && b.import_run.is_some() && b.import_hash.is_none())
-            .filter(|b| b.cancels.is_none() && !reversed.contains(&b.id));
-        folio_importer::mark_transfer_counterparts(&mut rows, halves.map(|b| (b.date, b.amount_cents)));
-        let closing = folio_importer::closing_balance(&rows).map(|(date, file_cents)| {
-            let opening = account.opening_balance_cents;
-            let held_cents = recorded.iter().filter(|b| b.date <= date).fold(opening, |s, b| s.saturating_add(b.amount_cents));
-            Closing { date, file_cents, held_cents }
-        });
+        folio_importer::mark_transfer_counterparts(&mut rows, tx.transfer_halves(account_id)?);
+        let closing = match folio_importer::closing_balance(&rows) {
+            Some((date, file_cents)) => {
+                let held_cents = account.opening_balance_cents.saturating_add(tx.amount_until(account_id, date)?);
+                Some(Closing { date, file_cents, held_cents })
+            }
+            None => None,
+        };
         let header_differs = folio_importer::header_differs(bytes, &profile).map_err(Error::Import)?;
         Ok(Preview { file_hash, rows, skipped, closing, header_differs })
     })
@@ -375,7 +370,7 @@ mod tests {
         assert_eq!(import_statement(&mut v, giro, profile.id, &preview).unwrap(), 3);
         let balances = crate::account_balances(&mut v).unwrap();
         assert_eq!(balances.iter().map(|(a, b)| (a.name.as_str(), *b)).collect::<Vec<_>>(), [("Giro", -20450), ("Spar", 20000)]);
-        let spar_half = &crate::entries_of(&mut v, spar).unwrap()[0].0;
+        let spar_half = &crate::testing::entries_of(&mut v, spar).unwrap()[0].0;
         assert_eq!((spar_half.kind, spar_half.import_hash.is_none(), spar_half.import_run.is_some()), (EntryKind::Transfer, true, true));
 
         // A budget suggestion looks at the full months before; the file's rows are all in November.
@@ -404,6 +399,48 @@ mod tests {
         crate::delete_account(&mut v, spar).unwrap();
         assert_eq!(bank_profiles(&mut v).unwrap()[0].1[0].transfer_account_id, None);
         assert_eq!(rule_test("SPARPLAN 11", &bank_profiles(&mut v).unwrap()[0].1).map(|r| r.pattern.as_str()), Some("sparplan"));
+    }
+
+    #[test]
+    fn a_stored_workspace_knows_earlier_rows_and_drops_archived_categories() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = crate::create_workspace(&dir.path().join("t")).unwrap();
+        let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 1000, None).unwrap();
+        let spar = create_account(&mut v, "Spar", AccountKind::Savings, Currency::EUR, 0, None).unwrap();
+        let food = create_category(&mut v, "Essen", None, Default::default()).unwrap();
+        let profile = BankProfile {
+            columns: Columns { date: 0, amount: 1, description: vec![2], balance: vec![3], counterparty: vec![], ..Columns::default() },
+            ..BankProfile::new("Bank")
+        };
+        let rule = |pattern: &str, category_id, transfer_account_id| ImportRule {
+            id: Uuid::now_v7(),
+            bank_profile_id: None,
+            position: 0,
+            field: RuleField::Description,
+            operator: RuleOperator::Contains,
+            pattern: pattern.into(),
+            description: None,
+            category_id,
+            transfer_account_id,
+            kind: None,
+        };
+        save_bank_profile(&mut v, profile.clone(), vec![rule("kaffee", Some(food), None), rule("sparplan", None, Some(spar))]).unwrap();
+        crate::set_category_archived(&mut v, food, true).unwrap();
+
+        let first = "Tag;Betrag;Text;Saldo\n01.11.2026;-3,50;Kaffee;6,50\n02.11.2026;-2,00;Sparplan;4,50\n";
+        let preview = preview_import(&mut v, giro, profile.id, first.as_bytes()).unwrap();
+        assert_eq!(preview.rows[0].category_id, None);
+        assert_eq!(import_statement(&mut v, giro, profile.id, &preview).unwrap(), 2);
+
+        let longer = format!("{first}03.11.2026;-1,00;Brot;3,50\n");
+        let again = preview_import(&mut v, giro, profile.id, longer.as_bytes()).unwrap();
+        assert_eq!(again.rows.iter().map(|r| r.include).collect::<Vec<_>>(), [false, false, true]);
+        let closing = again.closing.unwrap();
+        assert_eq!((closing.file_cents, closing.held_cents), (350, 450));
+
+        // The savings side of the transfer carries no key: it is found by date and amount.
+        let other = "Tag;Betrag;Text;Saldo\n02.11.2026;2,00;Eingang;2,00\n";
+        assert!(!preview_import(&mut v, spar, profile.id, other.as_bytes()).unwrap().rows[0].include);
     }
 
     #[test]

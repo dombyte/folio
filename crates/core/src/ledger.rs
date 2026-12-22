@@ -6,7 +6,7 @@
 use uuid::Uuid;
 
 use crate::DomainError;
-use crate::model::{Account, Category, Entry, EntryDraft, EntryKind, Line, Posting, TransferDraft};
+use crate::model::{Account, Category, Entry, EntryDraft, EntryKind, Line, TransferDraft};
 
 fn check_open(account: &Account) -> Result<(), DomainError> {
     if account.archived { Err(DomainError::AccountArchived(account.id)) } else { Ok(()) }
@@ -132,13 +132,4 @@ pub fn edit(old: &Entry, mut new: Entry) -> Result<(Entry, Entry), DomainError> 
     }
     let new = Entry { thread: old.thread, replaces: Some(old.id), import_run: old.import_run, recurring: old.recurring, ..new };
     Ok((reversed, new))
-}
-
-/// Current balance: opening balance plus every posting, reversals included.
-pub fn balance<'a>(account: &Account, postings: impl IntoIterator<Item = &'a Posting>) -> Result<i64, DomainError> {
-    postings
-        .into_iter()
-        .filter(|b| b.account_id == account.id)
-        .try_fold(account.opening_balance_cents, |sum, b| sum.checked_add(b.amount_cents))
-        .ok_or(DomainError::Overflow)
 }

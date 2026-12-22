@@ -234,14 +234,12 @@ fn a_backup_of_a_newer_folio_or_with_a_lost_blob_is_refused() {
     db.transaction(|tx| tx.insert_attachment(&attachment)).unwrap();
     let folder = dir.path().join("usb");
     let snapshot = db.back_up(&layout, &folder, Reason::Manual, 2).unwrap();
-    let check = |db: &Db| db.check_snapshot(&layout, &folder, &snapshot);
+    let check = |db: &Db| db.check_snapshot(&snapshot);
 
-    // The folder's copy is only needed when the workspace's own is gone.
-    let theirs = blob::path(&Layout::new(&folder), &name).unwrap();
-    fs::write(&theirs, b"torn").unwrap();
-    check(&db).unwrap();
+    // A lost attachment is reported after the restore, it does not refuse it.
     fs::remove_file(blob::path(&layout, &name).unwrap()).unwrap();
-    assert!(check(&db).is_err());
+    fs::remove_file(blob::path(&Layout::new(&folder), &name).unwrap()).unwrap();
+    check(&db).unwrap();
     blob::put(&layout, b"%PDF").unwrap();
 
     let conn = crate::db::connect(&snapshot, Default::default()).unwrap();
@@ -674,4 +672,20 @@ fn the_vendored_checksum_source_matches_sqlite() {
     let source = include_str!("../c/cksumvfs.c").lines().next().unwrap_or_default();
     let version = format!("version-{},", rusqlite::version());
     assert!(source.contains(&version), "SQLite is {}: run `make cksumvfs`", rusqlite::version());
+}
+
+#[test]
+fn a_dangling_reference_is_refused_at_commit_and_stores_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut db = Db::create(&Layout::new(dir.path())).unwrap();
+    let orphan = Attachment {
+        id: Uuid::now_v7(),
+        entry_id: Uuid::now_v7(),
+        file_name: "bon.pdf".into(),
+        mime: "application/pdf".into(),
+        size: 4,
+        blob: "x".into(),
+    };
+    assert!(db.transaction(|tx| tx.insert_attachment(&orphan)).is_err());
+    assert!(db.transaction(|tx| tx.attachments()).unwrap().is_empty(), "and the next transaction works");
 }

@@ -92,10 +92,9 @@ fn validate(d: &WorkspaceData) -> Result<()> {
         }
         folio_core::check_amount(a.opening_balance_cents)?;
     }
-    // The same rules as for attaching a file; a name is never a path.
+    // The same rules as for attaching a file; the name itself is cleaned on import.
     for r in &d.attachments {
-        let plain_name = !r.file_name.chars().any(|c| c.is_control() || matches!(c, '/' | '\\'));
-        if !plain_name || crate::attachment_type(&r.file_name, r.size).ok() != Some(r.mime.as_str()) {
+        if crate::attachment_type(&r.file_name, r.size).ok() != Some(r.mime.as_str()) {
             return Err(bad("attachment"));
         }
     }
@@ -268,6 +267,7 @@ pub fn import_workspace(source: &Path, root: &Path) -> Result<Imported> {
     // A blob that was lost stays lost; its row stays.
     let mut lost_attachments = 0;
     for r in &mut data.attachments {
+        r.file_name = crate::plain_name(&r.file_name);
         match content(r) {
             Some(plain) => r.blob = blob::put(&workspace.layout, &plain)?,
             None => lost_attachments += 1,
@@ -277,10 +277,7 @@ pub fn import_workspace(source: &Path, root: &Path) -> Result<Imported> {
         for p in &data.bank_profiles {
             tx.save_bank_profile(p)?;
         }
-        // Parents before children: the foreign key on parent_id is checked at once.
-        let mut categories: Vec<_> = data.categories.iter().collect();
-        categories.sort_by_key(|c| c.parent_id.is_some());
-        for c in categories {
+        for c in &data.categories {
             tx.insert_category(c)?;
         }
         for b in &data.budgets {
@@ -303,10 +300,7 @@ pub fn import_workspace(source: &Path, root: &Path) -> Result<Imported> {
         for run in &data.import_runs {
             tx.insert_import_run(run)?;
         }
-        // A reversal or a new version is always younger (UUIDv7) than what it points to.
-        let mut entries: Vec<_> = data.entries.iter().collect();
-        entries.sort_by_key(|b| b.id);
-        for b in entries {
+        for b in &data.entries {
             tx.insert_entry(b)?;
         }
         for r in &data.attachments {
@@ -465,6 +459,61 @@ mod tests {
         let mut half = workspace_data(&mut v).unwrap();
         half.entries[0].lines.pop();
         assert_matches!(validate(&half), Err(Error::Domain(DomainError::Unbalanced)));
+    }
+
+    #[test]
+    fn odd_file_names_and_a_clock_that_was_ahead_still_move() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = create_workspace(&dir.path().join("a")).unwrap();
+        let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let account = v.transaction(|tx| Ok::<_, Error>(tx.accounts()?.remove(0))).unwrap();
+        let draft = EntryDraft {
+            splits: Vec::new(),
+            account_id: giro,
+            date: date!(2026 - 11 - 02),
+            kind: EntryKind::Expense,
+            amount_cents: 100,
+            description: "x".into(),
+            category_id: None,
+            counterparty: None,
+            counterparty_iban: None,
+        };
+        create_with(&mut v, draft.clone(), "a\\b.pdf", b"%PDF").unwrap();
+        // Written while the clock was an hour ahead, edited after it was right again.
+        let mut ahead = folio_core::ledger::new_entry(&account, None, draft.clone()).unwrap();
+        let at = OffsetDateTime::now_utc().unix_timestamp().unsigned_abs() + 3600;
+        ahead.id = uuid::Uuid::new_v7(uuid::Timestamp::from_unix(uuid::NoContext, at, 0));
+        ahead.thread = ahead.id;
+        v.transaction(|tx| Ok::<_, Error>(tx.insert_entry(&ahead)?)).unwrap();
+        let new = edit_entry(&mut v, ahead.id, draft).unwrap();
+
+        let zip = dir.path().join("export.zip");
+        export_workspace(&mut v, &zip, &STYLE).unwrap();
+        import_workspace(&zip, &dir.path().join("b")).unwrap();
+        // A name stored before attaching cleaned it is cleaned on import.
+        let mut old = workspace_data(&mut v).unwrap();
+        assert_eq!(old.attachments[0].file_name, "a_b.pdf");
+        old.attachments[0].file_name = "a\\b.pdf".into();
+        let crafted = dir.path().join("old.zip");
+        archive::write_export(&crafted, &old, &[], &STYLE, "2026-12-16T00:00:00Z", 1, |_| Some(b"%PDF".to_vec())).unwrap();
+        import_workspace(&crafted, &dir.path().join("c")).unwrap();
+        // The same from a backup folder, with the name stored as it is.
+        v.transaction(|tx| {
+            let first = tx.attachments()?.remove(0);
+            let odd = Attachment { id: uuid::Uuid::now_v7(), file_name: "a\\b.pdf".into(), ..first };
+            Ok::<_, Error>(tx.insert_attachment(&odd)?)
+        })
+        .unwrap();
+        let usb = dir.path().join("usb");
+        std::fs::create_dir(&usb).unwrap();
+        set_backup_mirror(&mut v, Some(&usb)).unwrap();
+        save_backup(&v).unwrap();
+        let folder = std::fs::read_dir(&usb).unwrap().next().unwrap().unwrap().path();
+        import_workspace(&folder, &dir.path().join("d")).unwrap();
+        let mut d = open_workspace(&dir.path().join("d")).unwrap();
+        load_workspace(&mut d).unwrap();
+        assert!(workspace_data(&mut d).unwrap().attachments.iter().all(|r| r.file_name == "a_b.pdf"));
+        assert_eq!(crate::delete_entry(&mut v, new).unwrap(), 3);
     }
 
     #[test]

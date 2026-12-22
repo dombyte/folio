@@ -5,11 +5,16 @@
 use std::assert_matches;
 use std::collections::HashSet;
 
-use folio_core::ledger::{balance, edit, new_entry, reversal, transfer};
+use folio_core::ledger::{edit, new_entry, reversal, transfer};
 use folio_core::{Account, AccountKind, Currency, DomainError, Entry, EntryDraft, EntryKind, Line, Posting, Split, TransferDraft};
 use proptest::prelude::*;
 use time::macros::date;
 use uuid::Uuid;
+
+/// Opening balance plus every posting, reversals included.
+fn balance(account: &Account, rows: &[Posting]) -> i64 {
+    account.opening_balance_cents + rows.iter().filter(|b| b.account_id == account.id).map(|b| b.amount_cents).sum::<i64>()
+}
 
 fn account(opening: i64) -> Account {
     Account::new("Giro", AccountKind::Checking, Currency::EUR, opening).unwrap()
@@ -78,7 +83,7 @@ fn a_transfer_is_one_entry_with_two_rows() {
     assert_eq!(reversal(&back), Err(DomainError::CannotCancelReversal));
     let rows: Vec<Posting> = new.postings().into_iter().chain(back.postings()).collect();
     assert!(rows.iter().all(|r| r.kind == EntryKind::Transfer));
-    assert_eq!((balance(&a, &rows).unwrap(), balance(&b, &rows).unwrap()), (1000, 0));
+    assert_eq!((balance(&a, &rows), balance(&b, &rows)), (1000, 0));
 }
 
 #[test]
@@ -115,11 +120,8 @@ fn split_parts_add_up_and_an_edit_keeps_thread_and_import_key() {
 }
 
 #[test]
-fn balance_detects_overflow() {
+fn an_opening_balance_has_the_limit_of_an_amount() {
     assert_eq!(Account::new("Giro", AccountKind::Checking, Currency::EUR, i64::MAX), Err(DomainError::AmountTooLarge));
-    let a = Account { opening_balance_cents: i64::MAX, ..account(0) };
-    let income = new_entry(&a, None, draft(&a, EntryKind::Income, 1)).unwrap();
-    assert_eq!(balance(&a, &income.postings()), Err(DomainError::Overflow));
 }
 
 #[derive(Debug, Clone)]
@@ -179,7 +181,7 @@ proptest! {
                 .filter(|b| b.account_id == acc.id)
                 .map(|b| b.amount_cents)
                 .sum();
-            prop_assert_eq!(balance(acc, &all).unwrap(), acc.opening_balance_cents + live);
+            prop_assert_eq!(balance(acc, &all), acc.opening_balance_cents + live);
         }
 
         for (i, e) in entries.iter().enumerate() {
@@ -188,7 +190,7 @@ proptest! {
             }
         }
         for acc in &accounts {
-            prop_assert_eq!(balance(acc, &all).unwrap(), acc.opening_balance_cents);
+            prop_assert_eq!(balance(acc, &all), acc.opening_balance_cents);
         }
     }
 }

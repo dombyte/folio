@@ -98,6 +98,8 @@ pub trait EntryRepository {
     fn postings_of(&mut self, account_id: Uuid) -> RepoResult<Vec<Posting>>;
     /// Sum of every quantity in the account, reversals and old versions included; 0 without any.
     fn amount_total(&mut self, account_id: Uuid) -> RepoResult<i64>;
+    /// [`Self::amount_total`] of the quantities dated `until` or before.
+    fn amount_until(&mut self, account_id: Uuid, until: time::Date) -> RepoResult<i64>;
     /// Removes one entry. Its attachments and any reversal of it must be gone already.
     fn delete_entry(&mut self, id: Uuid) -> RepoResult<()>;
     /// Removes the category from every line in `category_id`; returns how many.
@@ -130,6 +132,11 @@ pub trait ImportRepository {
     fn import_rules(&mut self, profile_id: Option<Uuid>) -> RepoResult<Vec<ImportRule>>;
     /// Replaces all rules of one profile.
     fn replace_import_rules(&mut self, profile_id: Option<Uuid>, rules: &[ImportRule]) -> RepoResult<()>;
+    /// The import keys on the account, without those of versions an edit replaced.
+    fn import_keys(&mut self, account_id: Uuid) -> RepoResult<Vec<String>>;
+    /// Date and amount of the live transfers an import recorded whose side on this account has no
+    /// key: the other account's file made them.
+    fn transfer_halves(&mut self, account_id: Uuid) -> RepoResult<Vec<(time::Date, i64)>>;
     /// Whether a file with this SHA-256 was imported before.
     fn file_imported(&mut self, file_hash: &str) -> RepoResult<bool>;
     /// Records an import run before its entries; the file hash is unique.

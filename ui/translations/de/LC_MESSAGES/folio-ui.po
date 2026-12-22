@@ -1415,8 +1415,8 @@ msgstr "vor einer Wiederherstellung"
 msgid "before an update"
 msgstr "vor einer Aktualisierung"
 
-msgid "Folio saves a version of the workspace after changes: daily, on exit and before risky actions such as an import. It keeps up to 7 from the last 24 hours, one per day for the last week, and always the newest. Versions are not a backup; they are stored inside the workspace folder."
-msgstr "Folio speichert nach Änderungen eine Version des Arbeitsbereichs: täglich, beim Beenden und vor riskanten Aktionen wie einem Import. Aufbewahrt werden bis zu 7 Versionen der letzten 24 Stunden, eine pro Tag der letzten Woche und immer die neueste. Versionen ersetzen keine Datensicherung, denn sie liegen im Ordner des Arbeitsbereichs."
+msgid "Folio saves a version of the workspace after changes: daily, on exit and before risky actions such as an import. It keeps up to 7 from the last 24 hours, one per day for the last week, and always the newest. A version saved before a risky action stays for at least 24 hours. Versions are not a backup; they are stored inside the workspace folder."
+msgstr "Folio speichert nach Änderungen eine Version des Arbeitsbereichs: täglich, beim Beenden und vor riskanten Aktionen wie einem Import. Aufbewahrt werden bis zu 7 Versionen der letzten 24 Stunden, eine pro Tag der letzten Woche und immer die neueste. Eine Version, die vor einer riskanten Aktion gespeichert wurde, bleibt mindestens 24 Stunden erhalten. Versionen ersetzen keine Datensicherung, denn sie liegen im Ordner des Arbeitsbereichs."
 
 msgid "Show fewer"
 msgstr "Weniger anzeigen"

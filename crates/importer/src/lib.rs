@@ -18,6 +18,8 @@ use uuid::Uuid;
 #[derive(Debug)]
 pub enum Error {
     UnknownEncoding(String),
+    /// Bytes that do not exist in the profile's encoding.
+    WrongEncoding(String),
     Csv(csv::Error),
 }
 
@@ -25,6 +27,7 @@ impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::UnknownEncoding(e) => write!(f, "unknown encoding {e:?}"),
+            Self::WrongEncoding(e) => write!(f, "the file is not {e}"),
             Self::Csv(e) => write!(f, "csv: {e}"),
         }
     }
@@ -36,7 +39,10 @@ impl std::error::Error for Error {}
 pub fn records(bytes: &[u8], profile: &BankProfile) -> Result<Vec<Vec<String>>, Error> {
     let encoding =
         encoding_rs::Encoding::for_label(profile.encoding.as_bytes()).ok_or_else(|| Error::UnknownEncoding(profile.encoding.clone()))?;
-    let (text, _, _) = encoding.decode(bytes);
+    let (text, _, broken) = encoding.decode(bytes);
+    if broken {
+        return Err(Error::WrongEncoding(profile.encoding.clone()));
+    }
     let delimiter = u8::try_from(profile.delimiter).unwrap_or(b';');
     csv::ReaderBuilder::new()
         .delimiter(delimiter)
@@ -324,6 +330,15 @@ pub fn mark_transfer_counterparts(rows: &mut [ImportRow], halves: impl IntoItera
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_wrong_encoding_is_refused_instead_of_garbled() {
+        let latin = b"date;amount;text\n01.11.2026;-3,00;M\xfcller\n";
+        let utf8 = BankProfile::new("b");
+        assert!(matches!(records(latin, &utf8), Err(Error::WrongEncoding(_))));
+        let windows = BankProfile { encoding: "windows-1252".into(), ..utf8 };
+        assert_eq!(records(latin, &windows).unwrap()[1][2], "M\u{fc}ller");
+    }
+
     #[test]
     fn a_wrong_separator_is_refused_and_an_unclosed_quote_is_seen() {
         for bad in ["12.50", "1.5", ".5", "1..000,00", "0.500", "1234.567"] {

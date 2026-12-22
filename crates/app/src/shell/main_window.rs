@@ -91,18 +91,29 @@ fn checked(shared: &Shared, app: &App, result: wf::Result<Option<String>>) {
     let (shared, weak) = (Arc::clone(shared), app.as_weak());
     session.runner.submit_with(
         Priority::Maintenance,
-        move |_| Ok(wf::full_check_notices(result?)),
+        move |workspace| {
+            let found = wf::full_check_notices(result?);
+            // A backup missed last time is made up now: only of a database found sound, as it
+            // pushes an older backup out.
+            let missed = if found.is_empty() { wf::catch_up_backup(workspace).err() } else { None };
+            Ok((found, missed))
+        },
         move |found| {
             back(&shared, &weak, generation, move |shared, app| {
-                if let Ok(found) = &found {
+                if let Ok((found, _)) = &found {
                     lock(shared).acted.found(found);
                     detail::refresh(shared, app);
                 }
                 let mut state = FullCheckState::Idle;
                 match found {
                     // "Workspace checked" only when there is nothing to report.
-                    Ok(found) if found.is_empty() => state = FullCheckState::Done,
-                    Ok(found) => add_notices(app, &found),
+                    Ok((found, missed)) if found.is_empty() => {
+                        state = FullCheckState::Done;
+                        if let Some(error) = missed {
+                            add_once(app, failed_version(&error));
+                        }
+                    }
+                    Ok((found, _)) => add_notices(app, &found),
                     Err(e) => add(app, [Notice { kind: NoticeKind::CheckFailed, detail: e.to_string().into(), ..Notice::default() }]),
                 }
                 app.global::<Main>().set_full_check(state);

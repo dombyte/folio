@@ -6,8 +6,11 @@
 //! payments. Toni Testperson is the account holder, so money to or from them is a transfer.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)] // test helpers outside #[test] fns
+mod common;
+
 use std::assert_matches;
 
+use common::entries_of;
 use folio_core::{AccountKind, BankProfile, Columns, Currency, ImportRule, RuleField, RuleOperator};
 use folio_workflow::*;
 use uuid::Uuid;

@@ -11,7 +11,7 @@ use folio_storage::backup;
 use folio_storage::version::{self, Reason};
 use time::OffsetDateTime;
 
-use crate::{Error, Result, Workspace};
+use crate::{Error, Notice, Result, Workspace};
 
 const MIRROR_KEY: &str = "backup_mirror";
 /// The workspace folder that `backup_id` belongs to; tells a copied workspace from a moved one.
@@ -107,11 +107,17 @@ pub fn set_backup_mirror(workspace: &mut Workspace, dir: Option<&Path>) -> Resul
         return Err(Error::MirrorUnavailable(d.to_owned()));
     }
     let value = dir.map(|d| d.to_string_lossy().into_owned());
+    // Made now and required from then on: an unmounted mount point is an empty folder, and a
+    // backup into it would land on this computer's own disk.
+    if let Some(d) = dir {
+        std::fs::create_dir_all(backup_folder(workspace, d)?)?;
+    }
     workspace.db.as_ref().ok_or(Error::Closed)?.set_setting(MIRROR_KEY, value.as_deref())?;
     Ok(value.map(PathBuf::from))
 }
 
 /// This workspace's folder at the second location: `<workspace name>-<workspace id>`; makes the id on first use.
+/// A renamed workspace keeps the folder it had.
 fn backup_folder(workspace: &Workspace, mirror: &Path) -> Result<PathBuf> {
     let db = workspace.db.as_ref().ok_or(Error::Closed)?;
     let home = workspace.root().canonicalize()?.to_string_lossy().into_owned();
@@ -121,7 +127,8 @@ fn backup_folder(workspace: &Workspace, mirror: &Path) -> Result<PathBuf> {
     if before.as_ref() != Some(&home) {
         db.set_setting(HOME_KEY, Some(&home))?;
     }
-    let id = match db.setting(ID_KEY)?.filter(|_| !copied) {
+    let old = db.setting(ID_KEY)?;
+    let id = match old.clone().filter(|_| !copied) {
         Some(id) => id,
         None => {
             // The last 32 bits of a UUIDv7 are random.
@@ -131,7 +138,23 @@ fn backup_folder(workspace: &Workspace, mirror: &Path) -> Result<PathBuf> {
         }
     };
     let name = workspace.root().file_name().map_or_else(|| "folio".to_owned(), |n| n.to_string_lossy().into_owned());
-    Ok(mirror.join(format!("{name}-{id}")))
+    let named = mirror.join(format!("{name}-{id}"));
+    // A copy has a new id, so no folder yet. The original's one shows that the drive is there.
+    if copied && old.is_some_and(|old| folder_of(mirror, &old).is_some()) {
+        std::fs::create_dir_all(&named)?;
+    }
+    if named.is_dir() {
+        return Ok(named);
+    }
+    Ok(folder_of(mirror, &id).unwrap_or(named))
+}
+
+/// The folder in `mirror` of the workspace with this id, whatever its name was then.
+fn folder_of(mirror: &Path, id: &str) -> Option<PathBuf> {
+    let suffix = format!("-{id}");
+    let mut entries = std::fs::read_dir(mirror).ok()?.flatten();
+    let found = entries.find(|e| e.file_type().is_ok_and(|t| t.is_dir()) && e.file_name().to_string_lossy().ends_with(&suffix));
+    found.map(|e| e.path())
 }
 
 /// How often and how many backups the second location gets.
@@ -151,18 +174,36 @@ pub fn set_backup_settings(workspace: &mut Workspace, settings: BackupSettings) 
     Ok(BackupSettings { keep, ..settings })
 }
 
-/// The folder of the second location, if one is set; it must be there.
+/// This workspace's folder at the second location, if one is set; it must be there.
 fn reachable_folder(workspace: &Workspace) -> Result<Option<PathBuf>> {
     let Some(dir) = backup_mirror(workspace)? else { return Ok(None) };
     if !dir.is_dir() {
         return Err(Error::MirrorUnavailable(dir));
     }
-    backup_folder(workspace, &dir).map(Some)
+    let folder = backup_folder(workspace, &dir)?;
+    if !folder.is_dir() {
+        return Err(Error::MirrorUnavailable(dir));
+    }
+    Ok(Some(folder))
 }
 
 /// After a version: a backup to the second location when the settings say one is due. A version
 /// saved by hand always gets one.
 pub(crate) fn backup_after_version(workspace: &Workspace, reason: Reason) -> Result<()> {
+    backup_if_due(workspace, reason, None)
+}
+
+/// Makes up a backup that was missed (drive away, not yet due, session killed): one is written
+/// when the newest version is newer than the newest backup and the settings say one is due.
+pub fn catch_up_backup(workspace: &Workspace) -> Result<()> {
+    match version::versions(&workspace.layout)?.first() {
+        Some(newest) => backup_if_due(workspace, Reason::Auto, Some(newest.created)),
+        None => Ok(()),
+    }
+}
+
+/// With `behind`, only if the newest backup is older than that.
+fn backup_if_due(workspace: &Workspace, reason: Reason, behind: Option<SystemTime>) -> Result<()> {
     let min_age = match (reason, backup_settings(workspace)?.frequency) {
         (Reason::Manual, _) | (_, BackupFrequency::EveryVersion) => time::Duration::ZERO,
         (_, BackupFrequency::Manual) => return Ok(()),
@@ -170,7 +211,11 @@ pub(crate) fn backup_after_version(workspace: &Workspace, reason: Reason) -> Res
         (_, BackupFrequency::Weekly) => time::Duration::WEEK,
     };
     let Some(folder) = reachable_folder(workspace)? else { return Ok(()) };
-    let last = backup::snapshots(&folder)?.first().map(|s| OffsetDateTime::from(s.created));
+    let last = backup::snapshots(&folder)?.first().map(|s| s.created);
+    if behind.is_some_and(|version| last.is_some_and(|backup| backup >= version)) {
+        return Ok(());
+    }
+    let last = last.map(OffsetDateTime::from);
     // Dated far ahead means the clock was wrong when that backup was made: one is due.
     let due = |age: time::Duration| min_age.is_zero() || age >= min_age || age.is_negative() && age.unsigned_abs() > version::CLOCK_SLACK;
     if last.map(|t| OffsetDateTime::now_utc() - t).is_none_or(due) {
@@ -198,17 +243,18 @@ pub fn backup_list(workspace: &Workspace) -> Result<Vec<VersionInfo>> {
 
 /// The check half of restoring a backup: its database and attachments are complete. Changes nothing.
 pub fn check_backup(workspace: &Workspace, snapshot: &Path) -> Result<()> {
-    let folder = reachable_folder(workspace)?.ok_or(Error::Closed)?;
     let db = workspace.db.as_ref().ok_or(Error::Closed)?;
-    db.check_snapshot(&workspace.layout, &folder, snapshot).map_err(|_| Error::Invalid("backup"))
+    db.check_snapshot(snapshot).map_err(|_| Error::Invalid("backup"))
 }
 
-/// [`roll_back_to_version`] to a backup: the missing attachments come with it.
-pub fn restore_backup(workspace: &mut Workspace, snapshot: &Path) -> Result<()> {
+/// [`roll_back_to_version`] to a backup: the missing attachments come with it. Returns notices for
+/// the ones that are lost or damaged even so.
+pub fn restore_backup(workspace: &mut Workspace, snapshot: &Path) -> Result<Vec<Notice>> {
     check_backup(workspace, snapshot)?;
     let folder = reachable_folder(workspace)?.ok_or(Error::Closed)?;
     backup::restore_blobs(&workspace.layout, &folder, snapshot)?;
-    roll_back_to_version(workspace, snapshot)
+    roll_back_to_version(workspace, snapshot)?;
+    crate::check_workspace(workspace)
 }
 
 #[cfg(test)]
@@ -321,15 +367,16 @@ mod tests {
             create_account(&mut v, "Bar", AccountKind::Cash, Currency::EUR, 5, None).unwrap();
             let now = account_balances(&mut v).unwrap();
 
-            // A backup with a damaged attachment changes nothing.
+            // A damaged attachment in the backup does not stop the restore; it is reported.
             let file = folio_storage::blob::path(&blobs, &name).unwrap();
             let good = std::fs::read(&file).unwrap();
             std::fs::write(&file, b"torn").unwrap();
-            assert_matches!(restore_backup(&mut v, &snapshot), Err(Error::Invalid(_)));
+            assert_matches!(restore_backup(&mut v, &snapshot).unwrap()[..], [Notice::AttachmentDamaged { .. }]);
             std::fs::write(&file, good).unwrap();
-            assert_eq!(account_balances(&mut v).unwrap(), now);
+            assert_eq!(account_balances(&mut v).unwrap(), before);
+            assert_ne!(before, now);
 
-            restore_backup(&mut v, &snapshot).unwrap();
+            assert!(restore_backup(&mut v, &snapshot).unwrap().is_empty());
             assert_eq!(account_balances(&mut v).unwrap(), before);
             assert!(crate::check_workspace(&mut v).unwrap().is_empty(), "the file came back from the folder");
             assert_eq!(version_list(&v).unwrap()[0].reason, Reason::Restore);
@@ -340,6 +387,68 @@ mod tests {
             save_backup(&v).unwrap().unwrap();
             assert!(folio_storage::blob::list(&blobs).unwrap().is_empty());
         }
+    }
+
+    fn workspace_with_drive(dir: &Path) -> (Workspace, PathBuf) {
+        let mut v = create_workspace(&dir.join("Haushalt")).unwrap();
+        let usb = dir.join("usb");
+        std::fs::create_dir(&usb).unwrap();
+        set_backup_mirror(&mut v, Some(&usb)).unwrap();
+        (v, usb)
+    }
+
+    #[test]
+    fn a_missed_backup_is_made_up_later() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut v, usb) = workspace_with_drive(dir.path());
+        let away = dir.path().join("away");
+        std::fs::rename(&usb, &away).unwrap();
+        create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 1, None).unwrap();
+        assert_matches!(save_version(&mut v, Reason::Auto), Err(Error::MirrorUnavailable(_)));
+        // An unmounted mount point is an empty folder: nothing is written into it.
+        std::fs::create_dir(&usb).unwrap();
+        assert_matches!(save_version(&mut v, Reason::Auto), Err(Error::MirrorUnavailable(_)));
+        assert_eq!(std::fs::read_dir(&usb).unwrap().count(), 0);
+
+        std::fs::remove_dir(&usb).unwrap();
+        std::fs::rename(&away, &usb).unwrap();
+        assert_eq!(save_version(&mut v, Reason::Auto).unwrap(), None, "no new version");
+        assert_eq!(backup_list(&v).unwrap().len(), 1, "but the backup that was missed");
+        save_version(&mut v, Reason::Auto).unwrap();
+        assert_eq!(backup_list(&v).unwrap().len(), 1, "and no more once it is up to date");
+    }
+
+    #[test]
+    fn a_renamed_workspace_keeps_its_backups_and_a_lost_attachment_can_be_restored_around() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut v, _usb) = workspace_with_drive(dir.path());
+        let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let draft = folio_core::EntryDraft {
+            splits: Vec::new(),
+            account_id: giro,
+            date: time::macros::date!(2026 - 11 - 25),
+            kind: folio_core::EntryKind::Expense,
+            amount_cents: 100,
+            description: "x".into(),
+            category_id: None,
+            counterparty: None,
+            counterparty_iban: None,
+        };
+        crate::testing::create_with(&mut v, draft, "a.pdf", b"%PDF").unwrap();
+        // Lost before any backup holds it.
+        let folder = backup_folder(&v, &dir.path().join("usb")).unwrap();
+        std::fs::remove_dir_all(folder.join("blobs")).unwrap();
+        std::fs::remove_dir_all(v.layout.blobs()).unwrap();
+        std::fs::create_dir(v.layout.blobs()).unwrap();
+        let snapshot = save_backup(&v).unwrap().unwrap();
+        assert_matches!(restore_backup(&mut v, &snapshot).unwrap()[..], [Notice::AttachmentMissing { .. }]);
+
+        let count = backup_list(&v).unwrap().len();
+        drop(v);
+        std::fs::rename(dir.path().join("Haushalt"), dir.path().join("Neu")).unwrap();
+        let mut v = crate::open_workspace(&dir.path().join("Neu")).unwrap();
+        crate::load_workspace(&mut v).unwrap();
+        assert_eq!(backup_list(&v).unwrap().len(), count);
     }
 
     #[test]

@@ -155,7 +155,10 @@ pub(crate) fn replace_database(workspace: &mut Workspace, chosen: Option<&Path>,
 /// Writes a version if the database changed since the last one (`Reason::Manual` always). Every
 /// version goes to the second location too when [`BackupSettings`] say one is due.
 pub fn save_version(workspace: &mut Workspace, reason: Reason) -> Result<Option<PathBuf>> {
-    let Some(path) = write_version(workspace, reason)? else { return Ok(None) };
+    let Some(path) = write_version(workspace, reason)? else {
+        copies::catch_up_backup(workspace)?;
+        return Ok(None);
+    };
     copies::backup_after_version(workspace, reason)?;
     Ok(Some(path))
 }

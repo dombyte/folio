@@ -3,14 +3,14 @@
 
 //! Short forms of the saves, for tests.
 
-use folio_core::ports::UnitOfWork;
-use folio_core::{EntryDraft, TransferDraft};
+use folio_core::ports::{EntryRepository, UnitOfWork};
+use folio_core::{EntryDraft, Posting, TransferDraft};
 use time::Date;
 use uuid::Uuid;
 
 use crate::entry::{TransactionDraft, save};
 use crate::recurring::settle;
-use crate::{NewFile, Result, SaveTransaction, Workspace, save_transaction};
+use crate::{Error, NewFile, Result, SaveTransaction, Workspace, save_transaction};
 
 fn put<U: UnitOfWork>(uow: &mut U, draft: TransactionDraft, editing: Option<Uuid>) -> Result<Uuid> {
     Ok(save(uow, draft, editing, None, &[], &[])?.0)
@@ -41,4 +41,11 @@ pub fn create_with(workspace: &mut Workspace, draft: EntryDraft, name: &str, con
     let file = NewFile { name: name.into(), content: content.to_vec() };
     let save = SaveTransaction { draft: TransactionDraft::Entry(draft), editing: None, due: None, add: vec![file], remove: Vec::new() };
     Ok(save_transaction(workspace, save)?.entry)
+}
+
+/// The rows of one account, each with the id of the reversal that reversed it, if any.
+pub fn entries_of<U: UnitOfWork>(uow: &mut U, account_id: Uuid) -> Result<Vec<(Posting, Option<Uuid>)>> {
+    let list = uow.transaction(|tx| Ok::<_, Error>(tx.postings_of(account_id)?))?;
+    let reversals: std::collections::HashMap<Uuid, Uuid> = list.iter().filter_map(|s| Some((s.cancels?, s.id))).collect();
+    Ok(list.into_iter().map(|b| (b.id, b)).map(|(id, b)| (b, reversals.get(&id).copied())).collect())
 }

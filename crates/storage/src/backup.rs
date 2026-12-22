@@ -64,18 +64,12 @@ impl Db {
         Ok(path)
     }
 
-    /// Whether `snapshot` can be restored into this workspace: it passes the version check, is not of
-    /// a newer Folio, and every blob the workspace lacks or has damaged is intact in the folder.
-    pub fn check_snapshot(&self, workspace: &Layout, folder: &Path, snapshot: &Path) -> Result<(), Error> {
-        let invalid = || Error::VersionInvalid(snapshot.to_owned());
+    /// Whether `snapshot` can be restored into this workspace: it passes the version check and is not
+    /// of a newer Folio. A lost attachment does not stop it; the caller reports it afterwards.
+    pub fn check_snapshot(&self, snapshot: &Path) -> Result<(), Error> {
         version::verify_version(snapshot)?;
         if version::schema_of(snapshot)? > self.schema_version()? {
-            return Err(invalid());
-        }
-        let from = Layout::new(folder);
-        let lost = |name: &String| blob::get(workspace, name).is_err() && blob::get(&from, name).is_err();
-        if version::blob_names_of(snapshot)?.iter().any(lost) {
-            return Err(invalid());
+            return Err(Error::VersionInvalid(snapshot.to_owned()));
         }
         Ok(())
     }

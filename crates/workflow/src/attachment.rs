@@ -7,11 +7,6 @@ use super::*;
 
 /// The data check: every attachment, missing or damaged ones as notices.
 pub fn check_workspace(workspace: &mut Workspace) -> Result<Vec<Notice>> {
-    attachment_notices(workspace)
-}
-
-/// Every attachment read and checked; missing or damaged ones as notices.
-pub(crate) fn attachment_notices(workspace: &mut Workspace) -> Result<Vec<Notice>> {
     let attachments = workspace.transaction(|tx| tx.attachments().map_err(Error::from))?;
     let mut notices = Vec::new();
     for r in attachments {
@@ -84,6 +79,12 @@ impl fmt::Debug for NewFile {
     }
 }
 
+/// A file name is never a path: Linux allows a backslash or a line break in one, other systems and
+/// the export do not.
+pub(crate) fn plain_name(name: &str) -> String {
+    name.chars().map(|c| if c.is_control() || matches!(c, '/' | '\\') { '_' } else { c }).collect()
+}
+
 /// Writes the file of an attachment; its row, not yet on an entry, is returned.
 pub(crate) fn store_blob(workspace: &Workspace, name: &str, content: &[u8]) -> Result<Attachment> {
     let size = content.len() as u64;
@@ -91,7 +92,7 @@ pub(crate) fn store_blob(workspace: &Workspace, name: &str, content: &[u8]) -> R
     Ok(Attachment {
         id: Uuid::now_v7(),
         entry_id: Uuid::nil(),
-        file_name: name.to_owned(),
+        file_name: plain_name(name),
         mime: mime.into(),
         size,
         blob: blob::put(&workspace.layout, content)?,

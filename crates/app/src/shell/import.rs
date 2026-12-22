@@ -131,16 +131,13 @@ impl Kept {
             self.profile = self.profiles.first().map(|(b, _)| b.id);
         }
         let named = rows::category_names(&self.categories);
-        let mut used = Vec::new();
         if let Some(preview) = &mut self.preview {
             for row in &mut preview.rows {
-                // A category deleted meanwhile cannot be recorded.
-                row.category_id = row.category_id.filter(|id| self.categories.iter().any(|c| c.id == *id));
-                used.extend(row.category_id);
+                // A category deleted or archived meanwhile cannot be recorded.
+                row.category_id = row.category_id.filter(|id| self.categories.iter().any(|c| c.id == *id && !c.archived));
             }
         }
-        // An archived category is only there where a rule already put it.
-        self.offered = named.into_iter().filter(|(c, _)| !c.archived || used.contains(&c.id)).map(|(c, name)| (c.id, name)).collect();
+        self.offered = named.into_iter().filter(|(c, _)| !c.archived).map(|(c, name)| (c.id, name)).collect();
     }
 }
 

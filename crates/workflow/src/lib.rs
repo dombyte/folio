@@ -210,7 +210,7 @@ mod attachment;
 mod copies;
 mod workspace;
 pub use attachment::{AttachmentRefusal, NewFile, attachments, check_attachment_file, check_workspace, open_attachment};
-use attachment::{attachment_type, store_blob};
+use attachment::{attachment_type, plain_name, store_blob};
 pub use workspace::{
     Workspace, close_workspace, create_workspace, full_check_notices, kept_database, load_workspace, open_workspace, restore_version,
     save_version, version_info,
@@ -231,12 +231,12 @@ mod profile;
 mod recurring;
 mod undo;
 pub use copies::{
-    BACKUP_KEEP_DEFAULT, BackupFrequency, BackupSettings, VersionInfo, backup_list, backup_mirror, backup_settings, check_backup,
-    restore_backup, roll_back_to_version, save_backup, set_backup_mirror, set_backup_settings, version_list,
+    BACKUP_KEEP_DEFAULT, BackupFrequency, BackupSettings, VersionInfo, backup_list, backup_mirror, backup_settings, catch_up_backup,
+    check_backup, restore_backup, roll_back_to_version, save_backup, set_backup_mirror, set_backup_settings, version_list,
 };
 pub use entry::{
     Look, TransactionDraft, account_balances, accounts, cancel_entry, categories, create_account, create_categories, create_category,
-    delete_category, delete_entry, edit_account, edit_category, entries_of, set_account_archived, set_category_archived,
+    delete_category, delete_entry, edit_account, edit_category, set_account_archived, set_category_archived,
 };
 pub use export::{export_transactions_csv, export_workspace, transaction_lines, write_report_csv};
 pub use folio_export::archive::{CsvStyle, ReportCell, ReportTable};

@@ -13,7 +13,7 @@ use std::assert_matches;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use common::create_with;
+use common::{create_with, entries_of};
 use folio_core::{AccountKind, Currency, EntryDraft, EntryKind};
 use folio_workflow::*;
 use time::macros::date;

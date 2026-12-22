@@ -6,7 +6,7 @@
 use crate::recurring::settle;
 use folio_core::ledger;
 use folio_core::ports::{AccountRepository, AttachmentRepository, CategoryRepository, EntryRepository, Ledger, UnitOfWork};
-use folio_core::{Account, AccountKind, Attachment, Category, Color, Currency, DomainError, Entry, EntryDraft, Posting, TransferDraft};
+use folio_core::{Account, AccountKind, Attachment, Category, Color, Currency, DomainError, Entry, EntryDraft, TransferDraft};
 use std::collections::HashSet;
 use time::Date;
 use uuid::Uuid;
@@ -269,9 +269,8 @@ pub(crate) fn delete_unit(tx: &mut impl Ledger, target: Entry) -> Result<Vec<Ent
     Ok(tx.thread(target.thread)?)
 }
 
-/// Deletes `entries` with their attachments, newest first: a reversal or a replacing entry is
-/// always younger (UUIDv7) than the entry it points to, so no reference is left dangling. Returns
-/// how many there were.
+/// Deletes `entries` with their attachments; `entries` must hold everything that points to one of
+/// them. Returns how many there were.
 pub(crate) fn delete_all(tx: &mut impl Ledger, mut entries: Vec<Entry>) -> Result<usize> {
     entries.sort_by_key(|b| std::cmp::Reverse(b.id));
     entries.dedup_by_key(|b| b.id);
@@ -348,22 +347,6 @@ fn balance_in(tx: &mut impl Ledger, account: &Account) -> Result<i64> {
     Ok(account.opening_balance_cents.checked_add(tx.amount_total(account.id)?).ok_or(DomainError::Overflow)?)
 }
 
-/// The rows of one account, each with the id of the reversal that reversed it, if any.
-pub fn entries_of<U: UnitOfWork>(uow: &mut U, account_id: Uuid) -> Result<Vec<(Posting, Option<Uuid>)>> {
-    uow.transaction(|tx| {
-        // A reversal always lives in its original's account.
-        let list = tx.postings_of(account_id)?;
-        let reversals: std::collections::HashMap<Uuid, Uuid> = list.iter().filter_map(|s| Some((s.cancels?, s.id))).collect();
-        Ok(list
-            .into_iter()
-            .map(|b| {
-                let by = reversals.get(&b.id).copied();
-                (b, by)
-            })
-            .collect())
-    })
-}
-
 #[cfg(test)]
 pub(crate) mod tests {
     //! Use-case tests against an in-memory substitute for the ports.
@@ -373,12 +356,14 @@ pub(crate) mod tests {
     use folio_core::ports::{
         AttachmentRepository, BudgetRepository, GoalRepository, ImportRepository, RecurringRepository, RepoError, RepoResult,
     };
-    use folio_core::{Attachment, BankProfile, Budget, DomainError, EntryKind, GoalSource, ImportRule, ImportRun, Recurring, SavingsGoal};
+    use folio_core::{
+        Attachment, BankProfile, Budget, DomainError, EntryKind, GoalSource, ImportRule, ImportRun, Posting, Recurring, SavingsGoal,
+    };
     use proptest::prelude::*;
     use time::macros::date;
 
     use super::*;
-    use crate::testing::{create_entry, create_transfer, edit_entry, edit_transfer};
+    use crate::testing::{create_entry, create_transfer, edit_entry, edit_transfer, entries_of};
 
     /// Transaction = work on a clone, keep it only on success.
     #[derive(Debug, Default, Clone)]
@@ -490,6 +475,18 @@ pub(crate) mod tests {
             self.rules.extend_from_slice(rules);
             Ok(())
         }
+        fn import_keys(&mut self, account_id: Uuid) -> RepoResult<Vec<String>> {
+            let replaced: HashSet<Uuid> = self.entries.iter().filter_map(|b| b.replaces).collect();
+            let live = self.rows().into_iter().filter(|b| b.account_id == account_id && !replaced.contains(&b.id));
+            Ok(live.filter_map(|b| b.import_hash).collect())
+        }
+        fn transfer_halves(&mut self, account_id: Uuid) -> RepoResult<Vec<(Date, i64)>> {
+            let gone: HashSet<Uuid> = self.entries.iter().flat_map(|b| [b.replaces, b.cancels]).flatten().collect();
+            let halves = self.rows().into_iter().filter(|b| {
+                b.account_id == account_id && b.kind == EntryKind::Transfer && b.import_run.is_some() && b.import_hash.is_none()
+            });
+            Ok(halves.filter(|b| b.cancels.is_none() && !gone.contains(&b.id)).map(|b| (b.date, b.amount_cents)).collect())
+        }
         fn file_imported(&mut self, file_hash: &str) -> RepoResult<bool> {
             Ok(self.runs.iter().any(|r| r.file_hash == file_hash))
         }
@@ -587,6 +584,9 @@ pub(crate) mod tests {
         }
         fn amount_total(&mut self, account_id: Uuid) -> RepoResult<i64> {
             Ok(self.rows().iter().filter(|b| b.account_id == account_id).map(|b| b.amount_cents).sum())
+        }
+        fn amount_until(&mut self, account_id: Uuid, until: Date) -> RepoResult<i64> {
+            Ok(self.rows().iter().filter(|b| b.account_id == account_id && b.date <= until).map(|b| b.amount_cents).sum())
         }
         fn delete_entry(&mut self, id: Uuid) -> RepoResult<()> {
             // Mirrors the foreign keys on attachment, cancels and replaces.
@@ -709,7 +709,7 @@ pub(crate) mod tests {
         create_entry(&mut m, draft(b, EntryKind::Income, 7)).unwrap();
         for (account, sum) in account_balances(&mut m).unwrap() {
             let entries: Vec<Posting> = entries_of(&mut m, account.id).unwrap().into_iter().map(|(e, _)| e).collect();
-            assert_eq!(sum, ledger::balance(&account, &entries).unwrap());
+            assert_eq!(sum, account.opening_balance_cents + entries.iter().map(|b| b.amount_cents).sum::<i64>());
         }
         assert_eq!(balances(&mut m), [700, 357]);
     }

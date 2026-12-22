@@ -299,7 +299,7 @@ fn open(shared: &Shared, app: &App, path: PathBuf) {
 
 fn show_opened(shared: &Shared, app: &App, path: PathBuf, workspace: wf::Workspace) {
     if begin(shared, app, path, workspace) {
-        enter(shared, app, Screen::Start, wf::load_workspace);
+        enter(shared, app, Screen::Start, |workspace| wf::load_workspace(workspace).map(|()| Vec::new()));
     }
 }
 
@@ -421,9 +421,9 @@ fn restore(shared: &Shared, app: &App, name: &str) {
     );
 }
 
-/// Opens the workspace through `load`. A damaged database leads to the screen that goes back to a version; other
+/// Opens the workspace through `load`, which returns what it has to say. A damaged database leads to the screen that goes back to a version; other
 /// failures close the workspace again and are said on `from`.
-fn enter(shared: &Shared, app: &App, from: Screen, load: impl FnOnce(&mut wf::Workspace) -> wf::Result<()> + Send + 'static) {
+fn enter(shared: &Shared, app: &App, from: Screen, load: impl FnOnce(&mut wf::Workspace) -> wf::Result<Vec<wf::Notice>> + Send + 'static) {
     let state = lock(shared);
     let Some(session) = &state.session else { return };
     let (generation, path) = (state.generation, session.path.clone());
@@ -447,9 +447,9 @@ fn enter(shared: &Shared, app: &App, from: Screen, load: impl FnOnce(&mut wf::Wo
                 _ => None,
             };
             let (result, check) = match result {
-                Ok(()) => {
+                Ok(said) => {
                     back(&check_shared, &check_app, generation, |_, app| app.global::<Gate>().set_step(2));
-                    let (notices, check) = main_window::after_open(&check_shared, &check_app, generation, workspace, Vec::new());
+                    let (notices, check) = main_window::after_open(&check_shared, &check_app, generation, workspace, said);
                     (Ok(notices), check)
                 }
                 Err(e) => (Err(e), None),
@@ -527,7 +527,7 @@ fn go_back_to(shared: &Shared, app: &App, version: PathBuf, copy: bool) {
     }
     main_window::reset(app);
     enter(shared, app, Screen::Start, move |workspace| {
-        if copy { wf::restore_backup(workspace, &version) } else { wf::roll_back_to_version(workspace, &version) }
+        if copy { wf::restore_backup(workspace, &version) } else { wf::roll_back_to_version(workspace, &version).map(|()| Vec::new()) }
     });
 }
 
@@ -638,7 +638,7 @@ fn wire(shared: &Shared, app: &App) {
     gate.on_target(|folder, name| Path::new(folder.as_str()).join(name.trim()).display().to_string().into());
     on!(on_create, |shared, app, name| create(shared, &app, &name));
     on!(on_go_back_to_version, |shared, app| {
-        enter(shared, &app, Screen::Damaged, |workspace| wf::restore_version(workspace, None).map(drop));
+        enter(shared, &app, Screen::Damaged, |workspace| wf::restore_version(workspace, None).map(|_| Vec::new()));
     });
     on!(on_pick_language, |shared, app, choice| {
         select_language(choice);

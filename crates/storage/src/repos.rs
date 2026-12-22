@@ -296,6 +296,11 @@ impl EntryRepository for Tx<'_> {
         self.tx.query_row("SELECT COALESCE(SUM(quantity), 0) FROM line WHERE account_id = ?1", [account_id], |r| r.get(0)).map_err(repo)
     }
 
+    fn amount_until(&mut self, account_id: Uuid, until: Date) -> RepoResult<i64> {
+        let sql = "SELECT COALESCE(SUM(quantity), 0) FROM line WHERE account_id = ?1 AND date <= ?2";
+        self.tx.query_row(sql, params![account_id, until.to_julian_day()], |r| r.get(0)).map_err(repo)
+    }
+
     fn delete_entry(&mut self, id: Uuid) -> RepoResult<()> {
         self.delete("line", "entry_id", id)?;
         self.delete("entry", "id", id)
@@ -688,6 +693,26 @@ impl ImportRepository for Tx<'_> {
             )?;
         }
         Ok(())
+    }
+
+    fn import_keys(&mut self, account_id: Uuid) -> RepoResult<Vec<String>> {
+        self.all(
+            "SELECT l.import_key FROM line l WHERE l.account_id = ?1 AND l.import_key IS NOT NULL \
+             AND NOT EXISTS (SELECT 1 FROM entry n WHERE n.replaces = l.entry_id)",
+            [account_id],
+            |r| r.get(0),
+        )
+    }
+
+    fn transfer_halves(&mut self, account_id: Uuid) -> RepoResult<Vec<(Date, i64)>> {
+        self.all(
+            "SELECT l.date, l.quantity FROM line l JOIN entry e ON e.id = l.entry_id \
+             WHERE l.account_id = ?1 AND l.import_key IS NULL AND e.import_run_id IS NOT NULL AND e.cancels IS NULL \
+             AND EXISTS (SELECT 1 FROM line o WHERE o.entry_id = l.entry_id AND o.position <> l.position AND o.account_id IS NOT NULL) \
+             AND NOT EXISTS (SELECT 1 FROM entry n WHERE n.replaces = e.id OR n.cancels = e.id)",
+            [account_id],
+            |r| Ok((parse_date(r, 0)?, r.get(1)?)),
+        )
     }
 
     fn file_imported(&mut self, file_hash: &str) -> RepoResult<bool> {

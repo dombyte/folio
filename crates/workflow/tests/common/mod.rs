@@ -1,10 +1,11 @@
 // SPDX-FileCopyrightText: 2026 dombyte
 // SPDX-License-Identifier: Apache-2.0
 
-//! Short forms of `save_transaction`.
+//! Short forms of `save_transaction`, and reading an account's rows.
 
 #![allow(dead_code, clippy::unwrap_used)] // each test file uses its own share
-use folio_core::{EntryDraft, TransferDraft};
+use folio_core::ports::{EntryRepository, UnitOfWork};
+use folio_core::{EntryDraft, Posting, TransferDraft};
 use folio_workflow::*;
 use uuid::Uuid;
 
@@ -29,4 +30,11 @@ pub fn edit_entry(workspace: &mut Workspace, id: Uuid, draft: EntryDraft) -> Res
 /// Records `draft` with one file on it.
 pub fn create_with(workspace: &mut Workspace, draft: EntryDraft, name: &str, content: &[u8]) -> Result<Uuid> {
     save(workspace, TransactionDraft::Entry(draft), None, &[(name, content)])
+}
+
+/// The rows of one account, each with the id of the reversal that reversed it, if any.
+pub fn entries_of<U: UnitOfWork>(uow: &mut U, account_id: Uuid) -> Result<Vec<(Posting, Option<Uuid>)>> {
+    let list = uow.transaction(|tx| Ok::<_, Error>(tx.postings_of(account_id)?))?;
+    let reversals: std::collections::HashMap<Uuid, Uuid> = list.iter().filter_map(|s| Some((s.cancels?, s.id))).collect();
+    Ok(list.into_iter().map(|b| (b.id, b)).map(|(id, b)| (b, reversals.get(&id).copied())).collect())
 }

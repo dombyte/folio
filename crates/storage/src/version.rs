@@ -7,6 +7,7 @@
 //!
 //! A version is written only when the database changed since the last one. Retention: the newest
 //! 7 of the last 24 hours, the newest per day of the last 7 days, and always the newest overall.
+//! A safety version before a risky step stays for 24 hours whatever else is written.
 //! Versions copy the database only; a blob stays while the database or a kept version names it.
 
 use crate::db::connect;
@@ -269,10 +270,16 @@ pub(crate) fn remove(path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+/// Written before a risky step less than a day ago: the way back from a mistake, which later
+/// versions of the same day must not push out.
+fn safety_of_today(v: &Version, now: SystemTime) -> bool {
+    !matches!(v.reason, Reason::Auto | Reason::Manual) && now.duration_since(v.created).unwrap_or_default() < DAY
+}
+
 fn rotate(layout: &Layout, now: SystemTime) -> Result<(), Error> {
     let all = versions(layout)?;
     let keep = kept(&all.iter().map(|v| v.created).collect::<Vec<_>>(), now);
-    for (v, _) in all.iter().zip(&keep).filter(|(_, k)| !**k) {
+    for (v, _) in all.iter().zip(&keep).filter(|(v, k)| !**k && !safety_of_today(v, now)) {
         remove(&v.path)?;
     }
     Ok(())
@@ -395,6 +402,15 @@ mod tests {
             Reason::Migration,
         ];
         assert_eq!(all.map(Reason::as_str), names);
+    }
+
+    #[test]
+    fn a_safety_version_outlives_a_busy_day() {
+        let now = UNIX_EPOCH + DAY * 100;
+        let at = |reason, age| Version { path: PathBuf::new(), created: now - Duration::from_secs(age), reason };
+        assert!(safety_of_today(&at(Reason::AccountDelete, 3600), now));
+        assert!(!safety_of_today(&at(Reason::AccountDelete, DAY.as_secs()), now));
+        assert!(!safety_of_today(&at(Reason::Auto, 3600), now));
     }
 
     #[test]
