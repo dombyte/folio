@@ -158,12 +158,40 @@ fn showing(app: &App, page: Page) -> bool {
 
 /// Awaits a file dialog and runs `then` with what was picked, unless the workspace changed while it was open. The
 /// dialog is async: a blocking one would stop the event loop.
-fn with_picked<T: 'static>(
+/// What a file dialog gives back.
+trait Choice: Sized + 'static {
+    /// Tests cannot drive the system's dialogs: they stage the answer instead.
+    #[cfg(test)]
+    fn staged(paths: Vec<PathBuf>) -> Option<Self>;
+}
+
+impl Choice for rfd::FileHandle {
+    #[cfg(test)]
+    fn staged(paths: Vec<PathBuf>) -> Option<Self> {
+        paths.into_iter().next().map(Self::from)
+    }
+}
+
+impl Choice for Vec<rfd::FileHandle> {
+    #[cfg(test)]
+    fn staged(paths: Vec<PathBuf>) -> Option<Self> {
+        Some(paths.into_iter().map(rfd::FileHandle::from).collect())
+    }
+}
+
+fn with_picked<T: Choice>(
     shared: &Shared,
     app: &App,
     dialog: impl Future<Output = Option<T>> + 'static,
     then: impl FnOnce(&Shared, &App, T) + 'static,
 ) {
+    #[cfg(test)]
+    let dialog = {
+        // A real dialog must never open in a test; nothing staged is a cancelled one.
+        drop(dialog);
+        let staged = tests::PICK.take();
+        async move { staged.and_then(T::staged) }
+    };
     let generation = lock(shared).generation;
     let (shared, weak) = (Arc::clone(shared), app.as_weak());
     let asked = slint::spawn_local(async move {

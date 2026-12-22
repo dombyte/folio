@@ -689,3 +689,19 @@ fn a_dangling_reference_is_refused_at_commit_and_stores_nothing() {
     assert!(db.transaction(|tx| tx.insert_attachment(&orphan)).is_err());
     assert!(db.transaction(|tx| tx.attachments()).unwrap().is_empty(), "and the next transaction works");
 }
+
+#[test]
+fn errors_say_what_went_wrong() {
+    use crate::Error;
+    use folio_core::ports::RepoError;
+    let all: [Error; 7] = [
+        rusqlite::Error::QueryReturnedNoRows.into(),
+        std::io::Error::other("disk").into(),
+        RepoError::Closed.into(),
+        Error::Damaged("page".into()),
+        Error::SchemaTooNew { found: 2, supported: 1 },
+        Error::VersionInvalid("v".into()),
+        Error::Link("l".into()),
+    ];
+    assert!(all.iter().all(|e| !e.to_string().is_empty()));
+}

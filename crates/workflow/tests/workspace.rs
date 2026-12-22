@@ -669,3 +669,38 @@ fn an_imported_row_moved_to_another_account_is_found_there() {
     let preview = preview_import(&mut v, right, id, later).unwrap();
     assert_eq!(preview.rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, false]);
 }
+
+#[test]
+fn errors_keep_their_meaning_and_say_it() {
+    use folio_core::ports::RepoError;
+    let path = std::path::PathBuf::from("x");
+    let id = uuid::Uuid::nil();
+    let all: [Error; 17] = [
+        RepoError::Closed.into(),
+        RepoError::FileChanged.into(),
+        RepoError::Conflict("name".into()).into(),
+        folio_storage::Error::Link(path.clone()).into(),
+        folio_storage::Error::Repo(RepoError::Closed).into(),
+        folio_storage::Error::Damaged("page".into()).into(),
+        std::io::Error::other("disk").into(),
+        DomainError::EmptyName.into(),
+        Error::AlreadyOpen,
+        Error::NotAWorkspace(path.clone()),
+        Error::AlreadyExists(path.clone()),
+        Error::NoValidVersion,
+        Error::NotFound(id),
+        Error::AlreadyCancelled(id),
+        Error::AlreadyImported,
+        Error::Panicked,
+        Error::MirrorUnavailable(path),
+    ];
+    assert_matches!(all[0], Error::Closed);
+    assert_matches!(all[1], Error::FileChanged);
+    assert_matches!(all[2], Error::Repo(_));
+    assert_matches!(all[3], Error::LinkFound(_));
+    assert_matches!(all[4], Error::Closed);
+    assert_matches!(all[5], Error::Storage(_));
+    assert!(all.iter().all(|e| !e.to_string().is_empty()));
+    let new = NewFile { name: "a.pdf".into(), content: b"secret".to_vec() };
+    assert!(!format!("{new:?}").contains("secret"));
+}

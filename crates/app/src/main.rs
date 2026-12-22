@@ -75,3 +75,35 @@ fn main() -> std::process::ExitCode {
     }
     std::process::ExitCode::FAILURE
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    #[ignore = "run by `starts_and_ends_on_a_signal`, in a process of its own"]
+    fn run_until_told_to_quit() {
+        // A run of all ignored tests must not reach the user's preferences and folders.
+        if std::env::var_os("FOLIO_CONFIG").is_none() {
+            return;
+        }
+        i_slint_backend_testing::init_integration_test_with_system_time();
+        #[cfg(unix)]
+        slint::Timer::single_shot(std::time::Duration::from_millis(500), || {
+            signal_hook::low_level::raise(signal_hook::consts::SIGTERM).unwrap();
+        });
+        super::run().unwrap();
+    }
+
+    /// The whole start and end, with folders of its own so nothing of the user's is read or removed.
+    #[cfg(unix)]
+    #[test]
+    fn starts_and_ends_on_a_signal() {
+        let dir = tempfile::tempdir().unwrap();
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "tests::run_until_told_to_quit", "--ignored"])
+            .envs(["FOLIO_CONFIG", "XDG_RUNTIME_DIR", "TMPDIR", "HOME"].map(|key| (key, dir.path())))
+            .stdout(std::process::Stdio::null())
+            .status()
+            .unwrap();
+        assert!(status.success());
+    }
+}

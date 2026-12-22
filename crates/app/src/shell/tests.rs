@@ -18,6 +18,13 @@ use slint::platform::{Key, WindowEvent};
 use slint::{Model, SharedString};
 
 use super::*;
+
+mod dialogs;
+
+thread_local! {
+    /// The answer to the next file dialog.
+    pub(super) static PICK: std::cell::Cell<Option<Vec<PathBuf>>> = const { std::cell::Cell::new(None) };
+}
 use crate::format;
 
 const SEARCH: &str = "Search payee, category, description";
@@ -1779,6 +1786,7 @@ async fn start_screens(dir: PathBuf) {
     restoring(&shell, &app, &dir, &workspace_path).await;
     main_window(&shell, &app, &dir).await;
     transactions(&shell, &app, &dir).await;
+    dialogs::all(&shell, &app, &dir).await;
 
     shell.shutdown();
     // Closing released every workspace.

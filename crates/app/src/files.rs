@@ -23,14 +23,20 @@ pub fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::io::Write::write_all(&mut file, bytes)
 }
 
+/// Tests never start the user's viewer.
+const OPENER: &str = if cfg!(test) {
+    "true"
+} else if cfg!(target_os = "macos") {
+    "open"
+} else if cfg!(windows) {
+    "explorer"
+} else {
+    "xdg-open"
+};
+
 /// Opens `path` with the system's program for it. The name must be ours: it goes on a command line.
 pub fn open_in_system(path: &Path) -> std::io::Result<()> {
-    #[cfg(target_os = "macos")]
-    let mut command = std::process::Command::new("open");
-    #[cfg(windows)]
-    let mut command = std::process::Command::new("explorer");
-    #[cfg(all(unix, not(target_os = "macos")))]
-    let mut command = std::process::Command::new("xdg-open");
+    let mut command = std::process::Command::new(OPENER);
     let mut child = command.arg(path).spawn()?;
     // Reaps the launcher so it leaves no zombie behind.
     std::thread::spawn(move || child.wait());

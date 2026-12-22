@@ -256,6 +256,8 @@ mod tests {
         // Income is not money spent, and still fills its ring.
         let ring = of(&card(1, RING)).spending;
         assert_eq!((ring.total.as_str(), ring.rows.row_count()), ("10.00 €", 1));
+        // The balance as a ring shows where the money is.
+        assert_eq!(of(&card(BALANCE, RING)).spending.rows.row_count(), 2);
         // Every account of the currency left out, as after a change of currency: all count.
         let none = wf::Card { accounts_off: vec![giro.id, cash.id], ..card(BALANCE, 0) };
         assert_eq!(of(&none).amount.as_str(), "32.00 €");

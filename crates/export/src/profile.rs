@@ -181,4 +181,17 @@ mod tests {
         std::fs::write(&path, b"[]").unwrap();
         assert_matches!(read_app_profile(&path), Err(Error::Json(_)));
     }
+
+    #[test]
+    fn a_missing_switch_is_on_and_a_newer_file_is_refused() {
+        let entry: BankProfileEntry = serde_json::from_str(r#"{"name":"x","delimiter":";","encoding":"UTF-8",
+            "decimal_separator":",","date_format":"d","header_lines":1,"columns":{"date":0,"amount":1,"description":[2],"counterparty":[],"counterparty_iban":[],"bank_category":[],"reference":[],"balance":[]}}"#).unwrap_or_else(|e| panic!("{e}"));
+        assert!(entry.global_rules);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("p.json");
+        let newer = AppProfile { version: VERSION + 1, ..AppProfile::default() };
+        write_app_profile(&file, &newer).unwrap();
+        assert!(matches!(read_app_profile(&file), Err(Error::Damaged)));
+        assert!(!Error::Damaged.to_string().is_empty() && !Error::TooLarge.to_string().is_empty());
+    }
 }

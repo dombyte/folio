@@ -218,3 +218,44 @@ fn categories_have_two_levels_and_archived_ones_take_no_entries() {
     archived_parent.archived = true;
     assert_eq!(Category::new("Obst", Some(&archived_parent), None), Err(DomainError::CategoryArchived(food.id)));
 }
+
+#[test]
+fn errors_say_what_went_wrong() {
+    use folio_core::ports::RepoError;
+    let id = uuid::Uuid::nil();
+    let all = [
+        DomainError::InvalidCurrency("x".into()),
+        "x".parse::<AccountKind>().unwrap_err(),
+        DomainError::Unbalanced,
+        DomainError::EmptyName,
+        DomainError::NotDue(time::Date::MIN),
+        DomainError::RecordedChanged,
+        DomainError::EndBeforeStart,
+        DomainError::MergeIntoItself,
+        DomainError::NonPositiveAmount(0),
+        DomainError::AccountArchived(id),
+        DomainError::AccountMismatch,
+        DomainError::CurrencyMismatch,
+        DomainError::TransferNeedsGroup,
+        DomainError::TransferToSameAccount,
+        DomainError::CannotCancelReversal,
+        DomainError::Overflow,
+        DomainError::AmountTooLarge,
+        DomainError::InvalidColor("x".into()),
+        DomainError::CategoryTooDeep,
+        DomainError::CategoryArchived(id),
+        DomainError::CategoryMismatch,
+        DomainError::InvalidSplit,
+    ];
+    let mut said: Vec<String> = all.iter().map(ToString::to_string).collect();
+    said.sort();
+    said.dedup();
+    assert_eq!(said.len(), all.len());
+
+    let backend = RepoError::Backend("disk".into());
+    assert_eq!(backend.to_string(), "storage backend: disk");
+    assert!(std::error::Error::source(&backend).is_some());
+    for other in [RepoError::Closed, RepoError::FileChanged, RepoError::Conflict("name".into())] {
+        assert!(!other.to_string().is_empty() && std::error::Error::source(&other).is_none());
+    }
+}
