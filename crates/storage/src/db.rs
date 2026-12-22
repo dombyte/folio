@@ -86,7 +86,7 @@ impl Db {
 
     /// Refuses every transaction once folio.db was deleted, emptied or swapped under the open workspace:
     /// writes would go nowhere. What the connection still reads is saved as a version first.
-    fn check_file(&self) -> Result<(), RepoError> {
+    pub(crate) fn check_file(&self) -> Result<(), RepoError> {
         if file_id(&self.path) == self.file {
             return Ok(());
         }

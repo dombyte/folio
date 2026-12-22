@@ -53,7 +53,8 @@ impl Prefs {
     /// A missing or unreadable file gives the defaults. Workspaces that are gone are left out of the list.
     pub fn load(file: &Path) -> Self {
         let mut prefs: Self = std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-        prefs.recent.retain(|r| r.path.join("folio.db").exists());
+        // One whose parent folder is missing too may be on a drive that is not plugged in.
+        prefs.recent.retain(|r| r.path.join("folio.db").exists() || !r.path.parent().is_some_and(Path::exists));
         // Edited by hand: the date controls and the written dates must agree.
         prefs.date_style = prefs.date_style.min(crate::format::DATE_STYLES - 1);
         prefs
@@ -91,12 +92,14 @@ mod tests {
         std::fs::create_dir_all(&workspace).unwrap();
         std::fs::write(workspace.join("folio.db"), "").unwrap();
         let mut prefs = Prefs { theme: 2, language: 1, ..Prefs::default() };
+        let away = dir.path().join("unplugged/Workspace");
+        prefs.remember(&away);
         prefs.remember(&dir.path().join("gone"));
         prefs.remember(&workspace);
         prefs.remember(&workspace);
         prefs.save(&file).unwrap();
         let back = Prefs::load(&file);
         assert_eq!((back.theme, back.language), (2, 1));
-        assert_eq!(back.recent.iter().map(|r| &r.path).collect::<Vec<_>>(), [&workspace]);
+        assert_eq!(back.recent.iter().map(|r| &r.path).collect::<Vec<_>>(), [&workspace, &away]);
     }
 }

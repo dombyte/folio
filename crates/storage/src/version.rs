@@ -84,6 +84,8 @@ impl Db {
         if reason == Reason::Auto && !self.changed_since_version() {
             return Ok(None);
         }
+        // The cleanup below knows only the open database's attachments, not a replaced one's.
+        self.check_file().map_err(Error::Repo)?;
         let path = self.save_version_unrotated(layout, reason)?;
         rotate(layout, SystemTime::now())?;
         sweep_blobs(layout, &versions(layout)?, blob_names(&self.conn)?)?;

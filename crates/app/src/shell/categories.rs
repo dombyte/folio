@@ -38,6 +38,10 @@ const STARTER_ICONS: [&str; 8] = ["cart", "home", "car", "film", "medical", "bag
 pub struct Kept {
     all: Vec<Category>,
     counts: Vec<wf::CategoryCount>,
+    /// `counts` is the answer of the last count asked for.
+    counted: bool,
+    /// The change just made moved no transaction: the next read need not count again.
+    keep_counts: bool,
     /// The top categories whose sub-categories are folded away.
     folded: HashSet<Uuid>,
     /// The category of the open form or question; none for a new one.
@@ -161,10 +165,18 @@ fn publish(shared: &Shared, app: &App) {
 
 /// Reads the page again if it is the one on screen.
 pub fn reload(shared: &Shared, app: &App) {
+    // Taken even when the page is not shown, so that it cannot outlive its change.
+    let keep = std::mem::take(&mut lock(shared).categories.keep_counts);
     if !showing(app, Page::Categories) {
         return;
     }
-    let read = |v: &mut wf::Workspace| Ok((wf::categories(v)?, wf::category_counts(v)?));
+    let keep = {
+        let kept = &mut lock(shared).categories;
+        kept.counted &= keep;
+        kept.counted
+    };
+    // Counting reads the whole history.
+    let read = move |v: &mut wf::Workspace| Ok((wf::categories(v)?, (!keep).then(|| wf::category_counts(v)).transpose()?));
     detail::latest(
         shared,
         app,
@@ -174,7 +186,10 @@ pub fn reload(shared: &Shared, app: &App) {
             Ok((all, counts)) => {
                 let mut state = lock(shared);
                 state.categories.all = all;
-                state.categories.counts = counts;
+                if let Some(counts) = counts {
+                    state.categories.counts = counts;
+                    state.categories.counted = true;
+                }
                 drop(state);
                 publish(shared, app);
             }
@@ -305,6 +320,7 @@ fn change<T: Send + 'static>(
     shared: &Shared,
     app: &App,
     said: ToastKind,
+    keep_counts: bool,
     job: impl FnOnce(&mut wf::Workspace) -> wf::Result<T> + Send + 'static,
     after: impl FnOnce(&Shared, &App) + Send + 'static,
 ) {
@@ -313,6 +329,7 @@ fn change<T: Send + 'static>(
         Ok(_) => {
             close(app);
             after(shared, app);
+            lock(shared).categories.keep_counts = keep_counts;
             detail::toast(app, said, 0, false, "");
             main_window::changed(shared, app);
         }
@@ -343,10 +360,10 @@ fn save(shared: &Shared, app: &App) {
         // A sub-category keeps whatever it has: the form offers it no look of its own.
         let own = || lock(shared).categories.find(id).map_or_else(Default::default, |c| (c.color, c.icon.clone()));
         let look = if ui.get_child() { own() } else { (colour, icon) };
-        change(shared, app, ToastKind::CategorySaved, move |v| wf::edit_category(v, id, &name, look), nothing);
+        change(shared, app, ToastKind::CategorySaved, true, move |v| wf::edit_category(v, id, &name, look), nothing);
     } else {
         let look = if parent.is_none() { (colour, icon) } else { Default::default() };
-        change(shared, app, ToastKind::CategoryCreated, move |v| wf::create_category(v, &name, parent, look), nothing);
+        change(shared, app, ToastKind::CategoryCreated, true, move |v| wf::create_category(v, &name, parent, look), nothing);
     }
 }
 
@@ -369,7 +386,7 @@ fn confirm(shared: &Shared, app: &App) {
             detail::command(shared, app, wf::Command::Merge { from: id, into }, ToastKind::CategoryMerged);
         }
         CategoryDialog::Archive => {
-            change(shared, app, ToastKind::CategoryArchived, move |v| wf::set_category_archived(v, id, true), |_, _| {});
+            change(shared, app, ToastKind::CategoryArchived, true, move |v| wf::set_category_archived(v, id, true), |_, _| {});
         }
         CategoryDialog::Delete => {
             let mut gone: Vec<Uuid> = lock(shared).categories.all.iter().filter(|c| c.parent_id == Some(id)).map(|c| c.id).collect();
@@ -378,6 +395,7 @@ fn confirm(shared: &Shared, app: &App) {
                 shared,
                 app,
                 ToastKind::CategoryDeleted,
+                false,
                 move |v| wf::delete_category(v, id),
                 move |shared, app| {
                     // What could be undone may name the category.
@@ -408,7 +426,7 @@ fn add_starters(shared: &Shared, app: &App) {
             set.iter().zip(&subs).zip(looks).map(|(((name, _), subs), (c, icon))| (name.as_str(), *c, icon, subs.as_slice())).collect();
         wf::create_categories(v, &seeds)
     };
-    change(shared, app, ToastKind::CategoriesAdded, job, |_, _| {});
+    change(shared, app, ToastKind::CategoriesAdded, true, job, |_, _| {});
 }
 
 pub fn wire(shared: &Shared, app: &App) {
@@ -436,7 +454,7 @@ pub fn wire(shared: &Shared, app: &App) {
     on_id!(on_ask_archive, |s, app, id| ask(s, &app, id, CategoryDialog::Archive));
     on_id!(on_ask_delete, |s, app, id| ask(s, &app, id, CategoryDialog::Delete));
     on_id!(on_restore, |s, app, id| {
-        change(s, &app, ToastKind::CategoryRestored, move |v| wf::set_category_archived(v, id, false), |_, _| {})
+        change(s, &app, ToastKind::CategoryRestored, true, move |v| wf::set_category_archived(v, id, false), |_, _| {})
     });
     on!(on_pick_parent, |_s, app, index| app.global::<Categories>().set_parent(index));
     on!(on_pick_colour, |_s, app, index| app.global::<Categories>().set_colour(index));

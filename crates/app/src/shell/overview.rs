@@ -385,7 +385,7 @@ fn goals(d: &Data, main: Currency, german: bool) -> Vec<OverviewGoal> {
 fn budgets(d: &Data, main: Currency, german: bool) -> OverviewBudgets {
     let (mut count, mut over) = (0usize, 0usize);
     let mut worst: Option<(i64, &str)> = None;
-    for c in &d.categories {
+    for c in d.categories.iter().filter(|c| !c.archived) {
         let Some(limit) = budget::budget_in(&d.budgets, c.id, d.today) else { continue };
         count += 1;
         let spent = sum_within(&d.month_spending, &d.categories, c.id, main).saturating_neg();
@@ -1130,6 +1130,7 @@ mod tests {
         let food = Category::new("Food", None, None).unwrap();
         let bakery = Category::new("Bakery", Some(&food), None).unwrap();
         let rent = Category::new("Rent", None, None).unwrap();
+        let old = Category { archived: true, ..Category::new("Old", None, None).unwrap() };
         let giro = Account::new("Giro", AccountKind::Checking, Currency::EUR, 0).unwrap();
         let spent = |category: &Category, cents| wf::CategorySum { category: Some(category.id), currency: Currency::EUR, cents };
         let goal = |name, source| SavingsGoal::new(Uuid::now_v7(), name, 10_000, None, source, today).unwrap();
@@ -1139,14 +1140,18 @@ mod tests {
             period: Period::ThisMonth,
             cards: Vec::new(),
             accounts: vec![(giro.clone(), 2_500)],
-            categories: vec![food.clone(), bakery.clone(), rent.clone()],
+            categories: vec![food.clone(), bakery.clone(), rent.clone(), old.clone()],
             days: Default::default(),
             custom: HashMap::new(),
             spending: vec![spent(&bakery, -700), spent(&rent, -900), spent(&food, -100)],
             month_spending: vec![spent(&bakery, -700), spent(&rent, -900), spent(&food, -100)],
             saved: HashMap::from([(kept[1].id, vec![spent(&bakery, 4_000)])]),
             goals: kept,
-            budgets: vec![Budget::new(food.id, today, 500).unwrap(), Budget::new(rent.id, today, 1_000).unwrap()],
+            budgets: vec![
+                Budget::new(food.id, today, 500).unwrap(),
+                Budget::new(rent.id, today, 1_000).unwrap(),
+                Budget::new(old.id, today, 1).unwrap(),
+            ],
             recent: Vec::new(),
             empty: false,
             steps: [false; 5],

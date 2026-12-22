@@ -62,12 +62,12 @@ pub fn detect_columns(names: &[String]) -> (Columns, [bool; 2]) {
     let first = |words: &[&str]| all(words).into_iter().take(1).collect::<Vec<_>>();
     let date = all(&["buchung", "date", "datum"]).into_iter().find(|&i| !names[i].contains("text"));
     let amount = all(&["betrag", "amount"]).first().copied();
+    // No bank reference: a "Mandatsreferenz" is the same every month, so the user picks that column.
     let columns = Columns {
         date: date.unwrap_or(0),
         amount: amount.unwrap_or(0),
         description: all(&["zweck", "buchungstext", "descr"]),
         counterparty: all(&["beguenstigt", "begünstigt", "empf", "payee", "sender", "name"]),
-        reference: first(&["referenz", "reference"]),
         balance: first(&["saldo", "balance"]),
         ..Columns::default()
     };
@@ -535,9 +535,10 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
     #[test]
     fn columns_are_guessed_from_their_names() {
         let names = |n: &str| n.split(';').map(str::to_owned).collect::<Vec<_>>();
-        let (c, unset) = detect_columns(&names("Buchungstext;Buchungsdatum;Empfänger;Verwendungszweck;Betrag;Saldo"));
+        let (c, unset) = detect_columns(&names("Buchungstext;Buchungsdatum;Empfänger;Verwendungszweck;Betrag;Saldo;Mandatsreferenz"));
         assert_eq!((c.date, c.amount, unset), (1, 4, [false; 2]));
         assert_eq!((c.description, c.counterparty, c.balance), (vec![0, 3], vec![2], vec![5]));
+        assert!(c.reference.is_empty());
         assert_eq!(detect_columns(&names("a;b")).1, [true; 2]);
     }
 

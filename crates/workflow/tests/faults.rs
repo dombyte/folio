@@ -371,6 +371,24 @@ fn a_deleted_or_replaced_database_refuses_writes_and_is_saved_as_a_version() {
     }
 }
 
+/// A sync tool brings a newer database and its attachment, but not its versions.
+#[cfg(unix)]
+#[test]
+fn a_replaced_database_keeps_its_attachments_when_a_version_is_due() {
+    let (tmp, dir) = fixture();
+    let other = tmp.path().join("synced.db");
+    fs::copy(dir.join("folio.db"), &other).unwrap();
+    let mut v = loaded(&dir);
+    coffee(&mut v, 100).unwrap();
+    let synced = dir.join("blobs/ab");
+    fs::create_dir_all(&synced).unwrap();
+    let synced = synced.join(format!("ab{}", "0".repeat(62)));
+    fs::write(&synced, "named by the new database only").unwrap();
+    fs::rename(&other, dir.join("folio.db")).unwrap();
+    assert_matches!(save_version(&mut v, Reason::Auto), Err(Error::FileChanged));
+    assert!(synced.exists());
+}
+
 #[test]
 fn a_session_that_ended_without_its_version_gets_it_on_opening() {
     let (_tmp, dir) = fixture();
