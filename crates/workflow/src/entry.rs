@@ -312,18 +312,37 @@ pub fn delete_entry<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<usize> {
     })
 }
 
-/// Deletes an account with all its entries. A transfer to another account goes on both sides.
+/// Deletes an account with all its entries. A transfer to another account goes on both sides. An
+/// entry that an edit moved away stays, as a new entry without its history here.
 pub(crate) fn delete_account<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<usize> {
     uow.transaction(|tx| {
         account_of(tx, id)?;
-        let mut all = Vec::new();
+        let mut threads = HashSet::new();
         for row in tx.postings_of(id)? {
-            let entry = tx.entry(row.id)?.ok_or(Error::NotFound(row.id))?;
-            all.extend(delete_unit(tx, entry)?);
+            threads.insert(tx.entry(row.id)?.ok_or(Error::NotFound(row.id))?.thread);
         }
+        let (mut all, mut kept) = (Vec::new(), Vec::new());
+        for thread in threads {
+            let entries = tx.thread(thread)?;
+            let replaced: HashSet<Uuid> = entries.iter().filter_map(|e| e.replaces).collect();
+            let live = entries.iter().find(|e| e.cancels.is_none() && !replaced.contains(&e.id));
+            if let Some(live) = live.filter(|e| !names(Some(e), id)) {
+                kept.push(Entry { replaces: None, ..live.clone() });
+                kept.extend(entries.iter().filter(|e| e.cancels == Some(live.id)).cloned());
+            }
+            all.extend(entries);
+        }
+        // Entries cannot be updated: the kept ones go with their history and come back without it.
+        let files: Vec<Attachment> = tx.attachments()?.into_iter().filter(|a| kept.iter().any(|e| e.id == a.entry_id)).collect();
         let deleted = delete_all(tx, all)?;
+        for entry in &kept {
+            tx.insert_entry(entry)?;
+        }
+        for file in &files {
+            tx.insert_attachment(file)?;
+        }
         tx.delete_account(id)?;
-        Ok(deleted)
+        Ok(deleted - kept.len())
     })
 }
 
@@ -772,6 +791,26 @@ pub(crate) mod tests {
         // An entry that did not have them does not get them.
         assert!(edit_entry(&mut m, plain, draft(a, EntryKind::Expense, 5)).is_err());
         assert!(edit_entry(&mut m, plain, EntryDraft { account_id: b, ..spent }).is_err());
+    }
+
+    #[test]
+    fn deleting_an_account_keeps_what_an_edit_moved_away() {
+        let mut m = Mem::default();
+        let account = |m: &mut Mem, name| create_account(m, name, AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let (old, keep) = (account(&mut m, "Old"), account(&mut m, "Keep"));
+        let moved = create_entry(&mut m, draft(old, EntryKind::Expense, 5)).unwrap();
+        let moved = edit_entry(&mut m, moved, draft(keep, EntryKind::Expense, 5)).unwrap();
+        let reversed = create_entry(&mut m, draft(old, EntryKind::Expense, 7)).unwrap();
+        let reversed = edit_entry(&mut m, reversed, draft(keep, EntryKind::Expense, 7)).unwrap();
+        cancel_entry(&mut m, reversed).unwrap();
+        create_entry(&mut m, draft(old, EntryKind::Expense, 1)).unwrap();
+
+        // Two old versions with their reversals, and the entry still on the account.
+        assert_eq!(delete_account(&mut m, old).unwrap(), 5);
+        let left = entries_of(&mut m, keep).unwrap();
+        assert_eq!(left.len(), 3, "the moved entry, the reversed one and its reversal");
+        assert!(left.iter().any(|(e, _)| e.id == moved && e.replaces.is_none()));
+        assert_eq!(balances(&mut m), [-5]);
     }
 
     #[test]

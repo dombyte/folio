@@ -239,6 +239,11 @@ pub(crate) fn full_check(conn: &Connection) -> Result<(), Error> {
     if result != "ok" {
         return Err(Error::Damaged(result));
     }
+    // A newer schema is unknown here and was not compared: nothing reads its tables.
+    let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0)).map_err(damaged)?;
+    if usize::try_from(version).is_ok_and(|v| v > crate::schema::MIGRATIONS.len()) {
+        return Ok(());
+    }
     // What a checksum cannot know: whether the values make sense together.
     for (sql, what) in [(UNBALANCED, "an entry does not add up to zero"), (DRIFTED, "a line differs from its entry")] {
         let found = conn.prepare(sql).and_then(|mut s| s.exists([])).map_err(damaged)?;

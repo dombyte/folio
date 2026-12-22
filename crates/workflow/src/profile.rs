@@ -78,10 +78,8 @@ pub fn export_app_profile<U: UnitOfWork>(uow: &mut U, parts: Parts) -> Result<Ap
             );
         }
         if parts.bank_profiles {
-            let mut entries = Vec::new();
-            for b in tx.bank_profiles()? {
-                let rules = tx
-                    .import_rules(Some(b.id))?
+            let entries_of = |rules: Vec<ImportRule>| -> Vec<RuleEntry> {
+                rules
                     .into_iter()
                     // A transfer rule names an account, which no profile carries; without it, it would only swallow rows.
                     .filter(|r| r.transfer_account_id.is_none())
@@ -93,7 +91,12 @@ pub fn export_app_profile<U: UnitOfWork>(uow: &mut U, parts: Parts) -> Result<Ap
                         category: path(r.category_id),
                         kind: r.kind,
                     })
-                    .collect();
+                    .collect()
+            };
+            profile.global_rules = entries_of(tx.import_rules(None)?);
+            let mut entries = Vec::new();
+            for b in tx.bank_profiles()? {
+                let rules = entries_of(tx.import_rules(Some(b.id))?);
                 entries.push(BankProfileEntry {
                     name: b.name,
                     delimiter: b.delimiter,
@@ -192,6 +195,18 @@ pub fn import_app_profile<U: UnitOfWork>(uow: &mut U, profile: &AppProfile, part
             let text = cards::encode(&kept).map_err(Error::Export)?;
             tx.write_setting(KEY, &text)?;
         }
+        let rule = |r: &RuleEntry, bank_profile_id, position| ImportRule {
+            id: Uuid::now_v7(),
+            bank_profile_id,
+            position,
+            field: r.field,
+            operator: r.operator,
+            pattern: r.pattern.trim().to_owned(),
+            description: r.description.clone(),
+            category_id: r.category.as_deref().and_then(find),
+            transfer_account_id: None,
+            kind: r.kind.filter(|k| *k != folio_core::EntryKind::Transfer),
+        };
         if parts.bank_profiles {
             let taken: Vec<String> = tx.bank_profiles()?.into_iter().map(|b| b.name).collect();
             for e in profile.bank_profiles.iter().flatten() {
@@ -211,27 +226,25 @@ pub fn import_app_profile<U: UnitOfWork>(uow: &mut U, profile: &AppProfile, part
                     global_rules: e.global_rules,
                     ..BankProfile::new(e.name.trim())
                 };
-                let rules: Vec<ImportRule> = e
-                    .rules
-                    .iter()
-                    .filter(|r| !r.pattern.trim().is_empty())
-                    .zip(0..)
-                    .map(|(r, position)| ImportRule {
-                        id: Uuid::now_v7(),
-                        bank_profile_id: Some(b.id),
-                        position,
-                        field: r.field,
-                        operator: r.operator,
-                        pattern: r.pattern.trim().to_owned(),
-                        description: r.description.clone(),
-                        category_id: r.category.as_deref().and_then(find),
-                        transfer_account_id: None,
-                        kind: r.kind.filter(|k| *k != folio_core::EntryKind::Transfer),
-                    })
-                    .collect();
+                let rules: Vec<ImportRule> =
+                    e.rules.iter().filter(|r| !r.pattern.trim().is_empty()).zip(0..).map(|(r, at)| rule(r, Some(b.id), at)).collect();
                 added.push(b.id);
                 tx.save_bank_profile(&b)?;
                 tx.replace_import_rules(Some(b.id), &rules)?;
+            }
+            // Global rules have no name: one that compares the same is taken already.
+            let mut global = tx.import_rules(None)?;
+            let before = global.len();
+            for r in profile.global_rules.iter().filter(|r| !r.pattern.trim().is_empty()) {
+                let taken =
+                    global.iter().any(|g| (g.field, g.operator, g.kind) == (r.field, r.operator, r.kind) && same(&g.pattern, &r.pattern));
+                if !taken {
+                    let next = global.iter().map(|g| g.position + 1).max().unwrap_or(0);
+                    global.push(rule(r, None, next));
+                }
+            }
+            if global.len() > before {
+                tx.replace_import_rules(None, &global)?;
             }
         }
         Ok(added)
@@ -255,7 +268,7 @@ mod tests {
 
     use super::*;
     use crate::entry::tests::Mem;
-    use crate::{bank_profiles, create_account, create_category, save_bank_profile};
+    use crate::{bank_profiles, create_account, create_category, global_rules, save_bank_profile, save_global_rules};
 
     const ALL: Parts = Parts { categories: true, bank_profiles: true, overview: true };
 
@@ -318,6 +331,8 @@ mod tests {
         let income = ImportRule { id: Uuid::now_v7(), pattern: "gehalt".into(), kind: Some(folio_core::EntryKind::Income), ..rule.clone() };
         let transfer =
             ImportRule { id: Uuid::now_v7(), pattern: "sparen".into(), transfer_account_id: Some(Uuid::now_v7()), ..rule.clone() };
+        let global = ImportRule { id: Uuid::now_v7(), bank_profile_id: None, pattern: "nordmarkt".into(), ..rule.clone() };
+        save_global_rules(&mut a, vec![global]).unwrap();
         save_bank_profile(&mut a, bank, vec![rule, income, transfer]).unwrap();
         let exported = export_app_profile(&mut a, ALL).unwrap();
         assert!(export_app_profile(&mut a, Parts::default()).unwrap().categories.is_none());
@@ -338,9 +353,12 @@ mod tests {
         assert_eq!(imported.1.len(), 2, "the transfer rule stays at home");
         assert_eq!(imported.1[1].kind, Some(folio_core::EntryKind::Income));
         assert!(b.accounts.is_empty() && b.entries.is_empty(), "no accounts, no entries");
+        let global = global_rules(&mut b).unwrap();
+        assert_eq!((global[0].pattern.as_str(), global[0].category_id), ("nordmarkt", Some(new_bakery)));
 
         import_app_profile(&mut b, &exported, ALL).unwrap();
         assert_eq!((b.categories.len(), bank_profiles(&mut b).unwrap().len()), (2, 2), "importing twice adds nothing");
+        assert_eq!(global_rules(&mut b).unwrap().len(), 1);
 
         let mut only_categories = Mem::default();
         import_app_profile(&mut only_categories, &exported, Parts { categories: true, bank_profiles: false, overview: false }).unwrap();

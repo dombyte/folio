@@ -13,6 +13,7 @@ use time::Date;
 use super::board::{self, BALANCE};
 use super::{Data, Read, days_of, ring, share_rows};
 use crate::format;
+use crate::shell::categories::COLOURS;
 use crate::shell::chart::{Value, model, plot, scale, ticks, worth_plot};
 use crate::shell::dates::Period;
 use crate::shell::dates::key;
@@ -21,10 +22,6 @@ use crate::shell::figures::{SHARES, all_shares, change, currencies, flow, fracti
 const LINE: u8 = 1;
 const BARS: u8 = 2;
 pub const RING: u8 = 3;
-/// What a ring of accounts is drawn with, in the palette the categories have.
-const PALETTE: [(u8, u8, u8); 6] =
-    [(0x1D, 0x6F, 0xD6), (0x12, 0x80, 0x5A), (0xB7, 0x79, 0x1F), (0x7C, 0x5C, 0xD6), (0xC2, 0x41, 0x0C), (0x6B, 0x72, 0x80)];
-
 /// What was read for one card.
 #[derive(Debug, Clone, Default)]
 pub struct Sums {
@@ -140,7 +137,8 @@ pub fn view(d: &Data, card: &wf::Card, sums: &Sums, period: Period, german: bool
         } else if card.style == RING {
             // Only what is there can be a slice.
             let rows = held.iter().filter(|(_, b)| *b > 0).enumerate().map(|(i, (a, b))| {
-                let (r, g, blue) = PALETTE[i % PALETTE.len()];
+                // The first six category colours.
+                let [r, g, blue] = COLOURS[i % 6].0;
                 let share = OverviewShare {
                     id: a.id.to_string().into(),
                     kind: 3,

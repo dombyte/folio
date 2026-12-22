@@ -293,8 +293,9 @@ pub fn verify_version(path: &Path) -> Result<(), Error> {
         return Err(invalid());
     }
     let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-    full_check(&conn).map_err(|_| invalid())?;
-    check_schema(&conn).map_err(|_| invalid())
+    // The schema first: a planted view must not run.
+    check_schema(&conn).map_err(|_| invalid())?;
+    full_check(&conn).map_err(|_| invalid())
 }
 
 /// Refuses a database whose tables, indexes, views and triggers are not the ones Folio makes: a
@@ -309,8 +310,10 @@ type Object = (String, String, String, Option<String>);
 
 fn check_schema(conn: &Connection) -> Result<(), Error> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    // Folio writes no negative one.
+    let version = usize::try_from(version).map_err(|_| Error::Damaged("unknown schema version".into()))?;
     // A newer one is refused by the caller, with its own message.
-    let Some(migrations) = usize::try_from(version).ok().and_then(|v| MIGRATIONS.get(..v)) else { return Ok(()) };
+    let Some(migrations) = MIGRATIONS.get(..version) else { return Ok(()) };
     let reference = connect(":memory:", OpenFlags::default())?;
     for migration in migrations {
         reference.execute_batch(migration)?;
@@ -356,6 +359,13 @@ pub fn damaged_copy(layout: &Layout) -> Option<String> {
     names.filter(|n| n.starts_with(DAMAGED) && n.ends_with(".db")).max()
 }
 
+fn remove_if_there(path: &Path) -> Result<(), Error> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.into()),
+        _ => Ok(()),
+    }
+}
+
 /// Replaces folio.db with a verified version. No connection to folio.db may be open. With
 /// `keep_old` the replaced database and its WAL stay as `damaged-<uuidv7>.db`: it may still
 /// hold entries that no version has.
@@ -363,6 +373,8 @@ pub fn restore(layout: &Layout, version: &Path, keep_old: bool) -> Result<(), Er
     verify_version(version)?;
     let db = layout.db();
     let tmp = db.with_extension("db.restore");
+    // A link put there would be followed by the copy.
+    remove_if_there(&tmp)?;
     fs::copy(version, &tmp)?;
     fs::File::open(&tmp)?.sync_all()?;
     if keep_old && fs::metadata(&db).is_ok_and(|m| m.len() > 0) {
@@ -375,10 +387,7 @@ pub fn restore(layout: &Layout, version: &Path, keep_old: bool) -> Result<(), Er
     }
     // A WAL left over from the damaged database must never be replayed onto the restored one.
     for ext in ["db-wal", "db-shm"] {
-        match fs::remove_file(db.with_extension(ext)) {
-            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-            _ => {}
-        }
+        remove_if_there(&db.with_extension(ext))?;
     }
     fs::rename(&tmp, &db)?;
     Ok(sync_dir(layout.root())?)
@@ -411,6 +420,32 @@ mod tests {
         assert!(safety_of_today(&at(Reason::AccountDelete, 3600), now));
         assert!(!safety_of_today(&at(Reason::AccountDelete, DAY.as_secs()), now));
         assert!(!safety_of_today(&at(Reason::Auto, 3600), now));
+    }
+
+    #[test]
+    fn a_planted_view_never_runs() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("v.db");
+        // Under a known, a newer and an impossible version number: none may read from the endless view.
+        for user_version in [MIGRATIONS.len() as i64, 99, -1] {
+            let _ = fs::remove_file(&path);
+            let conn = connect(&path, OpenFlags::default()).unwrap();
+            conn.execute_batch(&format!(
+                "CREATE TABLE entry (id, date, currency);
+                 CREATE VIEW line AS WITH RECURSIVE r(entry_id, value, date, currency) AS
+                 (SELECT 1, 0, 0, '' UNION ALL SELECT 1, 0, 0, '' FROM r) SELECT * FROM r;
+                 PRAGMA user_version = {user_version};"
+            ))
+            .unwrap();
+            drop(conn);
+            write_atomic(&sidecar(&path), sha256_file(&path).unwrap().as_bytes()).unwrap();
+            let (done, result) = std::sync::mpsc::channel();
+            let file = path.clone();
+            std::thread::spawn(move || done.send(verify_version(&file).is_ok()));
+            let ok = result.recv_timeout(Duration::from_secs(20)).expect("the check ends");
+            // A newer one passes here and is refused by the caller.
+            assert_eq!(ok, user_version == 99);
+        }
     }
 
     #[test]

@@ -11,7 +11,7 @@ use super::german;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use folio_core::{Account, AccountKind, Budget, Category, Currency, GoalSource, SavingsGoal, budget};
+use folio_core::{Account, Budget, Category, Currency, GoalSource, SavingsGoal, budget};
 use folio_ui::{
     App, ChoiceCheck, Gate, Main, Overview, OverviewBudgets, OverviewCard, OverviewFlow, OverviewGoal, OverviewHidden, OverviewKpi,
     OverviewRate, OverviewSettings, OverviewShare, OverviewSpending, OverviewState, OverviewTile, OverviewWorth, Page, Slice, TxRow,
@@ -22,6 +22,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
 use time::Date;
 use uuid::Uuid;
 
+use super::accounts::kind_code;
 use super::chart::scale;
 use super::chart::{BOX, Value, int, model, plot, worth_plot};
 use super::dates::{Period, month_from, today};
@@ -204,12 +205,7 @@ fn tiles(d: &Data, card: &wf::Card, currencies: &[Currency], german: bool) -> Mo
     let tile = |(a, balance): &(Account, i64)| OverviewTile {
         id: a.id.to_string().into(),
         name: a.name.as_str().into(),
-        kind: match a.kind {
-            AccountKind::Checking => 0,
-            AccountKind::CreditCard => 1,
-            AccountKind::Savings => 2,
-            AccountKind::Cash => 3,
-        },
+        kind: kind_code(a.kind),
         amount: format::money(*balance, a.currency, german).trim_start_matches('+').into(),
         negative: *balance < 0,
     };
@@ -1088,6 +1084,7 @@ pub fn wire(shared: &Shared, app: &App) {
 
 #[cfg(test)]
 mod tests {
+    use folio_core::AccountKind;
     use time::macros::date;
 
     use super::*;

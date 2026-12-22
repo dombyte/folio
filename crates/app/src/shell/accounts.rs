@@ -39,8 +39,6 @@ pub struct Kept {
     query: u64,
 }
 
-impl Kept {}
-
 pub(super) fn balance(cents: i64, currency: Currency, german: bool) -> SharedString {
     format::money(cents, currency, german).trim_start_matches('+').into()
 }

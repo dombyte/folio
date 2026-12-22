@@ -16,7 +16,7 @@ use super::showing;
 use super::{Shared, detail, lock, main_window, transactions};
 
 /// The colours the form offers: the design's category colours, as light mode shows them.
-const COLOURS: [Color; 12] = [
+pub(super) const COLOURS: [Color; 12] = [
     Color([0x1D, 0x6F, 0xD6]),
     Color([0x12, 0x80, 0x5A]),
     Color([0xB7, 0x79, 0x1F]),

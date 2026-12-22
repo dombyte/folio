@@ -127,6 +127,20 @@ fn a_planted_link_never_reaches_files_outside_the_workspace() {
 
 #[cfg(unix)]
 #[test]
+fn restoring_does_not_write_through_a_planted_link() {
+    let (tmp, dir) = fixture();
+    let outside = tmp.path().join("taxes.pdf");
+    fs::write(&outside, b"mine").unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join("folio.db.restore")).unwrap();
+    fs::write(dir.join("folio.db"), vec![7; 32 * 1024]).unwrap();
+    let mut v = open_workspace(&dir).unwrap();
+    restore_version(&mut v, None).unwrap();
+    assert_eq!(fs::read(&outside).unwrap(), b"mine");
+    assert!(!fs::symlink_metadata(dir.join("folio.db")).unwrap().is_symlink());
+}
+
+#[cfg(unix)]
+#[test]
 fn folders_a_nas_adds_do_not_stop_the_workspace() {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("workspace");

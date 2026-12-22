@@ -68,8 +68,6 @@ impl Draft {
     }
 }
 
-impl Kept {}
-
 fn load(workspace: &mut wf::Workspace) -> wf::Result<Data> {
     Ok(Data {
         goals: wf::goals(workspace)?,

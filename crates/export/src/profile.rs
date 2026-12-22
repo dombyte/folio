@@ -28,6 +28,9 @@ pub struct AppProfile {
     pub categories: Option<Vec<CategoryEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bank_profiles: Option<Vec<BankProfileEntry>>,
+    /// The rules for every bank profile; part of the bank profiles.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub global_rules: Vec<RuleEntry>,
     /// The overview's cards in their order.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub overview: Option<Vec<CardEntry>>,
@@ -37,7 +40,15 @@ pub struct AppProfile {
 
 impl Default for AppProfile {
     fn default() -> Self {
-        Self { format: FORMAT.into(), version: VERSION, categories: None, bank_profiles: None, overview: None, settings: None }
+        Self {
+            format: FORMAT.into(),
+            version: VERSION,
+            categories: None,
+            bank_profiles: None,
+            global_rules: Vec::new(),
+            overview: None,
+            settings: None,
+        }
     }
 }
 

@@ -107,12 +107,14 @@ struct Day<'a> {
 
 impl Data {
     fn day(&self, date: Date) -> Day<'_> {
-        let Some((from, to)) = self.days.filter(|(from, to)| (*from..=*to).contains(&date)) else { return Day::default() };
+        if !self.days.is_some_and(|(from, to)| (from..=to).contains(&date)) {
+            return Day::default();
+        }
+        // The first deadline from this day on is this day; a grid can hold several of a short renewal.
         let deadline = |r: &&Recurring| {
-            // The deadline due from the grid's start on; with renewal it rolls into later terms.
-            r.contract.as_ref().is_some_and(|c| {
-                matches!(contract_status(c, r.end, from), ContractStatus::Cancellable { deadline, .. } if deadline == date && deadline <= to)
-            })
+            r.contract.as_ref().is_some_and(
+                |c| matches!(contract_status(c, r.end, date), ContractStatus::Cancellable { deadline, .. } if deadline == date),
+            )
         };
         Day {
             rows: self.rows.iter().filter(|r| r.entry.date == date).collect(),
@@ -426,5 +428,35 @@ mod tests {
         assert!(data.day(date!(2027 - 01 - 04)).planned.is_empty());
         // Outside the grid nothing was read.
         assert!(data.day(date!(2027 - 03 - 03)).planned.is_empty());
+    }
+
+    #[test]
+    fn every_notice_deadline_in_the_grid_shows() {
+        let contract = folio_core::Contract {
+            term_until: date!(2026 - 12 - 31),
+            notice: Some((1, folio_core::NoticeUnit::Month)),
+            renewal_months: Some(1),
+            reminder_days: 14,
+        };
+        let gym = Recurring {
+            payee: None,
+            note: String::new(),
+            id: Uuid::now_v7(),
+            account_id: Uuid::nil(),
+            amount_cents: -3_000,
+            interval: Interval::Monthly,
+            start: date!(2026 - 01 - 01),
+            end: None,
+            category_id: None,
+            description: "Gym".into(),
+            settled_until: None,
+            contract: Some(contract),
+        };
+        let data = Data { days: Some(grid(date!(2026 - 12 - 01))), recurring: vec![gym], ..Data::default() };
+        let marked: Vec<_> = [date!(2026 - 11 - 30), date!(2026 - 12 - 30), date!(2026 - 12 - 31)]
+            .into_iter()
+            .filter(|d| !data.day(*d).deadlines.is_empty())
+            .collect();
+        assert_eq!(marked, [date!(2026 - 11 - 30), date!(2026 - 12 - 31)]);
     }
 }

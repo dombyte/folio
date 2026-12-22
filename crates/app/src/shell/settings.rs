@@ -85,8 +85,6 @@ pub struct Kept {
     query: u64,
 }
 
-impl Kept {}
-
 /// What a read of the section brings.
 struct Read {
     versions: Vec<(wf::VersionInfo, u64)>,

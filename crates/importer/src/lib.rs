@@ -217,7 +217,9 @@ pub fn parse_date(input: &str, format: &str) -> Option<Date> {
 /// separator groups thousands. More than two decimals are rejected rather than rounded.
 pub fn parse_amount(input: &str, decimal_separator: char) -> Option<i64> {
     let s: String = input.chars().filter(|c| !c.is_whitespace() && !matches!(c, '€' | '\'')).collect();
-    let s = s.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    // Only a currency code goes: an `S` for a debit must not turn into income.
+    let letters = s.len() - s.trim_end_matches(|c: char| c.is_ascii_alphabetic()).len();
+    let s = if letters == 3 { &s[..s.len() - 3] } else { &s };
     let (negative, s) = match (s.strip_prefix(['-', '−']), s.strip_suffix('-')) {
         (Some(rest), _) | (None, Some(rest)) => (true, rest),
         (None, None) => (false, s.trim_prefix('+')),
@@ -554,6 +556,9 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
             ("1234,5-", ',', Some(-123_450)),
             ("+12", ',', Some(1200)),
             ("12,34 €", ',', Some(1234)),
+            ("12,34 EUR", ',', Some(1234)),
+            ("12,50 S", ',', None),
+            ("12,50 H", ',', None),
             ("−0,05", ',', Some(-5)),
             ("1,234.56", '.', Some(123_456)),
             ("12,345", ',', None),

@@ -101,6 +101,35 @@ fn deleting_an_account_removes_its_entries_and_attachments() {
     assert_eq!(check_workspace(&mut workspace).unwrap(), vec![], "nothing missing after deletes");
 }
 
+#[test]
+fn deleting_an_account_keeps_a_moved_entry_with_its_attachment() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = create_workspace(dir.path()).unwrap();
+    let old = create_account(&mut v, "Old", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let keep = create_account(&mut v, "Keep", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let first = create_with(&mut v, expense(old, 5), "bon.pdf", b"%PDF").unwrap();
+    let moved = edit_entry(&mut v, first, expense(keep, 5)).unwrap();
+    assert_eq!(delete_account(&mut v, old).unwrap(), 2, "the old version and its reversal");
+    assert_eq!(account_balances(&mut v).unwrap()[0].1, -5);
+    assert_eq!(attachments(&mut v).unwrap()[0].0.entry_id, moved);
+    assert_eq!(check_workspace(&mut v).unwrap(), vec![]);
+    let found = ListFilter { search: "Miete".into(), ..ListFilter::default() };
+    assert_eq!(transaction_page(&mut v, &found, date!(2030 - 01 - 01), 0, 10).unwrap().len(), 1, "still searchable");
+
+    // Its first version is gone: it still travels, and can be edited and deleted.
+    let zip = dir.path().join("export.zip");
+    export_workspace(&mut v, &zip, &CsvStyle { delimiter: b';', decimal: ',', headers: [""; 11], kinds: [""; 3] }).unwrap();
+    let copy = tempfile::tempdir().unwrap();
+    import_workspace(&zip, &copy.path().join("b")).unwrap();
+    let mut b = open_workspace(&copy.path().join("b")).unwrap();
+    load_workspace(&mut b).unwrap();
+    assert_eq!(account_balances(&mut b).unwrap()[0].1, -5);
+    assert_eq!(attachments(&mut b).unwrap().len(), 1);
+    let again = edit_entry(&mut b, moved, expense(keep, 6)).unwrap();
+    assert_eq!(delete_entry(&mut b, again).unwrap(), 3);
+    assert!(attachments(&mut b).unwrap().is_empty());
+}
+
 fn blobs(workspace: &std::path::Path) -> usize {
     std::fs::read_dir(workspace.join("blobs")).unwrap().map(|d| std::fs::read_dir(d.unwrap().path()).unwrap().count()).sum()
 }
