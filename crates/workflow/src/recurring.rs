@@ -38,7 +38,8 @@ pub fn set_reserve_account(workspace: &mut Workspace, currency: Currency, accoun
 }
 
 /// Workspace setting with the due dates ticked off, oldest first, one per line: item, due date, how far the item
-/// was settled before (`-` for nothing) and the day of the tick, dates as Julian days.
+/// was settled before (`-` for nothing), the day of the tick, dates as Julian days, and the transaction if one was
+/// recorded.
 const TICKED_KEY: &str = "ticked_off";
 
 /// More ticks than this drop the oldest.
@@ -60,15 +61,18 @@ pub(crate) fn hide_hint(tx: &mut impl Ledger, key: &str, hide: bool) -> Result<(
     Ok(tx.write_setting(DISMISSED_KEY, &keys.join("\n"))?)
 }
 
-/// A due date that was ticked off and can be opened again: nothing later of its item is settled.
+/// A settled due date that can be opened again: ticked off, or its recorded transaction is deleted or reversed, and
+/// nothing later of its item is settled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ticked {
     pub id: Uuid,
     pub due: Date,
     /// How far the item was settled before.
     pub before: Option<Date>,
-    /// The day it was ticked off.
+    /// The day it was settled.
     pub on: Date,
+    /// The transaction recorded for it; none when it was ticked off.
+    pub entry: Option<Uuid>,
 }
 
 fn ticks(tx: &mut impl Ledger) -> Result<Vec<Ticked>> {
@@ -78,7 +82,8 @@ fn ticks(tx: &mut impl Ledger) -> Result<Vec<Ticked>> {
         let id = parts.next()?.parse().ok()?;
         let due = day(parts.next()?)?;
         let before = day(parts.next()?);
-        Some(Ticked { id, due, before, on: day(parts.next()?)? })
+        let on = day(parts.next()?)?;
+        Some(Ticked { id, due, before, on, entry: parts.next().and_then(|e| e.parse().ok()) })
     };
     Ok(tx.read_setting(TICKED_KEY)?.unwrap_or_default().lines().filter_map(line).collect())
 }
@@ -86,7 +91,8 @@ fn ticks(tx: &mut impl Ledger) -> Result<Vec<Ticked>> {
 fn save_ticks(tx: &mut impl Ledger, all: &[Ticked]) -> Result<()> {
     let line = |t: &Ticked| {
         let before = t.before.map_or_else(|| "-".to_owned(), |d| d.to_julian_day().to_string());
-        format!("{} {} {before} {}", t.id, t.due.to_julian_day(), t.on.to_julian_day())
+        let entry = t.entry.map_or_else(String::new, |e| format!(" {e}"));
+        format!("{} {} {before} {}{entry}", t.id, t.due.to_julian_day(), t.on.to_julian_day())
     };
     let kept = all.get(all.len().saturating_sub(TICKS_KEPT)..).unwrap_or_default();
     Ok(tx.write_setting(TICKED_KEY, &kept.iter().map(line).collect::<Vec<_>>().join("\n"))?)
@@ -99,8 +105,24 @@ pub fn ticked_off<U: UnitOfWork>(uow: &mut U) -> Result<Vec<Ticked>> {
         let mut all = ticks(tx)?;
         all.retain(|t| items.iter().any(|r| r.id == t.id && r.settled_until == Some(t.due)));
         all.reverse();
-        Ok(all)
+        let mut open = Vec::with_capacity(all.len());
+        for t in all {
+            if match t.entry {
+                Some(entry) => !stands(tx, entry)?,
+                None => true,
+            } {
+                open.push(t);
+            }
+        }
+        Ok(open)
     })
+}
+
+/// Whether the recorded transaction is still there, as it is or edited: not deleted and not reversed.
+/// It started its thread, and a later version can outlive it (its account was deleted).
+fn stands(tx: &mut impl Ledger, entry: Uuid) -> Result<bool> {
+    let thread = tx.thread(entry)?;
+    Ok(thread.iter().any(|e| e.cancels.is_none() && !thread.iter().any(|c| c.cancels == Some(e.id))))
 }
 
 /// How far back the subscription hints look.
@@ -203,11 +225,9 @@ pub(crate) fn settle(tx: &mut impl Ledger, id: Uuid, due: Date, draft: Option<En
     };
     let before = r.settled_until.replace(due);
     tx.save_recurring(&r)?;
-    if entry.is_none() {
-        let mut all = ticks(tx)?;
-        all.push(Ticked { id, due, before, on: OffsetDateTime::now_utc().date() });
-        save_ticks(tx, &all)?;
-    }
+    let mut all = ticks(tx)?;
+    all.push(Ticked { id, due, before, on: OffsetDateTime::now_utc().date(), entry });
+    save_ticks(tx, &all)?;
     Ok((entry, before))
 }
 
@@ -337,6 +357,50 @@ mod tests {
         assert_eq!(old.open_dates(date!(2026 - 10 - 31)), [date!(2026 - 10 - 15)], "past due dates of a new item are history");
         delete_recurring(&mut m, gym.id).unwrap();
         assert_eq!(recurring(&mut m).unwrap(), [old]);
+    }
+
+    #[test]
+    fn a_recorded_date_opens_again_only_once_its_transaction_is_gone() {
+        let mut m = Mem::default();
+        let account_id = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let start = date!(2026 - 09 - 15);
+        let gym = Recurring {
+            id: Uuid::now_v7(),
+            account_id,
+            amount_cents: -500,
+            interval: Interval::Monthly,
+            start,
+            end: None,
+            category_id: None,
+            description: "Gym".into(),
+            payee: None,
+            note: String::new(),
+            settled_until: None,
+            contract: None,
+        };
+        save_recurring(&mut m, gym.clone(), start).unwrap();
+        let entry = settle_due(&mut m, gym.id, start, Some(due_draft(&gym, start))).unwrap().unwrap();
+        assert!(ticked_off(&mut m).unwrap().is_empty());
+        let edit = EntryDraft { amount_cents: 600, ..due_draft(&gym, start) };
+        let edited = crate::testing::edit_entry(&mut m, entry, edit).unwrap();
+        assert!(ticked_off(&mut m).unwrap().is_empty(), "an edit is still the payment");
+        let other = create_account(&mut m, "Spar", AccountKind::Savings, Currency::EUR, 0, None).unwrap();
+        let mut moved = m.clone();
+        let to = EntryDraft { account_id: other, ..due_draft(&gym, start) };
+        crate::testing::edit_entry(&mut moved, edited, to).unwrap();
+        crate::entry::delete_account(&mut moved, account_id).unwrap();
+        assert!(ticked_off(&mut moved).unwrap().is_empty(), "the moved payment is still there");
+        let mut deleted = m.clone();
+        crate::delete_entry(&mut deleted, edited).unwrap();
+        crate::cancel_entry(&mut m, edited).unwrap();
+        for mut gone in [deleted, m] {
+            let open = ticked_off(&mut gone).unwrap();
+            assert_eq!(open.iter().map(|t| (t.id, t.due, t.before)).collect::<Vec<_>>(), [(gym.id, start, None)]);
+            // What "Reopen" runs.
+            Command::Unsettle { id: gym.id, due: start, before: None, recorded: None }.run(&mut gone).unwrap();
+            assert_eq!(recurring(&mut gone).unwrap()[0].settled_until, None);
+            assert!(settle_due(&mut gone, gym.id, start, Some(due_draft(&gym, start))).unwrap().is_some());
+        }
     }
 
     #[test]

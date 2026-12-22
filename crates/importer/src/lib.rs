@@ -98,12 +98,7 @@ pub fn account_in_file<'a>(bytes: &[u8], numbers: impl IntoIterator<Item = (Uuid
 }
 
 /// Reads the data rows with `rules` applied and duplicates still unmarked.
-pub fn parse(
-    bytes: &[u8],
-    profile: &BankProfile,
-    account_id: Uuid,
-    rules: &[ImportRule],
-) -> Result<(Vec<ImportRow>, Vec<SkippedRow>), Error> {
+pub fn parse(bytes: &[u8], profile: &BankProfile, rules: &[ImportRule]) -> Result<(Vec<ImportRow>, Vec<SkippedRow>), Error> {
     let (mut rows, mut skipped) = (Vec::new(), Vec::new());
     let header = usize::try_from(profile.header_lines).unwrap_or(usize::MAX);
     for (i, record) in records(bytes, profile)?.into_iter().enumerate().skip(header) {
@@ -114,7 +109,7 @@ pub fn parse(
             skipped.push(SkippedRow { line: i + 1, field: SkippedField::Quote, value });
             continue;
         }
-        match row(&record, profile, account_id, i + 1) {
+        match row(&record, profile, i + 1) {
             Ok(mut r) => {
                 apply_rules(&mut r, rules);
                 rows.push(r);
@@ -143,7 +138,7 @@ pub fn header_differs(bytes: &[u8], profile: &BankProfile) -> Result<bool, Error
     Ok(!expected.is_empty() && records(bytes, profile)?.get(line).is_none_or(|r| names(r) != names(expected)))
 }
 
-fn row(record: &[String], profile: &BankProfile, account_id: Uuid, line: usize) -> Result<ImportRow, (SkippedField, String)> {
+fn row(record: &[String], profile: &BankProfile, line: usize) -> Result<ImportRow, (SkippedField, String)> {
     let c = &profile.columns;
     let field = |i: usize| record.get(i).map_or("", String::as_str);
     let date = parse_date(field(c.date), &profile.date_format).ok_or_else(|| (SkippedField::Date, field(c.date).to_owned()))?;
@@ -157,12 +152,11 @@ fn row(record: &[String], profile: &BankProfile, account_id: Uuid, line: usize) 
         Some(c.bank_category.iter().map(|i| field(*i)).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" › ")).filter(|s| !s.is_empty());
     // The key uses the file's own text, so changed rules still find earlier imports.
     let text = format!("{description}\n{}", counterparty.as_deref().unwrap_or_default()).to_lowercase();
-    let text_key =
-        sha256_hex(format!("{account_id}\n{date}\n{amount_cents}\n{}", text.split_whitespace().collect::<Vec<_>>().join(" ")).as_bytes());
+    let text_key = sha256_hex(format!("{date}\n{amount_cents}\n{}", text.split_whitespace().collect::<Vec<_>>().join(" ")).as_bytes());
     // A bank reference names exactly one transaction, so equal ones on the same day stay apart.
     let reference = c.reference.iter().map(|i| field(*i).trim()).find(|s| !s.is_empty());
     let (import_hash, text_hash) = match reference {
-        Some(r) => (sha256_hex(format!("{account_id}\nreference\n{r}").as_bytes()), Some(text_key)),
+        Some(r) => (sha256_hex(format!("reference\n{r}").as_bytes()), Some(text_key)),
         None => (text_key, None),
     };
     let balance_cents = c.balance.iter().find_map(|i| parse_amount(field(*i), profile.decimal_separator));
@@ -413,7 +407,7 @@ mod tests {
             kind: Some(EntryKind::Expense),
         };
         let amounts = |kind| {
-            let rows = parse(csv.as_bytes(), &profile, Uuid::nil(), &[ImportRule { kind, ..rule.clone() }]).unwrap().0;
+            let rows = parse(csv.as_bytes(), &profile, &[ImportRule { kind, ..rule.clone() }]).unwrap().0;
             rows.into_iter().map(|r| (r.amount_cents, r.description)).collect::<Vec<_>>()
         };
         let second: (i64, String) = (-300, "Card payment".into());
@@ -422,7 +416,7 @@ mod tests {
         assert_eq!(amounts(None), [(1200, "Cash".into()), second]);
         // A rule passed over leaves the row to the next one.
         let next = ImportRule { position: 1, kind: None, description: Some("Next".into()), ..rule.clone() };
-        let rows = parse(csv.as_bytes(), &profile, Uuid::nil(), &[rule.clone(), next]).unwrap().0;
+        let rows = parse(csv.as_bytes(), &profile, &[rule.clone(), next]).unwrap().0;
         assert_eq!(rows[0].description, "Next");
         // The rule test's row has no amount: either kind of rule can decide it.
         let probe = ImportRow { amount_cents: 0, description: "card".into(), ..rows[0].clone() };
@@ -431,8 +425,7 @@ mod tests {
 
     #[test]
     fn reads_the_bank_1_layout() {
-        let account = Uuid::now_v7();
-        let (rows, skipped) = parse(BANK1.as_bytes(), &bank1(), account, &[]).unwrap();
+        let (rows, skipped) = parse(BANK1.as_bytes(), &bank1(), &[]).unwrap();
         assert_eq!(rows.len(), 3);
         assert_eq!((rows[0].date, rows[0].amount_cents), (date!(2026 - 10 - 19), -1780));
         assert_eq!(rows[0].description, "NORDMARKT SAGT DANKE Einkauf 456");
@@ -445,13 +438,12 @@ mod tests {
             [SkippedRow { line: 6, field: SkippedField::Amount, value: String::new() }],
             "blank records are ignored, broken ones listed"
         );
-        assert_ne!(rows[0].import_hash, parse(BANK1.as_bytes(), &bank1(), Uuid::now_v7(), &[]).unwrap().0[0].import_hash);
         assert!(records(b"a", &BankProfile { encoding: "klingon".into(), ..bank1() }).is_err());
     }
 
     #[test]
     fn transfer_counterparts_match_amount_within_days_once() {
-        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &[]).unwrap();
+        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), &[]).unwrap();
         let mut rows = rows;
         // Two equal Nordmarkt rows, one recorded half four days off and one in reach: only one matches.
         mark_transfer_counterparts(
@@ -473,7 +465,7 @@ mod tests {
             columns: Columns { date: 0, amount: 1, description: vec![2], counterparty: vec![], ..Columns::default() },
             ..BankProfile::new("x")
         };
-        let (rows, _) = parse(bytes, &profile, Uuid::nil(), &[]).unwrap();
+        let (rows, _) = parse(bytes, &profile, &[]).unwrap();
         assert_eq!((rows[0].amount_cents, rows[0].description.as_str()), (123_450, "Café, \"Schön\""));
     }
 
@@ -501,7 +493,7 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
             },
             ..BankProfile::new("Bank 2")
         };
-        let (rows, _) = parse(BANK2.as_bytes(), &profile, Uuid::nil(), &[]).unwrap();
+        let (rows, _) = parse(BANK2.as_bytes(), &profile, &[]).unwrap();
         assert_eq!(rows[0].counterparty_iban.as_deref(), Some("DE11222233334444555566"), "spaces dropped");
         assert_eq!(rows[0].bank_category.as_deref(), Some("Haushalt › Telefon"));
         assert_eq!(rows[1].bank_category, None);
@@ -531,7 +523,7 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
             columns: Columns { date: 0, amount: 1, balance: vec![2], ..Columns::default() },
             ..BankProfile::new("B")
         };
-        let of = |csv: &str| closing_balance(&parse(csv.as_bytes(), &profile, Uuid::nil(), &[]).unwrap().0).map(|(_, b)| b);
+        let of = |csv: &str| closing_balance(&parse(csv.as_bytes(), &profile, &[]).unwrap().0).map(|(_, b)| b);
         assert_eq!(of("01.11.2026;10,00;10,00\n02.11.2026;-1,00;9,00\n02.11.2026;-2,00;7,00\n"), Some(700));
         assert_eq!(of("02.11.2026;-2,00;7,00\n02.11.2026;-1,00;9,00\n01.11.2026;10,00;10,00\n"), Some(700));
         // One day only: the balances say which row came last.
@@ -582,7 +574,7 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
         let mut renamed = rule(0, RuleField::Counterparty, RuleOperator::StartsWith, "nordmarkt", Some(food));
         renamed.description = Some("Einkauf".into());
         let rules = [rule(1, RuleField::Description, RuleOperator::Contains, "nordmarkt", Some(other)), renamed];
-        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &rules).unwrap();
+        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), &rules).unwrap();
         assert_eq!((rows[0].category_id, rows[0].description.as_str()), (Some(food), "Einkauf"));
         assert_eq!(rows[1].category_id, None, "no rule, no category");
         assert!(!matches(&rule(0, RuleField::Description, RuleOperator::Contains, " ", None), &rows[0]), "empty pattern");
@@ -598,16 +590,16 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
         };
         let unmatched = ImportRule { pattern: "nichts".into(), ..rules[0].clone() };
         let rules = [global.clone(), rules[0].clone(), rules[1].clone()];
-        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &rules).unwrap();
+        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), &rules).unwrap();
         assert_eq!((rows[0].category_id, rows[0].transfer_account_id), (Some(food), None), "profile rule first");
-        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &[global.clone(), unmatched]).unwrap();
+        let (rows, _) = parse(BANK1.as_bytes(), &bank1(), &[global.clone(), unmatched]).unwrap();
         assert_eq!(rows[0].transfer_account_id, Some(giro));
         assert_eq!(first_match(&rows[0], std::slice::from_ref(&global)).map(|r| r.id), Some(global.id));
     }
 
     #[test]
     fn duplicates_are_counted() {
-        let (mut rows, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &[]).unwrap();
+        let (mut rows, _) = parse(BANK1.as_bytes(), &bank1(), &[]).unwrap();
         let recorded = rows[0].import_hash.clone();
         mark_duplicates(&mut rows, [recorded.as_str()]);
         assert_eq!(rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, false, false], "one recorded, one new");
@@ -618,15 +610,15 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
     fn a_bank_reference_keeps_equal_rows_apart() {
         // The value date stands in for a reference: rows 0 and 2 differ only there.
         let profile = BankProfile { columns: Columns { reference: vec![1], ..bank1().columns }, ..bank1() };
-        let (mut rows, _) = parse(BANK1.as_bytes(), &profile, Uuid::nil(), &[]).unwrap();
+        let (mut rows, _) = parse(BANK1.as_bytes(), &profile, &[]).unwrap();
         assert_ne!(rows[0].import_hash, rows[2].import_hash, "same day, amount and text, other reference");
         let recorded = rows[0].import_hash.clone();
         mark_duplicates(&mut rows, [recorded.as_str()]);
         assert_eq!(rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, false, false]);
 
         // An entry imported before the column was mapped still counts, once.
-        let (old, _) = parse(BANK1.as_bytes(), &bank1(), Uuid::nil(), &[]).unwrap();
-        let (mut rows, _) = parse(BANK1.as_bytes(), &profile, Uuid::nil(), &[]).unwrap();
+        let (old, _) = parse(BANK1.as_bytes(), &bank1(), &[]).unwrap();
+        let (mut rows, _) = parse(BANK1.as_bytes(), &profile, &[]).unwrap();
         mark_duplicates(&mut rows, [old[0].import_hash.as_str()]);
         assert_eq!(rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, false, false]);
     }
@@ -648,13 +640,13 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
         #[test]
         fn any_file_parses_without_panic(bytes in proptest::collection::vec(any::<u8>(), 0..2048), lines in 0u32..4) {
             let profile = BankProfile { header_lines: lines, ..bank1() };
-            let _ = parse(&bytes, &profile, Uuid::nil(), &[]);
-            let _ = parse(&bytes, &BankProfile { encoding: "windows-1252".into(), ..profile }, Uuid::nil(), &[]);
+            let _ = parse(&bytes, &profile, &[]);
+            let _ = parse(&bytes, &BankProfile { encoding: "windows-1252".into(), ..profile }, &[]);
         }
 
         #[test]
         fn any_text_parses_without_panic(text in "[0-9a-zA-Z;,.\\-\"\n ]{0,400}") {
-            let _ = parse(text.as_bytes(), &bank1(), Uuid::nil(), &[]);
+            let _ = parse(text.as_bytes(), &bank1(), &[]);
             let _ = parse_amount(&text, ',');
             let _ = parse_date(&text, "DD.MM.YYYY");
         }

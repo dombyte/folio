@@ -153,7 +153,7 @@ pub fn rule_matches(rule: &ImportRule, row: &ImportRow) -> bool {
 
 /// The first `n` data rows as `profile` and `rules` would read them, for the profile editor.
 pub fn sample_rows(bytes: &[u8], profile: &BankProfile, rules: &[ImportRule], n: usize) -> Result<(Vec<ImportRow>, Vec<SkippedRow>)> {
-    let (mut rows, mut skipped) = folio_importer::parse(bytes, profile, Uuid::nil(), rules).map_err(Error::Import)?;
+    let (mut rows, mut skipped) = folio_importer::parse(bytes, profile, rules).map_err(Error::Import)?;
     rows.truncate(n);
     skipped.truncate(n);
     Ok((rows, skipped))
@@ -170,7 +170,7 @@ pub fn preview_import<U: UnitOfWork>(uow: &mut U, account_id: Uuid, profile_id: 
         tx.account(account_id)?.ok_or(Error::NotFound(account_id))?;
         let profile = tx.bank_profiles()?.into_iter().find(|p| p.id == profile_id).ok_or(Error::NotFound(profile_id))?;
         let rules = rules_for(tx, &profile)?;
-        let (mut rows, skipped) = folio_importer::parse(bytes, &profile, account_id, &rules).map_err(Error::Import)?;
+        let (mut rows, skipped) = folio_importer::parse(bytes, &profile, &rules).map_err(Error::Import)?;
         // A transfer rule pointing to this very account, or to one that cannot take it, records
         // the row by its sign instead of failing the whole import.
         let account = tx.account(account_id)?.ok_or(Error::NotFound(account_id))?;

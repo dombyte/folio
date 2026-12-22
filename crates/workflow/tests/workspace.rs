@@ -637,3 +637,35 @@ fn a_damaged_backup_fails_the_check() {
     }
     assert_matches!(check_source(&folder), Err(Error::NoValidVersion));
 }
+
+#[test]
+fn a_safety_version_is_written_when_nothing_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = create_workspace(dir.path()).unwrap();
+    let account = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    close_workspace(&mut v);
+    // Writes the version the last session ended without; nothing changes after it.
+    load_workspace(&mut v).unwrap();
+    delete_account(&mut v, account).unwrap();
+    assert_eq!(version_list(&v).unwrap()[0].reason, Reason::AccountDelete);
+}
+
+#[test]
+fn an_imported_row_moved_to_another_account_is_found_there() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = create_workspace(&dir.path().join("t")).unwrap();
+    let wrong = create_account(&mut v, "Wrong", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let right = create_account(&mut v, "Right", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let mut profile = folio_core::BankProfile::new("Bank");
+    profile.columns = folio_core::Columns { date: 0, amount: 1, description: vec![2], ..Default::default() };
+    let id = profile.id;
+    save_bank_profile(&mut v, profile, Vec::new()).unwrap();
+    let file = b"Date;Amount;Text\n23.11.2026;-5,00;Miete\n";
+    let preview = preview_import(&mut v, wrong, id, file).unwrap();
+    import_statement(&mut v, wrong, id, &preview).unwrap();
+    let entry = entries_of(&mut v, wrong).unwrap()[0].0.id;
+    edit_entry(&mut v, entry, expense(right, 500)).unwrap();
+    let later = b"Date;Amount;Text\n23.11.2026;-5,00;Miete\n24.11.2026;-1,00;Brot\n";
+    let preview = preview_import(&mut v, right, id, later).unwrap();
+    assert_eq!(preview.rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, false]);
+}

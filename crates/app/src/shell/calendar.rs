@@ -147,7 +147,7 @@ fn net_text(sums: &[(Currency, i64)], german: bool) -> (SharedString, bool) {
     (text.join(" · ").into(), sums.iter().all(|(_, v)| *v > 0))
 }
 
-fn interval_code(interval: Interval) -> i32 {
+pub(super) fn interval_code(interval: Interval) -> i32 {
     Interval::ALL.iter().position(|i| *i == interval).map_or(0, number)
 }
 

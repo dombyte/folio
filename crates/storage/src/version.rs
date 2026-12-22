@@ -78,10 +78,10 @@ impl Db {
         self.conn.total_changes() != self.versioned_changes.get()
     }
 
-    /// Writes a version if the database changed since the last one (`Reason::Manual` always),
-    /// applies the retention. `None` when nothing changed.
+    /// Writes a version and applies the retention. A `Reason::Auto` one only if the database changed since
+    /// the last version (`None` otherwise): a safety version must exist itself to be kept.
     pub fn save_version(&self, layout: &Layout, reason: Reason) -> Result<Option<PathBuf>, Error> {
-        if reason != Reason::Manual && !self.changed_since_version() {
+        if reason == Reason::Auto && !self.changed_since_version() {
             return Ok(None);
         }
         let path = self.save_version_unrotated(layout, reason)?;
@@ -267,6 +267,12 @@ fn kept(created: &[SystemTime], now: SystemTime) -> Vec<bool> {
 pub(crate) fn remove(path: &Path) -> Result<(), Error> {
     fs::remove_file(path)?;
     let _ = fs::remove_file(sidecar(path));
+    // Left by reading it: a WAL database opened read-only does not delete them.
+    for suffix in ["-wal", "-shm"] {
+        let mut side = path.as_os_str().to_owned();
+        side.push(suffix);
+        let _ = fs::remove_file(side);
+    }
     Ok(())
 }
 
@@ -396,6 +402,16 @@ pub fn restore(layout: &Layout, version: &Path, keep_old: bool) -> Result<(), Er
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_removed_version_takes_its_side_files_along() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["v.db", "v.db.sha256", "v.db-wal", "v.db-shm"] {
+            std::fs::write(dir.path().join(name), "x").unwrap();
+        }
+        remove(&dir.path().join("v.db")).unwrap();
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
 
     #[test]
     fn the_reasons_in_version_file_names_stay() {

@@ -4,6 +4,7 @@
 //! Bills & subscriptions: fixed costs, the due dates of the next two weeks to record or tick
 //! off, hints at payments without an item, and the items with their contract terms.
 
+use super::calendar::interval_code;
 use super::chart::int as number;
 use super::chart::model;
 use super::german;
@@ -145,10 +146,6 @@ fn load(workspace: &mut wf::Workspace) -> wf::Result<Data> {
         reserves: wf::reserve_accounts(workspace)?,
         reminders: wf::contract_reminders(workspace, dates::today())?,
     })
-}
-
-fn interval_code(interval: Interval) -> i32 {
-    Interval::ALL.iter().position(|i| *i == interval).and_then(|i| i32::try_from(i).ok()).unwrap_or(0)
 }
 
 fn account(data: &Data, id: Uuid) -> (SharedString, Currency) {

@@ -369,17 +369,19 @@ fn apply_profile(shared: &Shared, app: &App, suggested: String) {
     };
     let settings = ui.get_has_settings() && ui.get_with_settings();
     if ui.get_importing() {
-        let Some(profile) = lock(shared).settings.profile.take() else { return };
+        let Some(mut profile) = lock(shared).settings.profile.take() else { return };
         close_dialog(app);
-        if settings && let Some(settings) = &profile.settings {
-            apply_settings(app, settings);
-        }
+        // Applied only once the rest of the profile is in.
+        let settings = profile.settings.take().filter(|_| settings);
         detail::run(
             shared,
             app,
             move |v| wf::import_app_profile(v, &profile, parts),
-            |shared, app, outcome| match outcome {
+            move |shared, app, outcome| match outcome {
                 Ok(_) => {
+                    if let Some(settings) = &settings {
+                        apply_settings(app, settings);
+                    }
                     detail::toast(app, ToastKind::ProfileApplied, 0, false, "");
                     main_window::changed(shared, app);
                 }
