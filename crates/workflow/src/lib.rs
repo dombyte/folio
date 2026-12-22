@@ -117,6 +117,7 @@ impl From<folio_storage::Error> for Error {
     fn from(e: folio_storage::Error) -> Self {
         match e {
             folio_storage::Error::Link(path) => Self::LinkFound(path),
+            folio_storage::Error::Repo(e) => e.into(),
             e => Self::Storage(e),
         }
     }

@@ -27,7 +27,6 @@ export component Display inherits Body {
     font-weight: Theme.bold;
 }
 
-// Text worth copying: it can be selected and copied with the keyboard.
 /// A small heading in capitals; screen readers get it as written.
 export component Eyebrow inherits Caption {
     in property <string> name;
@@ -45,6 +44,7 @@ export component BaseInput inherits TextInput {
     selection-foreground-color: Theme.on-accent;
 }
 
+// Text worth copying: it can be selected and copied with the keyboard.
 export component Selectable inherits TextInput {
     read-only: true;
     single-line: false;

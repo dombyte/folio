@@ -1,3 +1,4 @@
+import { Labelled } from "form.slint";
 import { Shadowed } from "surface.slint";
 import { Press } from "press.slint";
 import { Theme } from "tokens.slint";
@@ -239,5 +240,22 @@ export component SelectMenu inherits Rectangle {
                 popup.close();
             }
         }
+    }
+}
+
+/// A `SelectMenu` under its label.
+export component LabelledMenu inherits Labelled {
+    in property <[string]> fixed;
+    in property <[string]> items;
+    in property <[Lead]> leads;
+    in property <int> current;
+    callback picked(int);
+    SelectMenu {
+        label: root.label;
+        fixed: root.fixed;
+        items: root.items;
+        leads: root.leads;
+        current: root.current;
+        picked(index) => { root.picked(index); }
     }
 }

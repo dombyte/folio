@@ -217,12 +217,28 @@ pub fn report_csv(tables: &[ReportTable], style: &CsvStyle) -> Result<Vec<u8>, E
 /// Where an attachment sits in the ZIP: its name, cleaned of anything that could act as a path,
 /// plus a short content hash.
 fn attachment_path(r: &Attachment, year: i32, hash: &str) -> String {
-    let name: String = r.file_name.chars().map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':') { '_' } else { c }).collect();
+    let name: String = r
+        .file_name
+        .chars()
+        .map(|c| if c.is_control() || matches!(c, '/' | '\\' | ':' | '?' | '*' | '<' | '>' | '|' | '"') { '_' } else { c })
+        .collect();
     let name = name.replace("..", "_");
     let name = name.trim_start_matches('.');
     let (stem, ext) = name.rsplit_once('.').map_or((name, String::new()), |(s, e)| (s, format!(".{e}")));
     let stem = if stem.is_empty() { "file" } else { stem };
+    // File systems stop at 255 bytes, and the hash and ending still follow.
+    let stem = &stem[..stem.floor_char_boundary(200)];
     format!("{ATTACHMENTS}/{year}/{stem}-{}{ext}", &hash[..8])
+}
+
+/// The manifest as written. What the import would refuse is an error.
+fn manifest_bytes(manifest: &Manifest) -> Result<Vec<u8>, Error> {
+    let bytes = json(manifest)?;
+    // The manifest is a file of the ZIP too.
+    if bytes.len() as u64 > MAX_MANIFEST || manifest.files.len() >= MAX_ENTRIES {
+        return Err(Error::TooLarge);
+    }
+    Ok(bytes)
 }
 
 fn json<T: Serialize + ?Sized>(value: &T) -> Result<Vec<u8>, Error> {
@@ -309,7 +325,7 @@ pub fn write_export(
         }
         manifest.missing_attachments = missing;
         zip.start_file(MANIFEST, options).map_err(zip_error)?;
-        zip.write_all(&serde_json::to_vec_pretty(&manifest).map_err(Error::Json)?).map_err(Error::Io)?;
+        zip.write_all(&manifest_bytes(&manifest)?).map_err(Error::Io)?;
         let file = zip.finish().map_err(zip_error)?;
         file.sync_all().map_err(Error::Io)?;
         put_in_place(&part, path)?;
@@ -430,6 +446,39 @@ impl<R: Read + Seek> Checked<R> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_manifest_the_import_would_refuse_is_not_written() {
+        let file = |path: &str| ManifestFile { path: path.into(), size: 0, sha256: String::new() };
+        let mut m = Manifest {
+            format: FORMAT.into(),
+            version: VERSION,
+            created_at: String::new(),
+            schema_version: 1,
+            files: vec![file("a")],
+            missing_attachments: Vec::new(),
+        };
+        assert!(manifest_bytes(&m).is_ok());
+        m.files = vec![file(""); MAX_ENTRIES];
+        assert!(matches!(manifest_bytes(&m), Err(Error::TooLarge)));
+        m.files = vec![file(&"x".repeat(MAX_MANIFEST as usize))];
+        assert!(matches!(manifest_bytes(&m), Err(Error::TooLarge)));
+    }
+
+    #[test]
+    fn attachment_names_unpack_everywhere() {
+        let r = |name: String| Attachment {
+            id: Uuid::nil(),
+            entry_id: Uuid::nil(),
+            file_name: name,
+            mime: String::new(),
+            size: 0,
+            blob: String::new(),
+        };
+        let hash = "0123456789";
+        assert!(attachment_path(&r("a?*<>|\"b.pdf".into()), 2026, hash).ends_with("/2026/a______b-01234567.pdf"));
+        assert!(attachment_path(&r(format!("{}.pdf", "ä".repeat(200))), 2026, hash).rsplit('/').next().unwrap().len() <= 255);
+    }
+
     use std::assert_matches;
     use std::io::Cursor;
 

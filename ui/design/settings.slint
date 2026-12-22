@@ -135,10 +135,10 @@ export component SlintBadge inherits VerticalLayout {
 
 export struct TextBlock { text: string, heading: bool }
 
-/// A long text read in a window of its own; only the blocks in view exist. `back-label` shows a way back.
 // A component in the list of licenses.
 export struct LicenseRow { name: string, version: string, license: string }
 
+/// A long text read in a window of its own; only the blocks in view exist. `back-label` shows a way back.
 export component ReaderDialog inherits Rectangle {
     in property <string> title;
     in property <string> back-label;

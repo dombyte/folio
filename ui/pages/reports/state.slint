@@ -70,7 +70,7 @@ export struct ReportWords {
 export global Reports {
     in property <ReportsState> state;
     in property <string> error;
-    // 0 this month, last month, this quarter, last 3 months, this year, last year, last 5 years, 7 a picked range.
+    // As `PeriodNames` numbers them, then a picked range.
     in property <int> period: 4;
     in property <int> custom-from;
     in property <int> custom-to;

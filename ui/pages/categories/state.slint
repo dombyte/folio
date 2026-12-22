@@ -5,7 +5,7 @@ export enum CategoriesState { loading, ready, failed }
 
 export enum CategoryDialog { none, form, merge, archive, delete }
 
-export struct SubCategory { id: string, name: string, count: int, colour: color, coloured: bool, icon: int }
+export struct SubCategory { id: string, name: string, count: int, colour: color, coloured: bool }
 
 export struct CategoryGroup { id: string, name: string, count: int, colour: color, coloured: bool, icon: int, open: bool, subs: [SubCategory] }
 

@@ -1,3 +1,4 @@
+import { Words } from "../shared/words.slint";
 import { PlainExport } from "../shared/types.slint";
 import { Theme, Body, Title, Button, ButtonKind, Dialog } from "../../design/index.slint";
 import { Transactions } from "state.slint";
@@ -28,9 +29,7 @@ export component ExportDialog inherits Dialog {
                         @tr("Transfer"), @tr("Income"), @tr("Expenses"),
                     ]);
                 } else {
-                    Transactions.export(@tr("Transactions.csv"),
-                        [@tr("Date"), @tr("Account"), @tr("Type"), @tr("Amount"), @tr("Currency"), @tr("Description"), @tr("Category"), @tr("csv" => "Counterparty"), @tr("IBAN"), @tr("ID"), @tr("Reverses")],
-                        [@tr("kind" => "Income"), @tr("Expense"), @tr("Transfer")]);
+                    Transactions.export(@tr("Transactions.csv"), Words.csv-headers, Words.csv-kinds);
                 }
                 Transactions.asked = PlainExport.none;
             }

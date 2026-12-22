@@ -1,21 +1,5 @@
-import { Theme, Icons, Caption, Button, ButtonKind, FormDialog, Dates, Field, FileRow, SelectMenu, DateField, Segmented, AmountField, Switch, Chip, Labelled, Dialog, Title, Body, Lead, Icon, ConfirmDialog } from "../../design/index.slint";
+import { Theme, Icons, Caption, Button, ButtonKind, FormDialog, Dates, Field, FileRow, SelectMenu, DateField, Segmented, AmountField, Switch, Chip, Labelled, LabelledMenu, Dialog, Title, Body, Lead, Icon, ConfirmDialog } from "../../design/index.slint";
 import { Editor, SplitHint } from "state.slint";
-
-component Select inherits Labelled {
-    in property <[string]> fixed;
-    in property <[string]> items;
-    in property <[Lead]> leads;
-    in property <int> current;
-    callback picked(int);
-    SelectMenu {
-        label: root.label;
-        fixed: root.fixed;
-        items: root.items;
-        leads: root.leads;
-        current: root.current;
-        picked(index) => { root.picked(index); }
-    }
-}
 
 component Day inherits Labelled {
     in property <bool> short;
@@ -62,14 +46,14 @@ export component EditorDialog inherits FormDialog {
     }
     HorizontalLayout {
         spacing: Theme.space-s;
-        Select {
+        LabelledMenu {
             label: Editor.entry-kind == 2 ? @tr("From account") : @tr("Account");
             items: Editor.accounts;
             leads: Editor.account-leads;
             current: Editor.account;
             picked(index) => { Editor.pick-account(index); }
         }
-        if Editor.entry-kind == 2: Select {
+        if Editor.entry-kind == 2: LabelledMenu {
             label: @tr("To account");
             items: Editor.to-accounts;
             leads: Editor.to-account-leads;
@@ -86,7 +70,7 @@ export component EditorDialog inherits FormDialog {
     }
     if Editor.entry-kind != 2: HorizontalLayout {
         spacing: Theme.space-s;
-        if !Editor.split: Select {
+        if !Editor.split: LabelledMenu {
             label: @tr("Category");
             fixed: [@tr("No category")];
             items: Editor.categories;
@@ -112,7 +96,7 @@ export component EditorDialog inherits FormDialog {
         spacing: Theme.space-s;
         for part[index] in Editor.parts: HorizontalLayout {
             spacing: Theme.space-s;
-            Select {
+            LabelledMenu {
                 label: @tr("Category of part {}", index + 1);
                 fixed: [@tr("No category")];
                 items: Editor.categories;

@@ -1,5 +1,8 @@
 // Words for the numbers Rust passes, used by more than one page.
 export global Words {
+    // The columns and types of an exported CSV, in the order the shell reads them.
+    out property <[string]> csv-headers: [@tr("Date"), @tr("Account"), @tr("Type"), @tr("Amount"), @tr("Currency"), @tr("Description"), @tr("Category"), @tr("csv" => "Counterparty"), @tr("IBAN"), @tr("ID"), @tr("Reverses")];
+    out property <[string]> csv-kinds: [@tr("kind" => "Income"), @tr("Expense"), @tr("Transfer")];
     // Monday is 1.
     public pure function weekday(day: int) -> string {
         return day == 1 ? @tr("Monday") : day == 2 ? @tr("Tuesday") : day == 3 ? @tr("Wednesday")

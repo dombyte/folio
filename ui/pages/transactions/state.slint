@@ -77,7 +77,7 @@ export global Transactions {
     in property <[Lead]> category-leads;
     in property <int> account;
     in property <int> category;
-    // This month, last month, this quarter, last 3 months, this year, last year, a picked range.
+    // As `PeriodNames` numbers them, then a picked range.
     in property <int> period: 2;
     // Days as one number, year * 512 + month * 32 + day.
     in property <int> custom-from;

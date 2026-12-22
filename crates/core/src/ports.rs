@@ -88,7 +88,7 @@ pub trait EntryRepository {
     fn entry(&mut self, id: Uuid) -> RepoResult<Option<Entry>>;
     /// Every entry, by id; only for reading the whole workspace.
     fn all_entries(&mut self) -> RepoResult<Vec<Entry>>;
-    /// All entries of a thread, oldest first.
+    /// All entries of a thread, by date.
     fn thread(&mut self, thread: Uuid) -> RepoResult<Vec<Entry>>;
     /// The id of the reversal that reverses `id`, if any.
     fn cancelled_by(&mut self, id: Uuid) -> RepoResult<Option<Uuid>>;

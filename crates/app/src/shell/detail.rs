@@ -461,22 +461,13 @@ pub fn reset(app: &App) {
 
 pub fn wire(shared: &Shared, app: &App) {
     let ui = app.global::<Detail>();
-    macro_rules! on {
-        ($global:ident, $method:ident, |$s:ident, $a:ident $(, $arg:ident)*| $body:expr) => {{
-            let (shared, weak) = (shared.clone(), app.as_weak());
-            $global.$method(move |$($arg),*| {
-                let Some($a) = weak.upgrade() else { return };
-                let $s = &shared;
-                $body
-            });
-        }};
-    }
-    on!(ui, on_open, |shared, app, id| {
+    callbacks!($ ui, shared, app);
+    on!(on_open, |shared, app, id| {
         let Ok(id) = Uuid::parse_str(&id) else { return };
         select(shared, &app, id);
     });
-    on!(ui, on_close, |shared, app| close(shared, &app));
-    on!(ui, on_reverse, |shared, app| {
+    on!(on_close, |shared, app| close(shared, &app));
+    on!(on_reverse, |shared, app| {
         let Some(id) = shown_id(&lock(shared)) else { return };
         run(
             shared,
@@ -488,7 +479,7 @@ pub fn wire(shared: &Shared, app: &App) {
             |shared, app, outcome| acted(shared, app, ToastKind::Reversed, outcome),
         );
     });
-    on!(ui, on_undo_reversal, |shared, app| {
+    on!(on_undo_reversal, |shared, app| {
         let Some(id) = shown_id(&lock(shared)) else { return };
         run(
             shared,
@@ -500,17 +491,17 @@ pub fn wire(shared: &Shared, app: &App) {
             |shared, app, outcome| acted(shared, app, ToastKind::ReversalUndone, outcome),
         );
     });
-    on!(ui, on_ask_delete, |shared, app| {
+    on!(on_ask_delete, |shared, app| {
         if shown_id(&lock(shared)).is_some() {
             let ui = app.global::<Detail>();
             ui.set_understood(false);
             ui.set_question(Question::Delete);
         }
     });
-    on!(ui, on_delete, |shared, app| delete(shared, &app));
-    on!(ui, on_view_file, |shared, app, index| view(shared, &app, index));
-    on!(ui, on_save_file, |shared, app, index| save(shared, &app, index));
-    on!(ui, on_ask_delete_file, |shared, app, index| {
+    on!(on_delete, |shared, app| delete(shared, &app));
+    on!(on_view_file, |shared, app, index| view(shared, &app, index));
+    on!(on_save_file, |shared, app, index| save(shared, &app, index));
+    on!(on_ask_delete_file, |shared, app, index| {
         let mut state = lock(shared);
         let Some(file) = shown_file(&state, index) else { return };
         state.acted.doomed = Some(file.id);
@@ -519,8 +510,14 @@ pub fn wire(shared: &Shared, app: &App) {
         ui.set_file_name(file.file_name.into());
         ui.set_question(Question::DeleteFile);
     });
-    on!(ui, on_delete_file, |shared, app| delete_file(shared, &app));
+    on!(on_delete_file, |shared, app| delete_file(shared, &app));
+    wire_history(shared, app);
+}
+
+/// Undo and redo, which belong to the window. Apart, as `callbacks!` serves one global in a function.
+fn wire_history(shared: &Shared, app: &App) {
     let main = app.global::<Main>();
-    on!(main, on_undo, |shared, app| replay(shared, &app, false));
-    on!(main, on_redo, |shared, app| replay(shared, &app, true));
+    callbacks!($ main, shared, app);
+    on!(on_undo, |shared, app| replay(shared, &app, false));
+    on!(on_redo, |shared, app| replay(shared, &app, true));
 }

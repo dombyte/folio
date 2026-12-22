@@ -361,6 +361,7 @@ fn a_deleted_or_replaced_database_refuses_writes_and_is_saved_as_a_version() {
         }
         let before = version_list(&v).unwrap().len();
         assert_matches!(create_account(&mut v, "Bar", AccountKind::Cash, Currency::EUR, 0, None), Err(Error::FileChanged));
+        assert_matches!(folio_workflow::set_overview_cards(&mut v, &[]), Err(Error::FileChanged));
         assert!(create_account(&mut v, "Bar", AccountKind::Cash, Currency::EUR, 0, None).is_err());
         assert_eq!(version_list(&v).unwrap().len(), before + 1, "saved once");
         drop(v);

@@ -162,13 +162,7 @@ fn others(kept: &Kept, rules: &[ImportRule]) -> Vec<(Uuid, String, AccountKind)>
 }
 
 /// `accounts` are the [`others`] a rule can transfer to.
-fn rule_row(
-    kept: &Kept,
-    draft: &Draft,
-    offered: &[(Uuid, String)],
-    accounts: &[(Uuid, String, AccountKind)],
-    rule: &ImportRule,
-) -> RuleRow {
+fn rule_row(draft: &Draft, offered: &[(Uuid, String)], accounts: &[(Uuid, String, AccountKind)], rule: &ImportRule) -> RuleRow {
     let category = rule.category_id.and_then(|id| offered.iter().position(|(c, _)| *c == id));
     let account = rule.transfer_account_id.and_then(|id| accounts.iter().position(|a| a.0 == id));
     let used = rule.transfer_account_id.is_some() || rule.kind.is_some() || rule.description.is_some();
@@ -186,7 +180,6 @@ fn rule_row(
         used,
         open: used || draft.unfolded.contains(&rule.id),
         category: category.map_or(0, |i| number(i + 1)),
-        transfer: rule.transfer_account_id.and_then(|id| kept.account_name(id)).unwrap_or_default(),
         replaces: rule.description.as_deref().unwrap_or_default().into(),
         matches: if rule.pattern.trim().is_empty() {
             0
@@ -240,7 +233,7 @@ fn publish_results(kept: &Kept, app: &App) {
     let accounts = others(kept, &draft.rules);
     let rows = ui.get_rules();
     for (i, rule) in draft.rules.iter().enumerate() {
-        let row = rule_row(kept, draft, &offered, &accounts, rule);
+        let row = rule_row(draft, &offered, &accounts, rule);
         if rows.row_data(i).is_some_and(|old| old != row) {
             rows.set_row_data(i, row);
         }
@@ -267,7 +260,7 @@ fn publish_rules(kept: &Kept, app: &App) {
     ui.set_rule_accounts(model(others.iter().map(|a| SharedString::from(a.1.as_str())).collect()));
     ui.set_rule_account_leads(rows::account_leads(others.iter().map(|a| a.2)));
     ui.set_general_rules(draft.profile.global_rules);
-    ui.set_rules(model(draft.rules.iter().map(|r| rule_row(kept, draft, &offered, &others, r)).collect()));
+    ui.set_rules(model(draft.rules.iter().map(|r| rule_row(draft, &offered, &others, r)).collect()));
     publish_totals(kept, app, draft, &offered);
 }
 

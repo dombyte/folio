@@ -4,7 +4,6 @@ import { Main } from "../shell/state.slint";
 import { Overview } from "state.slint";
 import { Cards, Custom } from "cards.slint";
 
-/// What one card counts and how it looks. Only what applies to it is offered; "Done" keeps it.
 // A box of what a card counts; the settings decide whether it may be changed.
 component Choice inherits Checkbox {
     in property <ChoiceCheck> data;
@@ -27,6 +26,7 @@ component PeriodChoice inherits Labelled {
     }
 }
 
+/// What one card counts and how it looks. Only what applies to it is offered; "Done" keeps it.
 export component CardSettings inherits FormDialog {
     property <int> card: Overview.settings.card;
     title: @tr("{}: card settings", Cards.name(self.card));

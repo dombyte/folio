@@ -1,21 +1,5 @@
-import { Theme, Icons, Body, Button, ButtonKind, FormDialog, Field, AmountField, Segmented, SelectMenu, Switch, Labelled, DateField, Lead, } from "../../design/index.slint";
+import { Theme, Icons, Body, Button, ButtonKind, FormDialog, Field, AmountField, Segmented, SelectMenu, Switch, Labelled, LabelledMenu, DateField, Lead, } from "../../design/index.slint";
 import { Contracts, PickedDate } from "state.slint";
-
-component Choice inherits Labelled {
-    in property <[string]> fixed;
-    in property <[string]> items;
-    in property <[Lead]> leads;
-    in property <int> current;
-    callback picked(int);
-    SelectMenu {
-        label: root.label;
-        fixed: root.fixed;
-        items: root.items;
-        leads: root.leads;
-        current: root.current;
-        picked(index) => { root.picked(index); }
-    }
-}
 
 component Day inherits Labelled {
     in property <int> which;
@@ -78,8 +62,8 @@ export component ContractForm inherits FormDialog {
     }
     GridLayout {
         spacing: Theme.space-m;
-        Choice { row: 0; col: 0; label: @tr("Account"); items: Contracts.accounts; leads: Contracts.account-leads; current: Contracts.account; picked(i) => { Contracts.pick-account(i); } }
-        Choice {
+        LabelledMenu { row: 0; col: 0; label: @tr("Account"); items: Contracts.accounts; leads: Contracts.account-leads; current: Contracts.account; picked(i) => { Contracts.pick-account(i); } }
+        LabelledMenu {
             row: root.slim ? 1 : 0;
             col: root.slim ? 0 : 1;
             label: @tr("Category");
@@ -89,7 +73,7 @@ export component ContractForm inherits FormDialog {
             current: Contracts.category;
             picked(i) => { Contracts.pick-category(i); }
         }
-        Choice {
+        LabelledMenu {
             row: root.slim ? 2 : 1;
             col: 0;
             label: @tr("Interval");
@@ -121,7 +105,7 @@ export component ContractForm inherits FormDialog {
             edited => { Contracts.typed(); }
             accepted => { root.submit(); }
         }
-        Choice { label: @tr("Unit"); fixed: [@tr("days"), @tr("weeks"), @tr("months")]; current: Contracts.unit; picked(i) => { Contracts.pick-unit(i); } }
+        LabelledMenu { label: @tr("Unit"); fixed: [@tr("days"), @tr("weeks"), @tr("months")]; current: Contracts.unit; picked(i) => { Contracts.pick-unit(i); } }
     }
     if Contracts.contract: Field {
         label: @tr("Renews for (months, empty = doesn’t renew)");

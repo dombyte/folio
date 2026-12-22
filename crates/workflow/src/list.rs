@@ -73,7 +73,6 @@ pub fn category_counts(workspace: &mut Workspace) -> Result<Vec<CategoryCount>> 
     workspace.transaction(|tx| Ok(tx.category_counts()?))
 }
 
-/// Expenses by category and currency from `from` to `to`, both included.
 /// A payee of a period: payments and their net sum (negative).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Payee {

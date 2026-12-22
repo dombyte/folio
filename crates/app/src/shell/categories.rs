@@ -116,7 +116,6 @@ impl Kept {
                         count: count(self.count(c.id).1),
                         colour,
                         coloured,
-                        icon: self.icon(c),
                     })
                     .collect();
                 CategoryGroup {

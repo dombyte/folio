@@ -124,6 +124,8 @@ impl Db {
     /// Sets or, with `None`, removes a workspace setting. It counts as a change that wants a version.
     pub fn set_setting(&self, key: &str, value: Option<&str>) -> Result<(), Error> {
         if key != UNVERSIONED {
+            // Not for the marker: `check_file` saves a version, which clears it through here.
+            self.check_file().map_err(Error::Repo)?;
             self.conn.execute("INSERT OR IGNORE INTO setting (key, value) VALUES (?1, '1')", [UNVERSIONED])?;
         }
         match value {
