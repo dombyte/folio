@@ -15,18 +15,19 @@ pub fn goals<U: UnitOfWork>(uow: &mut U) -> Result<Vec<SavingsGoal>> {
     uow.transaction(|tx| Ok(tx.goals()?))
 }
 
-/// Creates the goal or replaces the one with its id. The source must exist and be active.
+/// Creates the goal or replaces the one with its id. The source must exist, and a newly picked one be active.
 pub fn save_goal<U: UnitOfWork>(uow: &mut U, goal: SavingsGoal) -> Result<Uuid> {
     let goal = SavingsGoal::new(goal.id, &goal.name, goal.target_cents, goal.target_date, goal.source, goal.start)?;
     uow.transaction(|tx| {
+        let kept = tx.goals()?.iter().any(|g| g.id == goal.id && g.source == goal.source);
         match goal.source {
             GoalSource::Account(id) => {
-                if account_of(tx, id)?.archived {
+                if account_of(tx, id)?.archived && !kept {
                     return Err(DomainError::AccountArchived(id).into());
                 }
             }
             GoalSource::Category(id) => {
-                if category_of(tx, id)?.archived {
+                if category_of(tx, id)?.archived && !kept {
                     return Err(DomainError::CategoryArchived(id).into());
                 }
             }
@@ -77,7 +78,8 @@ mod tests {
         assert!(save_goal(&mut m, goal(GoalSource::Category(Uuid::now_v7()))).is_err());
         assert!(save_goal(&mut m, SavingsGoal { target_cents: 0, ..car.clone() }).is_err());
         set_account_archived(&mut m, a, true).unwrap();
-        assert_matches!(save_goal(&mut m, car.clone()), Err(Error::Domain(DomainError::AccountArchived(_))));
+        save_goal(&mut m, car.clone()).expect("a goal keeps the source it has");
+        assert_matches!(save_goal(&mut m, goal(GoalSource::Account(a))), Err(Error::Domain(DomainError::AccountArchived(_))));
         set_account_archived(&mut m, a, false).unwrap();
         delete_account(&mut m, a).unwrap();
         assert_eq!(goals(&mut m).unwrap().len(), 1, "the account's goal went with it");

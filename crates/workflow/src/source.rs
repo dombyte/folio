@@ -72,7 +72,11 @@ pub fn check_source(source: &Path) -> Result<SourceInfo> {
             };
         }
         SourceKind::Backup => {
-            let newest = backup::snapshots(source)?.into_iter().next().ok_or_else(|| refused("no backup in this folder"))?;
+            let all = backup::snapshots(source)?;
+            if all.is_empty() {
+                return Err(refused("no backup in this folder"));
+            }
+            let newest = all.into_iter().find(|s| version::verify_version(&s.path).is_ok()).ok_or(Error::NoValidVersion)?;
             info.created_at = OffsetDateTime::from(newest.created).format(&Rfc3339).unwrap_or_default();
             info.attachments = blob::list(&Layout::new(source))?.len();
         }
@@ -230,6 +234,8 @@ pub struct Imported {
 /// Reads the newest good snapshot of a backup folder, taken into `staging`.
 fn read_backup(source: &Path, staging: &Path) -> Result<Read<'static>> {
     let unpacked = Layout::new(staging);
+    // Opening an older database writes a version before it migrates.
+    unpacked.create_dirs()?;
     let folder = Layout::new(source);
     folio_storage::check_links(&folder)?;
     let newest = backup::snapshots(source)?.into_iter().enumerate().find(|(_, s)| version::verify_version(&s.path).is_ok());
@@ -245,9 +251,7 @@ fn read_backup(source: &Path, staging: &Path) -> Result<Read<'static>> {
 /// Makes a new workspace at `root` (absent or empty) from `source`, with the same ids. On any error
 /// nothing is left behind.
 pub fn import_workspace(source: &Path, root: &Path) -> Result<Imported> {
-    if root.exists() && std::fs::read_dir(root)?.next().is_some() {
-        return Err(Error::AlreadyExists(root.to_owned()));
-    }
+    crate::workspace::refuse_occupied(root)?;
     let kind = kind_of(source)?;
     let _running = Running::new(root)?;
     let mut checked;

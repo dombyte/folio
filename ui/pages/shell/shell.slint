@@ -166,12 +166,14 @@ component Notices inherits VerticalLayout {
             : notice.kind == NoticeKind.import-older ? @tr("The newest backup is damaged, so an older one was imported.")
             : notice.kind == NoticeKind.damaged-kept ? @tr("A damaged copy of the database was kept")
             : notice.kind == NoticeKind.database-changed ? @tr("The database was changed outside Folio")
+            : notice.kind == NoticeKind.backup-lost ? @tr("Check your backup folder")
             : @tr("The data check could not be completed.");
         text: notice.kind == NoticeKind.import-lost ? @tr("They are missing or damaged in the source. Keep it and look for another copy.")
             : notice.kind == NoticeKind.import-older ? @tr("Check the latest transactions; some may be missing.")
             : notice.kind == NoticeKind.database-damaged ? @tr("{}. Restore a recent version in the settings.", notice.detail)
             : notice.kind == NoticeKind.damaged-kept ? @tr("{} is in the workspace folder. While it is there, unused attachments are not removed.", notice.detail)
             : notice.kind == NoticeKind.database-changed ? @tr("Nothing can be saved. Close the workspace and open it again.")
+            : notice.kind == NoticeKind.backup-lost ? @tr("The backup settings could not be read. If you use a backup folder, choose it again in the settings.")
             : notice.kind == NoticeKind.check-failed || notice.kind == NoticeKind.version-failed || notice.kind == NoticeKind.mirror-unavailable ? notice.detail
             : "";
         action: notice.kind == NoticeKind.contract-deadline ? @tr("Show contract")
@@ -431,7 +433,7 @@ export component MainWindow inherits TouchArea {
                 // The other shortcuts act on the page underneath.
                 return reject;
             }
-            if event.modifiers.control && (event.text == "n" || event.text == "N") {
+            if !root.asking && !root.exporting && event.modifiers.control && (event.text == "n" || event.text == "N") {
                 Editor.new-transaction();
                 return accept;
             }
@@ -466,7 +468,7 @@ export component MainWindow inherits TouchArea {
                 if Editor.valid && !Editor.saving { Editor.save(false); }
                 return accept;
             }
-            if Editor.open || root.asked { return reject; }
+            if Editor.open || root.asked || root.asking || root.exporting { return reject; }
             if event.modifiers.control && (event.text == "z" || event.text == "Z") {
                 if event.modifiers.shift { Main.redo(); } else { Main.undo(); }
                 return accept;

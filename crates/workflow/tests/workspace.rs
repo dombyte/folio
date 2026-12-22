@@ -564,3 +564,47 @@ fn saving_a_transaction_is_all_or_nothing_and_offers_undo_without_files() {
     assert!(saved.undo.is_none());
     assert_eq!(attachments(&mut v).unwrap()[0].0.entry_id, saved.entry);
 }
+
+#[test]
+fn going_back_keeps_the_backup_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let usb = dir.path().join("usb");
+    std::fs::create_dir(&usb).unwrap();
+    let mut v = create_workspace(&dir.path().join("a")).unwrap();
+    let old = save_version(&mut v, Reason::Manual).unwrap().unwrap();
+    set_backup_mirror(&mut v, Some(&usb)).unwrap();
+    assert!(roll_back_to_version(&mut v, &old).unwrap().is_empty());
+    assert_eq!(backup_mirror(&v).unwrap(), Some(usb.clone()));
+
+    // A lost database has no settings to read: the user is told.
+    drop(v);
+    std::fs::remove_file(dir.path().join("a/folio.db")).unwrap();
+    let mut v = open_workspace(&dir.path().join("a")).unwrap();
+    assert_eq!(restore_version(&mut v, Some(&old)).unwrap(), [Notice::BackupSettingsLost]);
+}
+
+#[test]
+fn a_new_workspace_needs_an_empty_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join("versions")).unwrap();
+    assert_matches!(create_workspace(dir.path()), Err(Error::AlreadyExists(_)));
+}
+
+#[test]
+fn a_damaged_backup_fails_the_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let usb = dir.path().join("usb");
+    std::fs::create_dir(&usb).unwrap();
+    let mut v = create_workspace(&dir.path().join("a")).unwrap();
+    set_backup_mirror(&mut v, Some(&usb)).unwrap();
+    save_version(&mut v, Reason::Manual).unwrap();
+    let folder = std::fs::read_dir(&usb).unwrap().next().unwrap().unwrap().path();
+    check_source(&folder).unwrap();
+    for file in std::fs::read_dir(folder.join("snapshots")).unwrap() {
+        let path = file.unwrap().path();
+        if path.extension().is_some_and(|e| e == "db") {
+            std::fs::write(path, b"torn").unwrap();
+        }
+    }
+    assert_matches!(check_source(&folder), Err(Error::NoValidVersion));
+}

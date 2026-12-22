@@ -62,15 +62,22 @@ fn take_lock(layout: &Layout) -> Result<Lock> {
 /// Creates a new workspace in `root` and returns it open.
 pub fn create_workspace(root: &Path) -> Result<Workspace> {
     let layout = Layout::new(root);
-    if layout.db().exists() {
-        return Err(Error::AlreadyExists(root.to_owned()));
-    }
+    // Old versions and attachments of a lost folio.db would be rotated away by the new one.
+    refuse_occupied(root)?;
     folio_storage::check_links(&layout)?;
     layout.create_dirs()?;
     folio_storage::private(root, 0o700);
     let lock = take_lock(&layout)?;
     let db = Db::create(&layout)?;
     Ok(Workspace { layout, db: Some(db), _lock: lock })
+}
+
+/// A new workspace goes into a folder that is absent or empty.
+pub(crate) fn refuse_occupied(root: &Path) -> Result<()> {
+    if root.exists() && std::fs::read_dir(root)?.next().is_some() {
+        return Err(Error::AlreadyExists(root.to_owned()));
+    }
+    Ok(())
 }
 
 /// Takes an existing workspace without reading it yet; holds its lock file until dropped.
@@ -136,12 +143,13 @@ pub fn version_info(root: &Path, path: &Path) -> Result<Option<(std::time::Syste
 
 /// Replaces folio.db with `version` (or the newest verified one) and opens the result. Its
 /// blobs are still there: they stay while a kept version names them.
-pub fn restore_version(workspace: &mut Workspace, chosen: Option<&Path>) -> Result<PathBuf> {
+pub fn restore_version(workspace: &mut Workspace, chosen: Option<&Path>) -> Result<Vec<Notice>> {
     replace_database(workspace, chosen, true)
 }
 
 /// `keep_old` keeps the replaced database beside the new one, for when no version holds it.
-pub(crate) fn replace_database(workspace: &mut Workspace, chosen: Option<&Path>, keep_old: bool) -> Result<PathBuf> {
+pub(crate) fn replace_database(workspace: &mut Workspace, chosen: Option<&Path>, keep_old: bool) -> Result<Vec<Notice>> {
+    let kept = copies::kept_settings(workspace);
     close_workspace(workspace);
     let chosen = match chosen {
         Some(p) => p.to_owned(),
@@ -149,7 +157,7 @@ pub(crate) fn replace_database(workspace: &mut Workspace, chosen: Option<&Path>,
     };
     version::restore(&workspace.layout, &chosen, keep_old)?;
     open_database(workspace)?;
-    Ok(chosen)
+    copies::keep_settings(workspace, kept)
 }
 
 /// Writes a version if the database changed since the last one (`Reason::Manual` always). Every

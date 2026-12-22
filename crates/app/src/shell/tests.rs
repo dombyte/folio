@@ -375,7 +375,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     accounts(app).await;
     categories(app).await;
     budgets(app).await;
-    goals(app).await;
+    goals(shell, app).await;
     contracts(app).await;
     calendar(app).await;
     reports(app).await;
@@ -847,6 +847,11 @@ async fn details(app: &App) {
     turn().await;
     press(app, "Delete");
     turn().await;
+    // The shortcuts of the page underneath are off while it asks.
+    chord(app, &[Key::Control.into(), "n".into()]);
+    chord(app, &[Key::Control.into(), "z".into()]);
+    settle().await;
+    assert!(!app.global::<Editor>().get_open() && count() == "1");
     chord(app, &[Key::Escape.into()]);
     assert!(detail.get_question() == Question::None && detail.get_loaded());
     turn().await;
@@ -1376,7 +1381,7 @@ async fn budgets(app: &App) {
 }
 
 /// A goal is created, edited with and without a target date, and deleted after a question.
-async fn goals(app: &App) {
+async fn goals(shell: &Shell, app: &App) {
     let page = app.global::<Goals>();
     press(app, "Goals");
     until("goals", || page.get_state() == GoalsState::Ready).await;
@@ -1436,6 +1441,31 @@ async fn goals(app: &App) {
     turn().await;
     activate_last(app, "Delete");
     until("deleted again", || page.get_cards().row_count() == 0).await;
+    turn().await;
+
+    // A goal whose account was archived keeps it in the form.
+    let account = on_workspace(shell, app, |v| {
+        let id = wf::create_account(v, "Alt", AccountKind::Savings, Currency::EUR, 0, None)?;
+        let today = time::OffsetDateTime::now_utc().date();
+        let source = folio_core::GoalSource::Account(id);
+        wf::save_goal(v, folio_core::SavingsGoal::new(uuid::Uuid::now_v7(), "Boat", 100, None, source, today)?)?;
+        wf::set_account_archived(v, id, true)
+    })
+    .await;
+    press(app, "Overview");
+    turn().await;
+    press(app, "Goals");
+    until("the goal", || page.get_cards().row_count() == 1).await;
+    page.invoke_edit(page.get_cards().row_data(0).unwrap().id);
+    turn().await;
+    let offered = page.get_accounts().row_data(usize::try_from(page.get_account()).unwrap()).unwrap();
+    assert_eq!(offered, "Alt", "not the first open account");
+    chord(app, &[Key::Escape.into()]);
+    page.invoke_ask_delete(page.get_cards().row_data(0).unwrap().id);
+    turn().await;
+    activate_last(app, "Delete");
+    until("boat deleted", || page.get_cards().row_count() == 0).await;
+    on_workspace(shell, app, move |v| wf::delete_account(v, account)).await;
     turn().await;
 }
 

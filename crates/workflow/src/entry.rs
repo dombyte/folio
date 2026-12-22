@@ -80,15 +80,33 @@ pub(crate) fn category_of(tx: &mut impl Ledger, id: Uuid) -> Result<Category> {
     tx.category(id)?.ok_or(Error::NotFound(id))
 }
 
-/// The entry `draft` describes, with its account and categories looked up. Not yet stored.
-pub(crate) fn checked_entry(tx: &mut impl Ledger, draft: EntryDraft) -> Result<Entry> {
+/// Whether `old`, the entry being edited, already names the account or category `id`.
+fn names(old: Option<&Entry>, id: Uuid) -> bool {
+    old.is_some_and(|e| e.lines.iter().any(|l| l.account_id == Some(id) || l.category_id == Some(id)))
+}
+
+/// The account of a new line: an archived one counts as open if the edited entry has it.
+fn account_for(tx: &mut impl Ledger, id: Uuid, old: Option<&Entry>) -> Result<Account> {
+    let account = account_of(tx, id)?;
+    Ok(Account { archived: account.archived && !names(old, id), ..account })
+}
+
+/// Like [`account_for`].
+fn category_for(tx: &mut impl Ledger, id: Uuid, old: Option<&Entry>) -> Result<Category> {
+    let category = category_of(tx, id)?;
+    Ok(Category { archived: category.archived && !names(old, id), ..category })
+}
+
+/// The entry `draft` describes in place of `old`, with its account and categories looked up. Not
+/// yet stored.
+pub(crate) fn checked_entry(tx: &mut impl Ledger, draft: EntryDraft, old: Option<&Entry>) -> Result<Entry> {
     for id in draft.splits.iter().filter_map(|p| p.category_id) {
-        if category_of(tx, id)?.archived {
+        if category_for(tx, id, old)?.archived {
             return Err(DomainError::CategoryArchived(id).into());
         }
     }
-    let category = draft.category_id.map(|id| category_of(tx, id)).transpose()?;
-    Ok(ledger::new_entry(&account_of(tx, draft.account_id)?, category.as_ref(), draft)?)
+    let category = draft.category_id.map(|id| category_for(tx, id, old)).transpose()?;
+    Ok(ledger::new_entry(&account_for(tx, draft.account_id, old)?, category.as_ref(), draft)?)
 }
 
 /// What a transaction dialog holds.
@@ -125,8 +143,8 @@ pub(crate) fn save<U: UnitOfWork>(
             }
             (draft, old, _) => {
                 let new = match draft {
-                    TransactionDraft::Entry(draft) => checked_entry(tx, draft)?,
-                    TransactionDraft::Transfer(draft) => transfer(tx, draft)?,
+                    TransactionDraft::Entry(draft) => checked_entry(tx, draft, old.as_ref())?,
+                    TransactionDraft::Transfer(draft) => transfer(tx, draft, old.as_ref())?,
                 };
                 (store(tx, old, new)?, None)
             }
@@ -152,8 +170,8 @@ fn store(tx: &mut impl Ledger, old: Option<Entry>, new: Entry) -> Result<Uuid> {
 }
 
 /// The transfer `draft` describes, with its accounts looked up. Not yet stored.
-pub(crate) fn transfer(tx: &mut impl Ledger, draft: TransferDraft) -> Result<Entry> {
-    let (from, to) = (account_of(tx, draft.from_account_id)?, account_of(tx, draft.to_account_id)?);
+pub(crate) fn transfer(tx: &mut impl Ledger, draft: TransferDraft, old: Option<&Entry>) -> Result<Entry> {
+    let (from, to) = (account_for(tx, draft.from_account_id, old)?, account_for(tx, draft.to_account_id, old)?);
     Ok(ledger::transfer(&from, &to, draft)?)
 }
 
@@ -727,6 +745,33 @@ pub(crate) mod tests {
         assert_matches!(cancel_entry(&mut m, moved), Err(Error::AlreadyCancelled(_)));
         assert_matches!(cancel_entry(&mut m, reversed), Err(Error::Domain(DomainError::CannotCancelReversal)));
         assert_eq!(m.entries.len(), 2, "failed reversals write nothing");
+    }
+
+    #[test]
+    fn an_edit_keeps_its_archived_account_and_category() {
+        let mut m = Mem::default();
+        let account = |m: &mut Mem, name| create_account(m, name, AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let transfer_draft = |from_account_id, to_account_id, amount_cents| TransferDraft {
+            from_account_id,
+            to_account_id,
+            date: date!(2026 - 11 - 23),
+            amount_cents,
+            description: String::new(),
+        };
+        let (a, b) = (account(&mut m, "A"), account(&mut m, "B"));
+        let cat = create_category(&mut m, "Alt", None, Default::default()).unwrap();
+        let spent = EntryDraft { category_id: Some(cat), ..draft(a, EntryKind::Expense, 5) };
+        let entry = create_entry(&mut m, spent.clone()).unwrap();
+        let moved = create_transfer(&mut m, transfer_draft(a, b, 5)).unwrap();
+        let plain = create_entry(&mut m, draft(b, EntryKind::Expense, 5)).unwrap();
+        set_account_archived(&mut m, a, true).unwrap();
+        set_category_archived(&mut m, cat, true).unwrap();
+
+        edit_entry(&mut m, entry, EntryDraft { amount_cents: 6, ..spent.clone() }).unwrap();
+        edit_transfer(&mut m, moved, transfer_draft(a, b, 6)).unwrap();
+        // An entry that did not have them does not get them.
+        assert!(edit_entry(&mut m, plain, draft(a, EntryKind::Expense, 5)).is_err());
+        assert!(edit_entry(&mut m, plain, EntryDraft { account_id: b, ..spent }).is_err());
     }
 
     #[test]

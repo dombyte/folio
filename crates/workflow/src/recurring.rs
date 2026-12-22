@@ -138,15 +138,18 @@ pub fn save_recurring<U: UnitOfWork>(uow: &mut U, mut r: Recurring, today: Date)
     r.note = r.note.trim().to_owned();
     r.check()?;
     uow.transaction(|tx| {
-        if account_of(tx, r.account_id)?.archived {
+        let stored = tx.recurring()?.into_iter().find(|x| x.id == r.id);
+        // An item may keep an archived account or category, not pick one.
+        if account_of(tx, r.account_id)?.archived && stored.as_ref().is_none_or(|s| s.account_id != r.account_id) {
             return Err(DomainError::AccountArchived(r.account_id).into());
         }
         if let Some(id) = r.category_id
             && category_of(tx, id)?.archived
+            && stored.as_ref().is_none_or(|s| s.category_id != r.category_id)
         {
             return Err(DomainError::CategoryArchived(id).into());
         }
-        r.settled_until = match tx.recurring()?.into_iter().find(|x| x.id == r.id) {
+        r.settled_until = match stored {
             Some(stored) => stored.settled_until,
             None => today.previous_day().and_then(|d| r.due_dates(r.start, d).last().copied()),
         };
@@ -192,7 +195,7 @@ pub(crate) fn settle(tx: &mut impl Ledger, id: Uuid, due: Date, draft: Option<En
     }
     let entry = match draft {
         Some(draft) => {
-            let entry = Entry { recurring: Some(id), ..checked_entry(tx, draft)? };
+            let entry = Entry { recurring: Some(id), ..checked_entry(tx, draft, None)? };
             tx.insert_entry(&entry)?;
             Some(entry.id)
         }

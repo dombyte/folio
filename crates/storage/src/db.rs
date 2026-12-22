@@ -135,6 +135,13 @@ impl Db {
         Ok(())
     }
 
+    /// The settings `keys` of the database file at `path`, which may be too damaged to open.
+    pub fn settings_of(path: &Path, keys: &[&str]) -> Result<Vec<Option<String>>, Error> {
+        let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let read = |key: &&str| conn.query_row("SELECT value FROM setting WHERE key = ?1", [key], |r| r.get(0)).optional();
+        Ok(keys.iter().map(read).collect::<Result<_, _>>()?)
+    }
+
     /// A second, read-only connection for the full check after opening: it reads a
     /// snapshot of the database while this connection goes on writing (WAL).
     pub fn checker(layout: &Layout) -> Result<Checker, Error> {

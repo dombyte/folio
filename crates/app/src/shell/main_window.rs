@@ -146,6 +146,7 @@ pub fn add_notices(app: &App, found: &[wf::Notice]) {
                 continue;
             }
             wf::Notice::DamagedKept { file } => Notice { detail: file.into(), ..of(NoticeKind::DamagedKept) },
+            wf::Notice::BackupSettingsLost => of(NoticeKind::BackupLost),
             wf::Notice::ContractDeadline { name, deadline, .. } => {
                 Notice { name: name.into(), detail: format::date(*deadline).into(), ..of(NoticeKind::ContractDeadline) }
             }

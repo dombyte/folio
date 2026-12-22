@@ -527,7 +527,7 @@ fn go_back_to(shared: &Shared, app: &App, version: PathBuf, copy: bool) {
     }
     main_window::reset(app);
     enter(shared, app, Screen::Start, move |workspace| {
-        if copy { wf::restore_backup(workspace, &version) } else { wf::roll_back_to_version(workspace, &version).map(|()| Vec::new()) }
+        if copy { wf::restore_backup(workspace, &version) } else { wf::roll_back_to_version(workspace, &version) }
     });
 }
 
@@ -638,7 +638,7 @@ fn wire(shared: &Shared, app: &App) {
     gate.on_target(|folder, name| Path::new(folder.as_str()).join(name.trim()).display().to_string().into());
     on!(on_create, |shared, app, name| create(shared, &app, &name));
     on!(on_go_back_to_version, |shared, app| {
-        enter(shared, &app, Screen::Damaged, |workspace| wf::restore_version(workspace, None).map(|_| Vec::new()));
+        enter(shared, &app, Screen::Damaged, |workspace| wf::restore_version(workspace, None));
     });
     on!(on_pick_language, |shared, app, choice| {
         select_language(choice);

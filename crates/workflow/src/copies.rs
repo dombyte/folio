@@ -7,8 +7,8 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
-use folio_storage::backup;
 use folio_storage::version::{self, Reason};
+use folio_storage::{Db, backup};
 use time::OffsetDateTime;
 
 use crate::{Error, Notice, Result, Workspace};
@@ -63,6 +63,32 @@ impl Default for BackupSettings {
         Self { frequency: BackupFrequency::default(), keep: BACKUP_KEEP_DEFAULT }
     }
 }
+/// What says where and how this workspace is backed up. Going back keeps it as it is now.
+const KEPT_KEYS: [&str; 5] = [MIRROR_KEY, ID_KEY, HOME_KEY, FREQUENCY_KEY, KEEP_KEY];
+
+/// The [`KEPT_KEYS`] of the database about to be replaced; `None` if it cannot be read.
+pub(crate) fn kept_settings(workspace: &Workspace) -> Option<Vec<Option<String>>> {
+    match &workspace.db {
+        Some(db) => KEPT_KEYS.iter().map(|k| db.setting(k)).collect::<Result<_, _>>().ok(),
+        None => Db::settings_of(&workspace.layout.db(), &KEPT_KEYS).ok(),
+    }
+}
+
+/// Writes `kept` into the database that took its place. A notice if there was nothing to read and
+/// the new one names no backup folder.
+pub(crate) fn keep_settings(workspace: &Workspace, kept: Option<Vec<Option<String>>>) -> Result<Vec<Notice>> {
+    let db = workspace.db.as_ref().ok_or(Error::Closed)?;
+    let Some(kept) = kept else {
+        return Ok(db.setting(MIRROR_KEY)?.is_none().then_some(Notice::BackupSettingsLost).into_iter().collect());
+    };
+    for (key, value) in KEPT_KEYS.iter().zip(kept) {
+        if db.setting(key)? != value {
+            db.set_setting(key, value.as_deref())?;
+        }
+    }
+    Ok(Vec::new())
+}
+
 /// One local version or backup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VersionInfo {
@@ -82,7 +108,7 @@ fn info(v: version::Version) -> VersionInfo {
 
 /// Goes back to a local version and keeps the current state as a new version first, so the step
 /// can be reversed.
-pub fn roll_back_to_version(workspace: &mut Workspace, chosen: &Path) -> Result<()> {
+pub fn roll_back_to_version(workspace: &mut Workspace, chosen: &Path) -> Result<Vec<Notice>> {
     let db = workspace.db.as_ref().ok_or(Error::Closed)?;
     // A database too damaged to copy is kept as it is instead.
     let saved = db.save_version_unrotated(&workspace.layout, Reason::Restore).is_ok();
@@ -92,8 +118,7 @@ pub fn roll_back_to_version(workspace: &mut Workspace, chosen: &Path) -> Result<
     {
         let _ = db.back_up(&workspace.layout, &folder, Reason::Restore, usize::MAX);
     }
-    crate::replace_database(workspace, Some(chosen), !saved)?;
-    Ok(())
+    crate::replace_database(workspace, Some(chosen), !saved)
 }
 
 /// The second backup location, if one is set.

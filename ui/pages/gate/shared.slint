@@ -14,7 +14,7 @@ export component Problem inherits VerticalLayout {
         text: Gate.failure == Failure.closed ? @tr("The workspace is closed.")
             : Gate.failure == Failure.already-open ? @tr("This workspace is already open in another window.")
             : Gate.failure == Failure.not-a-workspace ? @tr("This folder holds no workspace.")
-            : Gate.failure == Failure.already-exists ? @tr("This folder already holds a workspace.")
+            : Gate.failure == Failure.already-exists ? @tr("This folder already exists and is not empty.")
             : Gate.failure == Failure.no-valid-version ? @tr("There is no verified version.")
             : Gate.failure == Failure.link-found ? @tr("The workspace or backup folder holds a shortcut or special file where only Folio's files belong. Remove it first.")
             : Gate.failure == Failure.not-found ? @tr("This item was changed or deleted in the meantime.")

@@ -59,6 +59,14 @@ Folio can read this file back into a new workspace.
 ";
 pub(crate) const MAX_MANIFEST: u64 = 16 * 1024 * 1024;
 const MAX_DATA: u64 = 512 * 1024 * 1024;
+/// A line is about 600 bytes, so this holds well over a million transactions.
+const MAX_TRANSACTIONS: u64 = 2 * MAX_DATA;
+const _: () = assert!(MAX_TRANSACTIONS >= 1_500_000 * 700);
+
+/// The most a file of the export may hold, written or read.
+fn max_size(name: &str) -> u64 {
+    if name == TRANSACTIONS { MAX_TRANSACTIONS } else { MAX_DATA }
+}
 /// More entries than this are not a Folio export.
 const MAX_ENTRIES: usize = 200_000;
 
@@ -294,7 +302,7 @@ pub fn write_export(
             (CSV, entries_csv(csv_rows, style)?),
         ] {
             // What the import would refuse is not written.
-            if bytes.len() as u64 > MAX_DATA {
+            if bytes.len() as u64 > max_size(name) {
                 return Err(Error::TooLarge);
             }
             add(&mut zip, name, &bytes)?;
@@ -355,7 +363,7 @@ pub fn check<R: Read + Seek>(reader: R, max_attachment: u64) -> Result<Checked<R
     }
     let mut sizes = HashMap::new();
     for f in &manifest.files {
-        let limit = if f.path.starts_with("attachments/") { max_attachment } else { MAX_DATA };
+        let limit = if f.path.starts_with("attachments/") { max_attachment } else { max_size(&f.path) };
         if f.size > limit || sizes.insert(f.path.clone(), (f.size, f.sha256.clone())).is_some() {
             return Err(Error::Damaged);
         }
@@ -371,7 +379,7 @@ pub fn check<R: Read + Seek>(reader: R, max_attachment: u64) -> Result<Checked<R
             return Err(Error::Damaged);
         }
     }
-    let mut file = |name: &str| read_entry(&mut archive, name, MAX_DATA);
+    let mut file = |name: &str| read_entry(&mut archive, name, max_size(name));
     let parse = |bytes: Vec<u8>| serde_json::from_slice(&bytes).map_err(Error::Json);
     let imports: Imports<Vec<BankProfile>, Vec<ImportRule>, Vec<ImportRun>> =
         serde_json::from_slice(&file(IMPORT)?).map_err(Error::Json)?;

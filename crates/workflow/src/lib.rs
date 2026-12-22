@@ -149,6 +149,8 @@ pub enum Notice {
     DamagedKept {
         file: String,
     },
+    /// Going back could not read where the workspace was backed up to.
+    BackupSettingsLost,
     /// A contract's notice deadline is near.
     ContractDeadline {
         recurring: Uuid,

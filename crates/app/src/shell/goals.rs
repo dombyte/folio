@@ -225,11 +225,19 @@ fn open(shared: &Shared, app: &App, id: Option<Uuid>) {
         },
         None => None,
     };
-    // Archived sources take no goal.
-    let accounts: Vec<_> = data.accounts.iter().filter(|(a, _)| !a.archived).map(|(a, _)| (a.id, a.name.clone(), a.currency)).collect();
-    let categories: Vec<_> =
-        rows::category_names(&data.categories).into_iter().filter(|(c, _)| !c.archived).map(|(c, n)| (c.id, n)).collect();
     let source = goal.map(|g| g.source);
+    // Open ones, and the one the goal already has.
+    let accounts: Vec<_> = data
+        .accounts
+        .iter()
+        .filter(|(a, _)| !a.archived || source == Some(GoalSource::Account(a.id)))
+        .map(|(a, _)| (a.id, a.name.clone(), a.currency))
+        .collect();
+    let categories: Vec<_> = rows::category_names(&data.categories)
+        .into_iter()
+        .filter(|(c, _)| !c.archived || source == Some(GoalSource::Category(c.id)))
+        .map(|(c, n)| (c.id, n))
+        .collect();
     let account = match source {
         Some(GoalSource::Account(id)) => accounts.iter().position(|(a, ..)| *a == id),
         _ => None,

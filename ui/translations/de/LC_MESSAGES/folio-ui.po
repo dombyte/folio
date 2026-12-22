@@ -48,8 +48,8 @@ msgstr "Dieser Arbeitsbereich ist bereits in einem anderen Fenster geöffnet."
 msgid "This folder holds no workspace."
 msgstr "In diesem Ordner liegt kein Arbeitsbereich."
 
-msgid "This folder already holds a workspace."
-msgstr "In diesem Ordner liegt bereits ein Arbeitsbereich."
+msgid "This folder already exists and is not empty."
+msgstr "Dieser Ordner ist bereits vorhanden und nicht leer."
 
 msgid "There is no verified version."
 msgstr "Keine geprüfte Version vorhanden."
@@ -2821,3 +2821,9 @@ msgstr "{} liegt im Ordner des Arbeitsbereichs. Solange die Datei dort liegt, we
 
 msgid "Nothing can be saved. Close the workspace and open it again."
 msgstr "Es kann nichts gespeichert werden. Schließe den Arbeitsbereich und öffne ihn erneut."
+
+msgid "Check your backup folder"
+msgstr "Prüfe deinen Sicherungsordner"
+
+msgid "The backup settings could not be read. If you use a backup folder, choose it again in the settings."
+msgstr "Die Sicherungseinstellungen konnten nicht gelesen werden. Falls du einen Sicherungsordner nutzt, wähle ihn in den Einstellungen erneut."
