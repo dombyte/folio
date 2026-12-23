@@ -7,7 +7,7 @@ env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   # renovate: datasource=github-releases depName=goreleaser/nfpm
-  NFPM_VERSION: v2.49.0
+  NFPM_VERSION: v2.49.2
 
 jobs:
   build:
@@ -15,8 +15,8 @@ jobs:
       matrix:
         include:
           # 22.04 keeps the glibc floor low (2.35) for the binary and the AppImage.
-          - { runner: ubuntu-22.04, arch: x86_64, nfpm: x86_64, nfpm_sha256: 2afaa5ffb5e3493402e31e7c67a5a1fb42133e3f66fc315ca0051934125561c7 }
-          - { runner: ubuntu-22.04-arm, arch: aarch64, nfpm: arm64, nfpm_sha256: d4eee71839e92c68cbd3b101640bad32d2856fc551acae0635be9118e48c9d9c }
+          - { runner: ubuntu-22.04, arch: x86_64, nfpm: x86_64, nfpm_sha256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15 }
+          - { runner: ubuntu-22.04-arm, arch: aarch64, nfpm: arm64, nfpm_sha256: c8fbda66464c76d0dff238ac6edbca5d818c14b333a10611f7dd9a492b7cefde }
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7

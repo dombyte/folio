@@ -825,10 +825,10 @@
 @@license Apache-2.0	Apache License 2.0
 @@crate as-raw-xcb-connection 1.0.1	https://github.com/psychon/as-raw-xcb-connection
 @@crate encoding_rs 0.8.44	https://github.com/hsivonen/encoding_rs
-@@crate kurbo 0.13.1	https://github.com/linebender/kurbo
+@@crate kurbo 0.13.2	https://github.com/linebender/kurbo
 @@crate multiversion_no_op 1.0.0	https://github.com/hsivonen/multiversion_no_op
 @@crate polycool 0.4.0	https://github.com/linebender/kurbo
-@@crate siphasher 1.0.4	https://github.com/jedisct1/rust-siphash
+@@crate siphasher 1.0.5	https://github.com/jedisct1/rust-siphash
 @@crate static_assertions 1.1.0	https://github.com/nvzqz/static-assertions-rs
 @@crate tinyvec 1.13.3	https://github.com/Lokathor/tinyvec
 @@crate utf8_iter 1.1.0	https://github.com/hsivonen/utf8_iter
@@ -1045,7 +1045,7 @@
 @@crate linux-raw-sys 0.12.1	https://github.com/sunfishcode/linux-raw-sys
 @@crate linux-raw-sys 0.4.15	https://github.com/sunfishcode/linux-raw-sys
 @@crate rustix 0.38.44	https://github.com/bytecodealliance/rustix
-@@crate rustix 1.1.6	https://github.com/bytecodealliance/rustix
+@@crate rustix 1.1.7	https://github.com/bytecodealliance/rustix
 @@text
 
                                  Apache License
@@ -1274,10 +1274,12 @@ Software.
 @@crate windows-future 0.3.2	https://github.com/microsoft/windows-rs
 @@crate windows-implement 0.60.2	https://github.com/microsoft/windows-rs
 @@crate windows-interface 0.59.3	https://github.com/microsoft/windows-rs
+@@crate windows-link 0.101.0	https://github.com/microsoft/windows-rs
 @@crate windows-link 0.2.1	https://github.com/microsoft/windows-rs
 @@crate windows-numerics 0.3.1	https://github.com/microsoft/windows-rs
 @@crate windows-result 0.4.1	https://github.com/microsoft/windows-rs
 @@crate windows-strings 0.5.1	https://github.com/microsoft/windows-rs
+@@crate windows-sys 0.101.0	https://github.com/microsoft/windows-rs
 @@crate windows-sys 0.52.0	https://github.com/microsoft/windows-rs
 @@crate windows-sys 0.59.0	https://github.com/microsoft/windows-rs
 @@crate windows-sys 0.61.2	https://github.com/microsoft/windows-rs
@@ -1491,7 +1493,7 @@ Software.
    limitations under the License.
 
 @@license Apache-2.0	Apache License 2.0
-@@crate zerocopy 0.8.64	https://github.com/google/zerocopy
+@@crate zerocopy 0.8.66	https://github.com/google/zerocopy
 @@text
                                  Apache License
                            Version 2.0, January 2004
@@ -1697,8 +1699,8 @@ Software.
 
 
 @@license Apache-2.0	Apache License 2.0
-@@crate moxcms 0.8.1	https://github.com/awxkee/moxcms.git
-@@crate pxfm 0.1.30	https://github.com/awxkee/pxfm
+@@crate moxcms 0.8.2	https://github.com/awxkee/moxcms.git
+@@crate pxfm 0.2.3	https://github.com/awxkee/pxfm
 @@text
                                  Apache License
                            Version 2.0, January 2004
@@ -1906,8 +1908,8 @@ Software.
 @@crate imgref 1.12.3	https://github.com/kornelski/imgref
 @@crate sys-locale 0.3.2	https://github.com/1Password/sys-locale
 @@crate unicode-linebreak 0.1.5	https://github.com/axelf4/unicode-linebreak
-@@crate zune-core 0.5.3	https://github.com/etemesi254/zune-image
-@@crate zune-jpeg 0.5.15	https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
+@@crate zune-core 0.5.6	https://github.com/etemesi254/zune-image
+@@crate zune-jpeg 0.5.19	https://github.com/etemesi254/zune-image/tree/dev/crates/zune-jpeg
 @@text
                                  Apache License
                            Version 2.0, January 2004
@@ -2114,10 +2116,10 @@ Software.
 @@license Apache-2.0	Apache License 2.0
 @@crate annotate-snippets 0.12.18	https://github.com/rust-lang/annotate-snippets-rs
 @@crate serde_spanned 1.1.3	https://github.com/toml-rs/toml
-@@crate toml 1.2.2+spec-1.1.0	https://github.com/toml-rs/toml
+@@crate toml 1.2.3+spec-1.1.0	https://github.com/toml-rs/toml
 @@crate toml_datetime 1.1.3+spec-1.1.0	https://github.com/toml-rs/toml
-@@crate toml_edit 0.25.20+spec-1.1.0	https://github.com/toml-rs/toml
-@@crate toml_parser 1.1.6+spec-1.1.0	https://github.com/toml-rs/toml
+@@crate toml_edit 0.25.22+spec-1.1.0	https://github.com/toml-rs/toml
+@@crate toml_parser 1.1.7+spec-1.1.0	https://github.com/toml-rs/toml
 @@crate toml_writer 1.2.0+spec-1.1.0	https://github.com/toml-rs/toml
 @@text
                                  Apache License
@@ -2325,7 +2327,7 @@ Software.
 
 @@license Apache-2.0	Apache License 2.0
 @@crate anstyle 1.0.15	https://github.com/rust-cli/anstyle.git
-@@crate crc32fast 1.5.5	https://github.com/srijs/rust-crc32fast
+@@crate crc32fast 1.5.6	https://github.com/srijs/rust-crc32fast
 @@crate fallible-iterator 0.3.0	https://github.com/sfackler/rust-fallible-iterator
 @@crate fallible-streaming-iterator 0.1.9	https://github.com/sfackler/fallible-streaming-iterator
 @@crate foreign-types-macros 0.2.4	https://github.com/sfackler/foreign-types
@@ -4179,17 +4181,17 @@ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
 @@license Apache-2.0	Apache License 2.0
-@@crate ahash 0.8.12	https://github.com/tkaitchuck/ahash
-@@crate arrayvec 0.7.8	https://github.com/bluss/arrayvec
+@@crate ahash 0.8.17	https://github.com/tkaitchuck/ahash
+@@crate arrayvec 0.7.9	https://github.com/bluss/arrayvec
 @@crate async-channel 2.5.0	https://github.com/smol-rs/async-channel
 @@crate async-executor 1.14.1	https://github.com/smol-rs/async-executor
-@@crate async-io 2.6.0	https://github.com/smol-rs/async-io
+@@crate async-io 2.7.0	https://github.com/smol-rs/async-io
 @@crate async-lock 3.5.0	https://github.com/smol-rs/async-lock
-@@crate async-process 2.5.0	https://github.com/smol-rs/async-process
-@@crate async-signal 0.2.14	https://github.com/smol-rs/async-signal
-@@crate async-task 4.7.1	https://github.com/smol-rs/async-task
+@@crate async-process 2.6.0	https://github.com/smol-rs/async-process
+@@crate async-signal 0.2.15	https://github.com/smol-rs/async-signal
+@@crate async-task 4.8.0	https://github.com/smol-rs/async-task
 @@crate atomic-waker 1.1.2	https://github.com/smol-rs/atomic-waker
-@@crate autocfg 1.5.1	https://github.com/cuviper/autocfg
+@@crate autocfg 1.5.2	https://github.com/cuviper/autocfg
 @@crate base64 0.22.1	https://github.com/marshallpierce/rust-base64
 @@crate base64 0.23.1	https://github.com/marshallpierce/rust-base64
 @@crate bitflags 1.3.2	https://github.com/bitflags/bitflags
@@ -4197,7 +4199,7 @@ limitations under the License.
 @@crate blocking 1.7.0	https://github.com/smol-rs/blocking
 @@crate bumpalo 3.20.4	https://github.com/fitzgen/bumpalo
 @@crate by_address 1.2.1	https://github.com/mbrubeck/by_address
-@@crate cc 1.11.3	https://github.com/rust-lang/cc-rs
+@@crate cc 1.14.0	https://github.com/rust-lang/cc-rs
 @@crate cfg-if 1.0.5	https://github.com/rust-lang/cfg-if
 @@crate cgl 0.3.2	https://github.com/servo/cgl-rs
 @@crate concurrent-queue 2.5.0	https://github.com/smol-rs/concurrent-queue
@@ -4220,12 +4222,12 @@ limitations under the License.
 @@crate event-listener-strategy 0.5.4	https://github.com/smol-rs/event-listener-strategy
 @@crate event-listener 5.4.2	https://github.com/smol-rs/event-listener
 @@crate fastrand 2.5.0	https://github.com/smol-rs/fastrand
-@@crate find-msvc-tools 0.1.15	https://github.com/rust-lang/cc-rs
+@@crate find-msvc-tools 0.1.18	https://github.com/rust-lang/cc-rs
 @@crate flate2 1.1.11	https://github.com/rust-lang/flate2-rs
 @@crate fnv 1.0.7	https://github.com/servo/rust-fnv
 @@crate fontique 0.12.0	https://github.com/linebender/parley
 @@crate form_urlencoded 1.2.3	https://github.com/servo/rust-url
-@@crate futures-lite 2.6.1	https://github.com/smol-rs/futures-lite
+@@crate futures-lite 2.7.0	https://github.com/smol-rs/futures-lite
 @@crate gethostname 1.1.0	https://codeberg.org/swsnr/gethostname.rs.git
 @@crate hashbrown 0.14.5	https://github.com/rust-lang/hashbrown
 @@crate hashbrown 0.16.1	https://github.com/rust-lang/hashbrown
@@ -4234,7 +4236,7 @@ limitations under the License.
 @@crate htmlparser 0.2.1	https://github.com/jdrouet/htmlparser.git
 @@crate idna 1.1.0	https://github.com/servo/rust-url/
 @@crate idna_adapter 1.2.2	https://github.com/hsivonen/idna_adapter
-@@crate indexmap 2.14.2	https://github.com/indexmap-rs/indexmap
+@@crate indexmap 2.15.0	https://github.com/indexmap-rs/indexmap
 @@crate itertools 0.15.0	https://github.com/rust-itertools/itertools
 @@crate lazy_static 1.5.1	https://github.com/rust-lang-nursery/lazy-static.rs
 @@crate linux-raw-sys 0.12.1	https://github.com/sunfishcode/linux-raw-sys
@@ -4244,7 +4246,7 @@ limitations under the License.
 @@crate muda 0.21.2	https://github.com/tauri-apps/muda
 @@crate num-traits 0.2.19	https://github.com/rust-num/num-traits
 @@crate once_cell 1.21.4	https://github.com/matklad/once_cell
-@@crate ordered-stream 0.2.0	https://github.com/danieldg/ordered-stream
+@@crate ordered-stream 0.2.1	https://github.com/z-galaxy/ordered-stream
 @@crate parking 2.2.1	https://github.com/smol-rs/parking
 @@crate parking_lot 0.12.5	https://github.com/Amanieu/parking_lot
 @@crate parking_lot_core 0.9.12	https://github.com/Amanieu/parking_lot
@@ -4255,39 +4257,39 @@ limitations under the License.
 @@crate piper 0.2.5	https://github.com/smol-rs/piper
 @@crate pkg-config 0.3.34	https://github.com/rust-lang/pkg-config-rs
 @@crate png 0.18.1	https://github.com/image-rs/image-png
-@@crate polling 3.11.0	https://github.com/smol-rs/polling
+@@crate polling 3.12.0	https://github.com/smol-rs/polling
 @@crate pollster 1.0.3	https://github.com/zesterer/pollster
 @@crate rayon-core 1.13.0	https://github.com/rayon-rs/rayon
 @@crate rayon 1.12.0	https://github.com/rayon-rs/rayon
 @@crate rowan 0.17.0	https://github.com/rust-analyzer/rowan
-@@crate roxmltree 0.21.2	https://github.com/RazrFalcon/roxmltree
+@@crate roxmltree 0.21.3	https://github.com/RazrFalcon/roxmltree
 @@crate rustc-hash 1.1.0	https://github.com/rust-lang-nursery/rustc-hash
 @@crate rustc_version 0.4.1	https://github.com/djc/rustc-version-rs
 @@crate rustix 0.38.44	https://github.com/bytecodealliance/rustix
-@@crate rustix 1.1.6	https://github.com/bytecodealliance/rustix
+@@crate rustix 1.1.7	https://github.com/bytecodealliance/rustix
 @@crate scoped-tls-hkt 0.1.5	https://github.com/Diggsey/scoped-tls-hkt
 @@crate scoped-tls 1.0.1	https://github.com/alexcrichton/scoped-tls
 @@crate scopeguard 1.2.0	https://github.com/bluss/scopeguard
-@@crate signal-hook-registry 1.4.8	https://github.com/vorner/signal-hook
+@@crate signal-hook-registry 1.4.9	https://github.com/vorner/signal-hook
 @@crate signal-hook 0.4.6	https://github.com/vorner/signal-hook
 @@crate simplecss 0.2.2	https://github.com/linebender/simplecss
-@@crate smallvec 1.16.6	https://github.com/smallvec/smallvec
+@@crate smallvec 1.16.7	https://github.com/smallvec/smallvec
 @@crate smol_str 0.2.2	https://github.com/rust-analyzer/smol_str
 @@crate smol_str 0.3.7	https://github.com/rust-lang/rust-analyzer/tree/master/lib/smol_str
 @@crate spin_on 0.1.1	https://crates.io/crates/spin_on
 @@crate stable_deref_trait 1.2.1	https://github.com/storyyeller/stable_deref_trait
 @@crate svgtypes 0.16.2	https://github.com/linebender/svgtypes
-@@crate swash 0.2.10	https://github.com/dfrg/swash
+@@crate swash 0.2.11	https://github.com/dfrg/swash
 @@crate tempfile 3.27.0	https://github.com/Stebalien/tempfile
 @@crate ttf-parser 0.25.1	https://github.com/harfbuzz/ttf-parser
 @@crate unicase 2.10.0	https://github.com/seanmonstar/unicase
 @@crate unicode-bidi 0.3.18	https://github.com/servo/unicode-bidi
-@@crate unicode-segmentation 1.13.3	https://github.com/unicode-rs/unicode-segmentation
+@@crate unicode-segmentation 1.14.0	https://github.com/unicode-rs/unicode-segmentation
 @@crate unicode-vo 0.1.0	https://github.com/RazrFalcon/unicode-vo
 @@crate unicode-width 0.2.3	https://github.com/unicode-rs/unicode-width
 @@crate unicode-xid 0.2.6	https://github.com/unicode-rs/unicode-xid
 @@crate url 2.5.9	https://github.com/servo/rust-url
-@@crate uuid 1.29.3	https://github.com/uuid-rs/uuid
+@@crate uuid 1.30.0	https://github.com/uuid-rs/uuid
 @@crate version_check 0.9.5	https://github.com/SergioBenitez/version_check
 @@text
                               Apache License
@@ -4493,7 +4495,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 @@license Apache-2.0	Apache License 2.0
-@@crate hashlink 0.12.2	https://github.com/djc/hashlink
+@@crate hashlink 0.12.3	https://github.com/djc/hashlink
 @@text
                               Apache License
                         Version 2.0, January 2004
@@ -4902,13 +4904,13 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 @@license Apache-2.0	Apache License 2.0
-@@crate block-buffer 0.12.1	https://github.com/RustCrypto/utils
+@@crate block-buffer 0.12.3	https://github.com/RustCrypto/utils
 @@crate const-oid 0.10.3	https://github.com/RustCrypto/formats
-@@crate cpufeatures 0.3.1	https://github.com/RustCrypto/utils
+@@crate cpufeatures 0.3.2	https://github.com/RustCrypto/utils
 @@crate crypto-common 0.2.2	https://github.com/RustCrypto/traits
 @@crate digest 0.11.3	https://github.com/RustCrypto/traits
-@@crate hybrid-array 0.4.15	https://github.com/RustCrypto/hybrid-array
-@@crate sha2 0.11.1	https://github.com/RustCrypto/hashes
+@@crate hybrid-array 0.4.16	https://github.com/RustCrypto/hybrid-array
+@@crate sha2 0.11.3	https://github.com/RustCrypto/hashes
 @@text
                               Apache License
                         Version 2.0, January 2004
@@ -5307,8 +5309,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 @@license Apache-2.0	Apache License 2.0
-@@crate getrandom 0.3.4	https://github.com/rust-random/getrandom
-@@crate getrandom 0.4.3	https://github.com/rust-random/getrandom
+@@crate getrandom 0.4.4	https://github.com/rust-random/getrandom
 @@text
                               Apache License
                         Version 2.0, January 2004
@@ -6543,7 +6544,9 @@ limitations under the License.
 @@license Apache-2.0	Apache License 2.0
 @@crate font-types 0.12.7	https://github.com/googlefonts/fontations
 @@crate read-fonts 0.41.0	https://github.com/googlefonts/fontations
+@@crate read-fonts 0.47.0	https://github.com/googlefonts/fontations
 @@crate skrifa 0.44.0	https://github.com/googlefonts/fontations
+@@crate skrifa 0.50.0	https://github.com/googlefonts/fontations
 @@text
 Apache License
 
@@ -7727,31 +7730,31 @@ limitations under the License.
 @@crate ab_glyph 0.2.33	https://github.com/alexheretic/ab-glyph
 @@crate ab_glyph_rasterizer 0.1.10	https://github.com/alexheretic/ab-glyph
 @@crate accesskit 0.25.2	https://github.com/AccessKit/accesskit
-@@crate accesskit_atspi_common 0.21.1	https://github.com/AccessKit/accesskit
-@@crate accesskit_consumer 0.39.2	https://github.com/AccessKit/accesskit
-@@crate accesskit_macos 0.27.2	https://github.com/AccessKit/accesskit
-@@crate accesskit_unix 0.24.1	https://github.com/AccessKit/accesskit
-@@crate accesskit_windows 0.35.2	https://github.com/AccessKit/accesskit
-@@crate accesskit_winit 0.34.2	https://github.com/AccessKit/accesskit
-@@crate allocator-api2 0.2.21	https://github.com/zakarumych/allocator-api2
+@@crate accesskit_atspi_common 0.21.2	https://github.com/AccessKit/accesskit
+@@crate accesskit_consumer 0.39.3	https://github.com/AccessKit/accesskit
+@@crate accesskit_macos 0.27.3	https://github.com/AccessKit/accesskit
+@@crate accesskit_unix 0.24.2	https://github.com/AccessKit/accesskit
+@@crate accesskit_windows 0.35.3	https://github.com/AccessKit/accesskit
+@@crate accesskit_winit 0.34.3	https://github.com/AccessKit/accesskit
+@@crate allocator-api2 0.2.22	https://github.com/zakarumych/allocator-api2
 @@crate arboard 3.7.0	https://github.com/1Password/arboard
 @@crate async-trait 0.1.92	https://github.com/dtolnay/async-trait
 @@crate const-field-offset-macro 0.2.1	https://github.com/slint-ui/slint
 @@crate const-field-offset 0.2.1	https://github.com/slint-ui/slint
-@@crate constant_time_eq 0.6.1	https://codeberg.org/cesarb/constant_time_eq
+@@crate constant_time_eq 0.6.2	https://codeberg.org/cesarb/constant_time_eq
 @@crate directories 6.0.0	https://github.com/soc/directories-rs
 @@crate dirs-sys 0.5.0	https://github.com/dirs-dev/dirs-sys-rs
 @@crate dispatch2 0.3.1	https://github.com/madsmtm/objc2
 @@crate fdeflate 0.3.7	https://github.com/image-rs/fdeflate
 @@crate femtovg 0.28.0	https://github.com/femtovg/femtovg
-@@crate field-offset 0.3.6	https://github.com/Diggsey/rust-field-offset
+@@crate field-offset 0.3.7	https://github.com/Diggsey/rust-field-offset
 @@crate gl_generator 0.14.0	https://github.com/brendanzab/gl-rs/
 @@crate image-webp 0.2.5	https://github.com/image-rs/image-webp
 @@crate image 0.25.10	https://github.com/image-rs/image
 @@crate itoa 1.0.19	https://github.com/dtolnay/itoa
 @@crate khronos_api 3.1.0	https://github.com/brendanzab/gl-rs/
 @@crate krilla 0.8.2	https://github.com/LaurenzV/krilla
-@@crate libc 0.2.191	https://github.com/rust-lang/libc
+@@crate libc 0.2.192	https://github.com/rust-lang/libc
 @@crate linebender_resource_handle 0.1.1	https://github.com/linebender/raw_resource_handle
 @@crate lyon_algorithms 1.0.22	https://github.com/nical/lyon
 @@crate lyon_extra 1.1.0	https://github.com/nical/lyon
@@ -7779,7 +7782,7 @@ limitations under the License.
 @@crate quote 1.0.47	https://github.com/dtolnay/quote
 @@crate raw-window-handle 0.6.2	https://github.com/rust-windowing/raw-window-handle
 @@crate resvg 0.49.0	https://github.com/linebender/resvg
-@@crate rustc-hash 2.1.3	https://github.com/rust-lang/rustc-hash
+@@crate rustc-hash 2.1.5	https://github.com/rust-lang/rustc-hash
 @@crate rustversion 1.0.23	https://github.com/dtolnay/rustversion
 @@crate ryu 1.0.23	https://github.com/dtolnay/ryu
 @@crate semver 1.0.28	https://github.com/dtolnay/semver
@@ -7794,9 +7797,9 @@ limitations under the License.
 @@crate syn 2.0.119	https://github.com/dtolnay/syn
 @@crate syn 3.0.10	https://github.com/dtolnay/syn
 @@crate thiserror-impl 1.0.69	https://github.com/dtolnay/thiserror
-@@crate thiserror-impl 2.0.21	https://github.com/dtolnay/thiserror
+@@crate thiserror-impl 2.0.24	https://github.com/dtolnay/thiserror
 @@crate thiserror 1.0.69	https://github.com/dtolnay/thiserror
-@@crate thiserror 2.0.21	https://github.com/dtolnay/thiserror
+@@crate thiserror 2.0.24	https://github.com/dtolnay/thiserror
 @@crate time-core 0.1.9	https://github.com/time-rs/time
 @@crate time-macros 0.2.32	https://github.com/time-rs/time
 @@crate time 0.3.55	https://github.com/time-rs/time
@@ -7807,7 +7810,7 @@ limitations under the License.
 @@crate usvg 0.49.0	https://github.com/linebender/resvg
 @@crate vtable-macro 0.5.1	https://github.com/slint-ui/slint
 @@crate vtable 0.5.1	https://github.com/slint-ui/slint
-@@crate xmp-writer 0.3.3	https://github.com/typst/xmp-writer
+@@crate xmp-writer 0.3.4	https://github.com/typst/xmp-writer
 @@text
 Apache License
 Version 2.0, January 2004
@@ -7884,7 +7887,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 @@license Apache-2.0	Apache License 2.0
-@@crate chrono 0.4.45	https://github.com/chronotope/chrono
+@@crate chrono 0.4.46	https://github.com/chronotope/chrono
 @@text
 Rust-chrono is dual-licensed under The MIT License [1] and
 Apache 2.0 License [2]. Copyright (c) 2014--2026, Kang Seonghoon and
@@ -8310,7 +8313,7 @@ ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 @@license BSL-1.0	Boost Software License 1.0
-@@crate clipboard-win 5.4.3	https://github.com/DoumanAsh/clipboard-win
+@@crate clipboard-win 5.5.0	https://github.com/DoumanAsh/clipboard-win
 @@text
 Boost Software License - Version 1.0 - August 17th, 2003
 
@@ -8392,8 +8395,8 @@ The `cfg_aliases!` macro uses a lot of the code from [`tectonic_cfg_support::tar
 ---
 
 @@license MIT	MIT License
-@@crate libsqlite3-sys 0.40.0	https://github.com/rusqlite/rusqlite
-@@crate rusqlite 0.43.0	https://github.com/rusqlite/rusqlite
+@@crate libsqlite3-sys 0.41.0	https://github.com/rusqlite/rusqlite
+@@crate rusqlite 0.44.0	https://github.com/rusqlite/rusqlite
 @@text
 Copyright (c) 2014 The rusqlite developers
 
@@ -8614,9 +8617,9 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 
 @@license MIT	MIT License
-@@crate tracing-attributes 0.1.31	https://github.com/tokio-rs/tracing
-@@crate tracing-core 0.1.36	https://github.com/tokio-rs/tracing
-@@crate tracing 0.1.44	https://github.com/tokio-rs/tracing
+@@crate tracing-attributes 0.1.32	https://github.com/tokio-rs/tracing
+@@crate tracing-core 0.1.37	https://github.com/tokio-rs/tracing
+@@crate tracing 0.1.45	https://github.com/tokio-rs/tracing
 @@text
 Copyright (c) 2019 Tokio Contributors
 
@@ -8739,7 +8742,7 @@ THE SOFTWARE.
 
 @@license MIT	MIT License
 @@crate calloop-wayland-source 0.3.0	https://github.com/smithay/calloop-wayland-source
-@@crate calloop-wayland-source 0.4.1	https://github.com/smithay/calloop-wayland-source
+@@crate calloop-wayland-source 0.4.2	https://github.com/smithay/calloop-wayland-source
 @@text
 Copyright (c) 2023 Kirill Chibisov
 
@@ -9092,7 +9095,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 @@license MIT	MIT License
-@@crate xcursor 0.3.11	https://github.com/esposm03/xcursor-rs
+@@crate xcursor 0.3.12	https://github.com/esposm03/xcursor-rs
 @@text
 MIT License
 
@@ -9304,8 +9307,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 @@license MIT	MIT License
-@@crate tracing-core 0.1.36	https://github.com/tokio-rs/tracing
-@@crate zip 9.8.2	https://github.com/zip-rs/zip2
+@@crate tracing-core 0.1.37	https://github.com/tokio-rs/tracing
+@@crate zip 9.9.0	https://github.com/zip-rs/zip2
 @@text
 The MIT License (MIT)
 
@@ -9410,7 +9413,7 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 @@crate byteorder-lite 0.1.0	https://github.com/image-rs/byteorder-lite
 @@crate csv-core 0.1.13	https://github.com/BurntSushi/rust-csv
 @@crate csv 1.4.0	https://github.com/BurntSushi/rust-csv
-@@crate memchr 2.8.3	https://github.com/BurntSushi/memchr
+@@crate memchr 2.8.4	https://github.com/BurntSushi/memchr
 @@text
 The MIT License (MIT)
 
@@ -9435,7 +9438,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 @@license MIT	MIT License
-@@crate nix 0.32.0	https://github.com/nix-rust/nix
+@@crate nix 0.31.4	https://github.com/nix-rust/nix
 @@text
 The MIT License (MIT)
 
@@ -10479,7 +10482,7 @@ Portions of ICU4X may have been adapted from ICU4C and/or ICU4J.
 ICU 1.8.1 to ICU 57.1 © 1995-2016 International Business Machines Corporation and others.
 
 @@license Zlib	zlib License
-@@crate zlib-rs 0.6.8	https://github.com/trifectatechfoundation/zlib-rs
+@@crate zlib-rs 0.6.10	https://github.com/trifectatechfoundation/zlib-rs
 @@text
 (C) 2024 Trifecta Tech Foundation 
 

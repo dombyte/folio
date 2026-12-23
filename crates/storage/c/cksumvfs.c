@@ -1,4 +1,4 @@
-/* Vendored from https://sqlite.org/src/raw/ext/misc/cksumvfs.c?ci=version-3.54.1, unchanged below this line. Public domain. */
+/* Vendored from SQLite version-3.55.0, https://raw.githubusercontent.com/sqlite/sqlite/version-3.55.0/ext/misc/cksumvfs.c, unchanged below this line. Public domain. */
 /*
 ** 2020-04-20
 **
@@ -286,6 +286,32 @@ static const sqlite3_io_methods cksm_io_methods = {
   cksmShmLock,                    /* xShmLock */
   cksmShmBarrier,                 /* xShmBarrier */
   cksmShmUnmap,                   /* xShmUnmap */
+  cksmFetch,                      /* xFetch */
+  cksmUnfetch                     /* xUnfetch */
+};
+
+/* Methods for a file whose underlying VFS has no shared-memory methods.
+** Leaving xShmMap NULL tells SQLite not to use WAL mode on this file,
+** just as it would for the underlying VFS.
+*/
+static const sqlite3_io_methods cksm_noshm_io_methods = {
+  3,                              /* iVersion */
+  cksmClose,                      /* xClose */
+  cksmRead,                       /* xRead */
+  cksmWrite,                      /* xWrite */
+  cksmTruncate,                   /* xTruncate */
+  cksmSync,                       /* xSync */
+  cksmFileSize,                   /* xFileSize */
+  cksmLock,                       /* xLock */
+  cksmUnlock,                     /* xUnlock */
+  cksmCheckReservedLock,          /* xCheckReservedLock */
+  cksmFileControl,                /* xFileControl */
+  cksmSectorSize,                 /* xSectorSize */
+  cksmDeviceCharacteristics,      /* xDeviceCharacteristics */
+  0,                              /* xShmMap */
+  0,                              /* xShmLock */
+  0,                              /* xShmBarrier */
+  0,                              /* xShmUnmap */
   cksmFetch,                      /* xFetch */
   cksmUnfetch                     /* xUnfetch */
 };
@@ -681,6 +707,9 @@ static int cksmOpen(
   pFile->pMethods = &cksm_io_methods;
   rc = pSubVfs->xOpen(pSubVfs, zName, pSubFile, flags, pOutFlags);
   if( rc ) goto cksm_open_done;
+  if( pSubFile->pMethods->iVersion<2 || pSubFile->pMethods->xShmMap==0 ){
+    pFile->pMethods = &cksm_noshm_io_methods;
+  }
   p->zFName = zName;
 cksm_open_done:
   if( rc ) pFile->pMethods = 0;

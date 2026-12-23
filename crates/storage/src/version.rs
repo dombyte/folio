@@ -108,7 +108,7 @@ impl Db {
     /// stop every version, so a database that is otherwise sound is rewritten without it.
     pub(crate) fn copy_to(&self, dest: &Path) -> Result<(), Error> {
         let failed = match write_copy(&self.conn, dest) {
-            Err(Error::Sqlite(e)) if e.sqlite_error().is_some_and(|c| c.extended_code == rusqlite::ffi::SQLITE_IOERR_DATA) => e,
+            Err(Error::Sqlite(e)) if e.sqlite_error().is_some_and(|c| c.extended_code.get() == rusqlite::ffi::SQLITE_IOERR_DATA) => e,
             done => return done,
         };
         let sound = full_check(&self.conn).is_ok();
