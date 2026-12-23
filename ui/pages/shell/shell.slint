@@ -25,7 +25,7 @@ import { Overview, OverviewState } from "../overview/state.slint";
 import { SettingsPage } from "../settings/page.slint";
 import { LicenseList, LicenseText, RestoreVersionDialog, RemoveMirrorQuestion, ExportZipDialog, ProfileDialog } from "../settings/dialogs.slint";
 import { Settings, SettingsDialog, SettingsSection } from "../settings/state.slint";
-import { HintLayer, Theme, Icons, Body, Title, Button, ButtonKind, NavItem, NavGroup, NavBrand, NoticeBar, NavTip, NavTipBubble, Tone, StatusChip, Dialog, ToastBar, KeyReturn } from "../../design/index.slint";
+import { HintLayer, Theme, Icons, Body, Title, Button, ButtonKind, NavItem, NavGroup, NavBrand, NoticeBar, NavTip, NavTipBubble, Tone, StatusChip, Dialog, ToastBar, KeyReturn, Layers } from "../../design/index.slint";
 import { Gate } from "../gate/state.slint";
 import { Main, Page, NoticeKind, Notice, FullCheckState, ToastKind, Toast } from "state.slint";
 import { TransactionsPage } from "../transactions/page.slint";
@@ -231,7 +231,7 @@ component Content inherits Rectangle {
                 alignment: center;
                 HorizontalLayout {
                     spacing: Theme.space-s;
-                    if Main.page == Page.transactions && !root.narrow: Button {
+                    if Main.page == Page.transactions: Button {
                         property <bool> fits: Transactions.total <= Transactions.print-limit;
                         icon: Icons.printer;
                         label: @tr("Print");
@@ -240,9 +240,10 @@ component Content inherits Rectangle {
                         enabled: Transactions.total > 0 && self.fits;
                         clicked => { Transactions.asked = PlainExport.print; }
                     }
-                    if Main.page == Page.transactions && !root.narrow: Button {
+                    if Main.page == Page.transactions: Button {
                         icon: Icons.download;
-                        text: @tr("Export");
+                        text: root.narrow ? "" : @tr("Export");
+                        label: @tr("Export");
                         kind: secondary;
                         enabled: Transactions.total > 0;
                         clicked => { Transactions.asked = PlainExport.csv; }
@@ -346,47 +347,77 @@ export component MainWindow inherits TouchArea {
     property <Page> page: Main.page;
     property <bool> drawer: Main.drawer;
     changed notices => {
-        if self.notices < self.seen { keys.focus(); }
+        if self.notices < self.seen { root.home(); }
         self.seen = self.notices;
     }
-    changed page => { keys.focus(); }
-    changed drawer => { keys.focus(); }
-    changed narrow => { keys.focus(); }
+    changed page => { root.home(); }
+    changed drawer => { root.home(); }
+    changed narrow => { root.home(); }
     property <length> list-width: root.width - (root.narrow ? 0 : root.mini ? Theme.nav-mini : Theme.nav);
     // The details over the page, where there is no room beside the list.
     property <bool> details: Main.page == Page.transactions && Detail.loaded && root.list-width < Theme.break-detail;
     property <bool> asking: Detail.question != Question.none;
     property <bool> dropping: Editor.open && Editor.asking;
-    changed dropping => { keys.focus(); }
+    changed dropping => {
+        if !self.dropping { root.home(); }
+    }
     property <bool> day: Main.page == Page.calendar && Agenda.day-open;
-    changed day => { keys.focus(); }
+    changed day => {
+        if !self.day { root.home(); }
+    }
     property <bool> exporting: (Main.page == Page.transactions && Transactions.asked != PlainExport.none)
         || (Main.page == Page.reports && Reports.asked != PlainExport.none);
     // The dialog takes the keyboard itself; it comes back when it closes.
     changed exporting => {
-        if !self.exporting { keys.focus(); }
+        if !self.exporting { root.home(); }
     }
     // A dialog over the page, which keeps the shortcuts of the page away.
     property <bool> asked: Accounts.dialog != AccountDialog.none || Categories.dialog != CategoryDialog.none
         || Settings.dialog != SettingsDialog.none || Importer.doomed != "" || Importer.rolling != "" || Budgets.open || Goals.dialog != GoalDialog.none || Contracts.dialog != ContractDialog.none
         || Overview.configuring >= 0;
     changed asked => {
-        if !self.asked { keys.focus(); }
+        if !self.asked { root.home(); }
     }
     property <int> license: Settings.license;
-    changed license => { keys.focus(); }
+    changed license => { root.home(); }
     property <bool> editing: Editor.open;
     changed editing => {
-        if !self.editing { keys.focus(); }
+        if !self.editing { root.home(); }
     }
     property <int> wanted: Main.keys-wanted + KeyReturn.wanted;
-    changed details => { keys.focus(); }
-    changed asking => { keys.focus(); }
-    changed wanted => { keys.focus(); }
+    changed details => {
+        if !self.details { root.home(); }
+    }
+    changed asking => {
+        if !self.asking { root.home(); }
+    }
+    changed wanted => { root.home(); }
     // A focused "Undo" goes away with its message.
     property <bool> orphaned: message.focused && !Main.toast.undo;
     changed orphaned => {
-        if self.orphaned { keys.focus(); }
+        if self.orphaned { root.home(); }
+    }
+
+    // The layer on top: 5 a question, 4 the editor, 3 the day, 2 the details, 1 other dialogs, 6 a license
+    // text, which replaces the list without a change of layer otherwise.
+    property <int> top: root.asking || root.dropping ? 5
+        : root.editing ? 4
+        : root.asked ? (Settings.dialog == SettingsDialog.licenses && Settings.license >= 0 ? 6 : 1)
+        : root.exporting ? 1
+        : root.day ? 3
+        : root.details ? 2
+        : 0;
+    changed top => { Layers.top = self.top; }
+    // A layer over the page keeps the keyboard; the page has it only without one.
+    function home() {
+        Layers.top = root.top;
+        if root.top != 0 {
+            Layers.refocus += 1;
+            // Only forms and the editor have such a field; under another layer it must not ask.
+            if root.top == 1 || root.top == 4 { Layers.field += 1; }
+        } else {
+            keys.focus();
+        }
     }
 
     keys := FocusScope {
@@ -507,16 +538,17 @@ export component MainWindow inherits TouchArea {
             drawer: true;
         }
         if root.details: Dialog {
+            layer: 2;
             dismissed => { Detail.close(); }
             DetailView { }
         }
-        if root.day: DayDialog { }
-        if root.asking && Detail.question != Question.reverse && Detail.question != Question.undo-reversal: QuestionDialog { }
-        if Detail.question == Question.reverse || Detail.question == Question.undo-reversal: ReversalQuestion { }
+        if root.day: DayDialog { layer: 3; }
+        if root.asking && Detail.question != Question.reverse && Detail.question != Question.undo-reversal: QuestionDialog { layer: 5; }
+        if Detail.question == Question.reverse || Detail.question == Question.undo-reversal: ReversalQuestion { layer: 5; }
         if root.exporting && Main.page == Page.transactions: ExportDialog { }
         if root.exporting && Main.page == Page.reports: ReportExport { }
-        if Editor.open: EditorDialog { }
-        if Editor.open && Editor.asking: DropFilesQuestion { }
+        if Editor.open: EditorDialog { layer: 4; }
+        if Editor.open && Editor.asking: DropFilesQuestion { layer: 5; }
         if Accounts.dialog == AccountDialog.form: AccountForm { }
         if Accounts.dialog == AccountDialog.archive || Accounts.dialog == AccountDialog.delete: AccountQuestion { }
         if Categories.dialog == CategoryDialog.form: CategoryForm { }
@@ -536,7 +568,7 @@ export component MainWindow inherits TouchArea {
         if Settings.dialog == SettingsDialog.export-zip: ExportZipDialog { }
         if Settings.dialog == SettingsDialog.profile: ProfileDialog { }
         if Settings.dialog == SettingsDialog.licenses && Settings.license < 0: LicenseList { }
-        if Settings.dialog == SettingsDialog.licenses && Settings.license >= 0: LicenseText { }
+        if Settings.dialog == SettingsDialog.licenses && Settings.license >= 0: LicenseText { layer: 6; }
         message := Message {
             visible: Main.toast.kind != ToastKind.none;
             width: min(self.preferred-width, root.width - 2 * Theme.space-m);

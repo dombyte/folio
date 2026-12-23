@@ -4,11 +4,53 @@ import { ButtonKind, Button } from "button.slint";
 import { Icons } from "icons.slint";
 import { Body, Caption, Title } from "text.slint";
 import { Theme } from "tokens.slint";
+import { Layers } from "layers.slint";
+
+// One end of a dialog's tab order: it hands the keyboard to the other end, so it never reaches the page behind.
+// There is one before and one after the content.
+export component Edge inherits FocusScope {
+    in property <bool> last;
+    in property <int> layer: 1;
+    property <bool> active: !self.last && Layers.top == self.layer;
+    property <int> refocus: Layers.refocus;
+    callback wrap();
+    width: 0;
+    height: 0;
+    focus-on-click: false;
+    init => {
+        if self.active { self.focus(); }
+    }
+    changed active => {
+        if self.active { self.focus(); }
+    }
+    changed refocus => {
+        if self.active { self.focus(); }
+    }
+    // Reached by Tab from the content.
+    focus-gained(reason) => {
+        if reason == FocusReason.tab-navigation { root.wrap(); }
+    }
+    // A step outwards from here goes to the other end instead.
+    key-pressed(event) => {
+        if event.text == (root.last ? Key.Tab : Key.Backtab) {
+            root.wrap();
+            return accept;
+        }
+        reject
+    }
+}
 
 /// A card over a dimmed window. A click beside it asks to be dismissed.
 export component Dialog inherits Rectangle {
+    // Where it lies among the layers, see `Layers`.
+    in property <int> layer: 1;
     callback dismissed();
     background: Theme.scrim;
+    // Takes the keyboard from the page; a field with `autofocus` takes it from here.
+    first := Edge {
+        layer: root.layer;
+        wrap => { last.focus(); }
+    }
     TouchArea {
         clicked => { root.dismissed(); }
         // Nothing underneath scrolls.
@@ -37,6 +79,10 @@ export component Dialog inherits Rectangle {
             }
         }
     }
+    last := Edge {
+        last: true;
+        wrap => { first.focus(); }
+    }
 }
 
 /// A question before something happens: title, text, what the page adds, then the two buttons.
@@ -63,7 +109,9 @@ export component ConfirmDialog inherits Dialog {
     }
 }
 
+/// A card with a title, a close button and a footer, for input.
 export component FormDialog inherits Rectangle {
+    in property <int> layer: 1;
     in property <string> title;
     in property <string> hint;
     in property <length> across: Theme.dialog;
@@ -88,8 +136,13 @@ export component FormDialog inherits Rectangle {
     out property <bool> slim: root.width < root.across + 2 * Theme.space-m;
     property <bool> floating: root.anchored && !root.slim;
     background: root.floating ? transparent : Theme.scrim;
+    first := Edge {
+        layer: root.layer;
+        wrap => { last.focus(); }
+    }
     TouchArea {
-        clicked => { root.dismissed(); }
+        // Only a popover closes this way: a stray click must not discard what a form holds.
+        clicked => { if root.anchored { root.dismissed(); } }
         scroll-event => { accept }
     }
     Shadowed {
@@ -163,5 +216,9 @@ export component FormDialog inherits Rectangle {
                 Button { text: root.save-text; kind: root.danger ? ButtonKind.danger : ButtonKind.primary; enabled: root.save-enabled; clicked => { root.save(); } }
             }
         }
+    }
+    last := Edge {
+        last: true;
+        wrap => { first.focus(); }
     }
 }

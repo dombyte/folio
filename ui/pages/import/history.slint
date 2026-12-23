@@ -1,4 +1,4 @@
-import { Theme, Icons, Body, Button, ButtonKind, RowList, ListRow, EmptyState, FormDialog } from "../../design/index.slint";
+import { Theme, Icons, Button, ButtonKind, RowList, ListRow, EmptyState, ConfirmDialog } from "../../design/index.slint";
 import { Importer } from "state.slint";
 
 export component HistoryList inherits VerticalLayout {
@@ -36,16 +36,12 @@ export component HistoryList inherits VerticalLayout {
     }
 }
 
-export component RollBackQuestion inherits FormDialog {
+export component RollBackQuestion inherits ConfirmDialog {
     title: @tr("Undo this import?");
-    save-text: @tr("Undo import");
-    save-enabled: !Importer.saving;
+    text: @tr("The {n} transaction from {0} is removed. A safety version is saved first, so you can still go back." | "The {n} transactions from {0} are removed. A safety version is saved first, so you can still go back." % Importer.rolling-live, Importer.rolling);
+    confirm-text: @tr("Undo import");
+    confirm-enabled: !Importer.saving;
     danger: true;
     dismissed => { Importer.keep(); }
-    save => { Importer.roll-back(); }
-    Body {
-        text: @tr("The {n} transaction from {0} is removed. A safety version is saved first, so you can still go back." | "The {n} transactions from {0} are removed. A safety version is saved first, so you can still go back." % Importer.rolling-live, Importer.rolling);
-        wrap: word-wrap;
-        min-width: 0;
-    }
+    confirmed => { Importer.roll-back(); }
 }

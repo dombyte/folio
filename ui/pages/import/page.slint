@@ -218,7 +218,7 @@ component Category inherits HorizontalLayout {
         current: root.tx.category;
         picked(index) => { Importer.pick-category(root.tx.index, index); }
     }
-    MenuButton {
+    if root.tx.category != 0 || root.tx.transfer != "": MenuButton {
         label: @tr("More for {}", root.tx.title);
         icon: Icons.more;
         fixed: [@tr("Rule from this row")];

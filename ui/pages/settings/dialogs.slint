@@ -1,25 +1,25 @@
 import { Words } from "../shared/words.slint";
-import { Theme, Caption, Body, Title, Button, ButtonKind, Switch, Dialog, FormDialog, ReaderDialog, Icons } from "../../design/index.slint";
+import { Theme, Caption, Body, Title, Button, ButtonKind, Switch, Dialog, ConfirmDialog, FormDialog, ReaderDialog, Icons } from "../../design/index.slint";
 import { Problem } from "../gate/shared.slint";
 import { Main } from "../shell/state.slint";
 import { Settings, SettingsDialog } from "state.slint";
 
-export component RestoreVersionDialog inherits FormDialog {
+export component RestoreVersionDialog inherits ConfirmDialog {
     title: @tr("Go back to this version?");
-    hint: @tr("The workspace returns to its state of {}. The current state is kept as a version of its own.", Settings.target);
-    save-text: @tr("Restore");
-    save-enabled: !Settings.saving;
+    text: @tr("The workspace returns to its state of {}. The current state is kept as a version of its own.", Settings.target);
+    confirm-text: @tr("Restore");
+    confirm-enabled: !Settings.saving;
     dismissed => { Settings.cancel(); }
-    save => { Settings.restore-version(); }
+    confirmed => { Settings.restore-version(); }
     Problem { }
 }
 
-export component RemoveMirrorQuestion inherits FormDialog {
+export component RemoveMirrorQuestion inherits ConfirmDialog {
     title: @tr("Remove the second location?");
-    save-text: @tr("Remove");
+    text: @tr("No more backups are written there. The existing ones stay.");
+    confirm-text: @tr("Remove");
     dismissed => { Settings.cancel(); }
-    save => { Settings.remove-mirror(); }
-    Body { text: @tr("No more backups are written there. The existing ones stay."); min-width: 0; }
+    confirmed => { Settings.remove-mirror(); }
 }
 
 export component ExportZipDialog inherits FormDialog {

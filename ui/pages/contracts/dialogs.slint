@@ -1,4 +1,4 @@
-import { Theme, Icons, Body, Button, ButtonKind, FormDialog, Field, AmountField, Segmented, SelectMenu, Switch, Labelled, LabelledMenu, DateField, Lead, } from "../../design/index.slint";
+import { Theme, Icons, Body, Button, ButtonKind, FormDialog, ConfirmDialog, Field, AmountField, Segmented, SelectMenu, Switch, Labelled, LabelledMenu, DateField, Lead, } from "../../design/index.slint";
 import { Contracts, PickedDate } from "state.slint";
 
 component Day inherits Labelled {
@@ -121,12 +121,12 @@ export component ContractForm inherits FormDialog {
     }
 }
 
-export component ContractQuestion inherits FormDialog {
+export component ContractQuestion inherits ConfirmDialog {
     title: @tr("Delete “{}”?", Contracts.target-name);
-    save-text: @tr("Delete");
-    save-enabled: !Contracts.saving;
+    text: @tr("The item and its contract terms are deleted. Recorded transactions stay.") + " " + @tr("This cannot be undone.");
+    confirm-text: @tr("Delete");
+    confirm-enabled: !Contracts.saving;
     danger: true;
     dismissed => { Contracts.cancel(); }
-    save => { Contracts.delete(); }
-    Body { text: @tr("The item and its contract terms are deleted. Recorded transactions stay."); wrap: word-wrap; min-width: 0; }
+    confirmed => { Contracts.delete(); }
 }

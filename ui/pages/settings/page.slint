@@ -1,4 +1,4 @@
-import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll } from "../../design/index.slint";
+import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll, LoadFailed } from "../../design/index.slint";
 import { Gate } from "../gate/state.slint";
 import { Main } from "../shell/state.slint";
 import { Settings, SettingsSection, SettingsDialog, DataCheck, BackupsState } from "state.slint";
@@ -108,7 +108,10 @@ component Backups inherits VerticalLayout {
     }
     Hint { text: @tr("Folio saves a version of the workspace after changes: daily, on exit and before risky actions such as an import. It keeps up to 7 from the last 24 hours, one per day for the last week, and always the newest. A version saved before a risky action stays for at least 24 hours. Versions are not a backup; they are stored inside the workspace folder."); }
     if Settings.backups-state == BackupsState.loading: HorizontalLayout { alignment: center; Spinner { } }
-    if Settings.backups-state == BackupsState.failed && Settings.error != "": Body { text: @tr("The action failed: {}", Settings.error); color: Theme.neg; min-width: 0; }
+    if Settings.backups-state == BackupsState.failed: LoadFailed {
+        error: Settings.error;
+        retry => { Settings.show-backups(); }
+    }
     if Settings.backups-state == BackupsState.ready: VerticalLayout {
         spacing: Theme.space-s;
         HorizontalLayout {
@@ -232,7 +235,7 @@ component Shortcuts inherits SettingCard {
         { text: @tr("Undo"), keys: [root.ctrl, "Z"] },
         { text: @tr("Redo"), keys: [root.ctrl, "Y"] },
         { text: @tr("Redo"), keys: [root.ctrl, @tr("Shift"), "Z"] },
-        { text: @tr("Save the dialog"), keys: [@tr("Enter")] },
+        { text: @tr("Save a form"), keys: [@tr("Enter")] },
         { text: @tr("Save a transaction"), keys: [root.ctrl, @tr("Enter")] },
         { text: @tr("Close the dialog"), keys: [@tr("Esc")] },
     ]: SettingRow {

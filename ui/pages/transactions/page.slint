@@ -4,7 +4,7 @@ import { RowKind, TxRow } from "../shared/types.slint";
 import { PeriodNames } from "../shared/periods.slint";
 import {
     Theme, Icons, Body, Button, ButtonKind, Card, LinkButton, Spinner, MenuButton, Badge, Tone, ListView, SearchField, Totals,
-    DayHead, TxLine, TxNote, SkeletonLine, FloatingButton, Dates, PeriodButton, CategoryIcons, } from "../../design/index.slint";
+    DayHead, TxLine, TxNote, SkeletonLine, FloatingButton, Dates, PeriodButton, CategoryIcons, LoadFailed, } from "../../design/index.slint";
 import { Main, ToastKind, Page } from "../shell/state.slint";
 import { Transactions, ListState, Detail } from "state.slint";
 import { DetailView } from "detail.slint";
@@ -295,10 +295,9 @@ export component TransactionsPage inherits VerticalLayout {
             title: @tr("No transactions yet");
             text: @tr("Your transactions will show here.");
         }
-        if Transactions.state == ListState.failed: Empty {
-            icon: Icons.alert;
-            title: @tr("The transactions could not be read.");
-            text: Transactions.error;
+        if Transactions.state == ListState.failed: LoadFailed {
+            error: Transactions.error;
+            retry => { Transactions.shown(); }
         }
     }
 }

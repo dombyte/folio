@@ -42,7 +42,7 @@ export component EditorDialog inherits FormDialog {
         sign: Editor.entry-kind == 2 ? 0 : Editor.entry-kind == 1 ? 1 : 2;
         edited => { Editor.typed(); }
         accepted => { root.submit(); }
-        init => { self.take-focus(); }
+        autofocus: true;
     }
     HorizontalLayout {
         spacing: Theme.space-s;

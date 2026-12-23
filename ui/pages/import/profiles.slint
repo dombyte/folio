@@ -1,6 +1,6 @@
 import {
     Theme, Icons, Body, Caption, Title, Button, ButtonKind, Card, Callout, Tone, Field, SelectMenu, MenuButton, Labelled, RowList, ListRow,
-    EmptyState, SampleTable, PreviewRow, RuleBox, StatusChip, FormDialog, FileRow, Switch,
+    EmptyState, SampleTable, PreviewRow, RuleBox, StatusChip, FormDialog, ConfirmDialog, FileRow, Switch,
 } from "../../design/index.slint";
 import { Importer, ProfileEditor, ProfileChoice, RuleRow } from "state.slint";
 
@@ -366,12 +366,12 @@ export component ProfileEditorPage inherits VerticalLayout {
     Rules { narrow: root.narrow; profile: root.profile; }
 }
 
-export component ProfileQuestion inherits FormDialog {
+export component ProfileQuestion inherits ConfirmDialog {
     title: @tr("Delete bank profile “{}”?", Importer.doomed);
-    save-text: @tr("Delete");
-    save-enabled: !Importer.saving;
+    text: @tr("The profile and its rules are deleted. Transactions stay unchanged.") + " " + @tr("This cannot be undone.");
+    confirm-text: @tr("Delete");
+    confirm-enabled: !Importer.saving;
     danger: true;
     dismissed => { Importer.keep(); }
-    save => { Importer.delete-profile(); }
-    Body { text: @tr("The profile and its rules are deleted. Transactions stay unchanged."); min-width: 0; }
+    confirmed => { Importer.delete-profile(); }
 }

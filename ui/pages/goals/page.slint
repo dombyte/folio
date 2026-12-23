@@ -1,4 +1,4 @@
-import { Theme, Icons, Body, Caption, Button, ButtonKind, Spinner, RowList, EmptyState, FormDialog, Field, AmountField, Segmented, SelectMenu, Labelled, DateField, GoalCard, LoadFailed } from "../../design/index.slint";
+import { Theme, Icons, Body, Caption, Button, ButtonKind, Spinner, RowList, EmptyState, FormDialog, ConfirmDialog, Field, AmountField, Segmented, SelectMenu, Labelled, DateField, GoalCard, LoadFailed } from "../../design/index.slint";
 import { Goals, GoalsState, GoalDialog, Goal } from "state.slint";
 
 component Tile inherits GoalCard {
@@ -140,12 +140,12 @@ export component GoalForm inherits FormDialog {
     }
 }
 
-export component GoalQuestion inherits FormDialog {
+export component GoalQuestion inherits ConfirmDialog {
     title: @tr("Delete savings goal “{}”?", Goals.target-name);
-    save-text: @tr("Delete");
-    save-enabled: !Goals.saving;
+    text: @tr("Only the goal is deleted. Accounts and transactions stay unchanged.") + " " + @tr("This cannot be undone.");
+    confirm-text: @tr("Delete");
+    confirm-enabled: !Goals.saving;
     danger: true;
     dismissed => { Goals.cancel(); }
-    save => { Goals.delete(); }
-    Body { text: @tr("Only the goal is deleted. Accounts and transactions stay unchanged."); wrap: word-wrap; min-width: 0; }
+    confirmed => { Goals.delete(); }
 }

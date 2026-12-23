@@ -8,17 +8,38 @@ export component Back inherits HorizontalLayout {
     Button { text: root.text; kind: ghost; enabled: !Gate.busy; clicked => { root.clicked(); } }
 }
 
+/// The text of an error code; `detail` is the system's own, shown only for `Failure.other`.
+export global Failures {
+    public pure function text(code: Failure, detail: string) -> string {
+        return code == Failure.closed ? @tr("The workspace is closed.")
+            : code == Failure.already-open ? @tr("This workspace is already open in another window.")
+            : code == Failure.not-a-workspace ? @tr("This folder holds no workspace.")
+            : code == Failure.already-exists ? @tr("This folder already exists and is not empty.")
+            : code == Failure.no-valid-version ? @tr("There is no verified version.")
+            : code == Failure.link-found ? @tr("The workspace or backup folder holds a shortcut or special file where only Folio's files belong. Remove it first.")
+            : code == Failure.not-found ? @tr("This item was changed or deleted in the meantime.")
+            : code == Failure.bad-export ? @tr("This file can't be used: it is damaged or not a Folio export.")
+            : code == Failure.disk ? @tr("A file could not be read or written. Check the free space and the permissions.")
+            : code == Failure.database ? @tr("The database could not be read or written.")
+            : code == Failure.damaged ? @tr("The database is damaged.")
+            : code == Failure.version-damaged ? @tr("This version is damaged and cannot be used.")
+            : code == Failure.too-new ? @tr("This workspace was written by a newer version of Folio.")
+            : code == Failure.mirror ? @tr("The second location cannot be reached.")
+            : code == Failure.file-type ? @tr("Only PDF, PNG and JPEG files can be attached.")
+            : code == Failure.file-too-large ? @tr("The file is too large to attach.")
+            : code == Failure.file-unreadable ? @tr("The file could not be read.")
+            : code == Failure.import-file ? @tr("The file cannot be read with this bank profile.")
+            : code == Failure.app-profile ? @tr("This file can't be used: it is damaged or not a Folio app profile.")
+            : code == Failure.export-too-large ? @tr("There is too much data for one export.")
+            : code == Failure.already-cancelled ? @tr("This transaction is already reversed.")
+            : code == Failure.unexpected ? @tr("Something failed unexpectedly. Please try again.")
+            : detail;
+    }
+}
+
 export component Problem inherits VerticalLayout {
     if Gate.failure != Failure.none: Callout {
         tone: neg;
-        text: Gate.failure == Failure.closed ? @tr("The workspace is closed.")
-            : Gate.failure == Failure.already-open ? @tr("This workspace is already open in another window.")
-            : Gate.failure == Failure.not-a-workspace ? @tr("This folder holds no workspace.")
-            : Gate.failure == Failure.already-exists ? @tr("This folder already exists and is not empty.")
-            : Gate.failure == Failure.no-valid-version ? @tr("There is no verified version.")
-            : Gate.failure == Failure.link-found ? @tr("The workspace or backup folder holds a shortcut or special file where only Folio's files belong. Remove it first.")
-            : Gate.failure == Failure.not-found ? @tr("This item was changed or deleted in the meantime.")
-            : Gate.failure == Failure.bad-export ? @tr("This file can't be used: it is damaged or not a Folio export.")
-            : Gate.detail;
+        text: Failures.text(Gate.failure, Gate.detail);
     }
 }

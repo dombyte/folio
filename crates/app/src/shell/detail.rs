@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use folio_core::{Attachment, EntryKind};
 use folio_ui::{
-    App, DateParts, Detail, DetailFile, DetailPart, Gate, Main, Notice, NoticeKind, Question, Screen, Toast, ToastKind, TxDetail,
+    App, DateParts, Detail, DetailFile, DetailPart, Failures, Gate, Main, Notice, NoticeKind, Question, Screen, Toast, ToastKind, TxDetail,
 };
 use folio_workflow as wf;
 use folio_workflow::jobs::Priority;
@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::dates;
 use super::with_picked;
 use super::{Shared, State, back, lock, main_window, open_private, transactions};
+use super::{failure, raw};
 
 /// What the open workspace remembers about picking and acting; dropped on close.
 #[derive(Default)]
@@ -112,7 +113,8 @@ pub(super) fn error_text(app: &App, error: &wf::Error) -> SharedString {
         main_window::add_once(app, Notice { kind: NoticeKind::DatabaseChanged, ..Notice::default() });
         return SharedString::default();
     }
-    error.to_string().into()
+    let code = failure(error);
+    app.global::<Failures>().invoke_text(code, raw(code, error))
 }
 
 pub(super) fn failed(app: &App, error: &wf::Error) {

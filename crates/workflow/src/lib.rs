@@ -99,6 +99,37 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
+/// What went wrong below the use cases, as a code the UI can put into words.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    Disk,
+    Database,
+    Damaged,
+    VersionDamaged,
+    TooNew,
+    BadExport,
+    ExportTooLarge,
+    AppProfile,
+}
+
+impl Error {
+    pub fn fault(&self) -> Option<Fault> {
+        use folio_export::Error as Export;
+        use folio_storage::Error as Storage;
+        Some(match self {
+            Self::Io(_) | Self::Export(Export::Io(_)) | Self::Profile(Export::Io(_)) | Self::Storage(Storage::Io(_)) => Fault::Disk,
+            Self::Export(Export::TooLarge) => Fault::ExportTooLarge,
+            Self::Export(_) | Self::Invalid(_) => Fault::BadExport,
+            Self::Profile(_) => Fault::AppProfile,
+            Self::DatabaseDamaged { .. } | Self::Storage(Storage::Damaged(_)) => Fault::Damaged,
+            Self::Storage(Storage::VersionInvalid(_)) => Fault::VersionDamaged,
+            Self::Storage(Storage::SchemaTooNew { .. }) => Fault::TooNew,
+            Self::Storage(_) | Self::Repo(RepoError::Backend(_)) => Fault::Database,
+            _ => return None,
+        })
+    }
+}
+
 impl From<DomainError> for Error {
     fn from(e: DomainError) -> Self {
         Self::Domain(e)
@@ -235,7 +266,7 @@ mod recurring;
 mod undo;
 pub use copies::{
     BACKUP_KEEP_DEFAULT, BackupFrequency, BackupSettings, VersionInfo, backup_list, backup_mirror, backup_settings, catch_up_backup,
-    check_backup, restore_backup, roll_back_to_version, save_backup, set_backup_mirror, set_backup_settings, version_list,
+    check_backup, check_version, restore_backup, roll_back_to_version, save_backup, set_backup_mirror, set_backup_settings, version_list,
 };
 pub use entry::{
     Look, TransactionDraft, account_balances, accounts, cancel_entry, categories, create_account, create_categories, create_category,

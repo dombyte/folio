@@ -273,7 +273,8 @@ fn fail(app: &App, error: &wf::Error) {
     let (failure, detail) = match error {
         wf::Error::AlreadyImported => (ImportFailure::AlreadyImported, String::new()),
         wf::Error::Import(_) => (ImportFailure::Parse, String::new()),
-        wf::Error::Io(e) => (ImportFailure::Unreadable, e.to_string()),
+        // The title says it; the system's words would be English.
+        wf::Error::Io(_) => (ImportFailure::Unreadable, String::new()),
         other => return detail::failed(app, other),
     };
     ui.set_failure_detail(detail.into());
@@ -509,12 +510,30 @@ fn stem(text: &str) -> &str {
     text[..cut].trim_end()
 }
 
+fn unassigned(row: &ImportRow) -> bool {
+    row.category_id.is_none() && row.transfer_account_id.is_none()
+}
+
+/// The rows under review that say nothing yet take what a new rule says.
+fn apply_to_review(shared: &Shared, app: &App, rule: &ImportRule) {
+    let rows = lock(shared).import.preview.as_ref().map(|p| p.rows.clone()).unwrap_or_default();
+    for (i, _) in rows.iter().enumerate().filter(|(_, row)| unassigned(row) && wf::rule_matches(rule, row)) {
+        change(shared, app, i32::try_from(i).unwrap_or(-1), |_, row| {
+            (row.category_id, row.transfer_account_id) = (rule.category_id, rule.transfer_account_id);
+        });
+    }
+}
+
 /// A rule for rows like this one, added to the profile's own: on the payee, else on the description.
 fn rule_from(shared: &Shared, app: &App, index: i32) {
     let (profile, rule) = {
         let kept = &lock(shared).import;
         let row = usize::try_from(index).ok().and_then(|i| kept.preview.as_ref()?.rows.get(i));
         let (Some(row), Some(profile)) = (row, kept.profile) else { return };
+        // First match wins: a rule that sets nothing would hide every later one.
+        if unassigned(row) {
+            return;
+        }
         let (field, pattern) = match &row.counterparty {
             Some(c) => (RuleField::Counterparty, c.clone()),
             None => (RuleField::Description, row.description.clone()),
@@ -532,7 +551,7 @@ fn rule_from(shared: &Shared, app: &App, index: i32) {
         };
         (profile, rule)
     };
-    let pattern = rule.pattern.clone();
+    let (pattern, applied) = (rule.pattern.clone(), rule.clone());
     detail::run(
         shared,
         app,
@@ -546,6 +565,7 @@ fn rule_from(shared: &Shared, app: &App, index: i32) {
         move |shared, app, outcome| match outcome {
             Ok(_) => {
                 detail::toast(app, ToastKind::RuleAdded, 0, false, &pattern);
+                apply_to_review(shared, app, &applied);
                 reload(shared, app);
             }
             Err(e) => detail::failed(app, &e),

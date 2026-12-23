@@ -77,7 +77,7 @@ export component BudgetForm inherits FormDialog {
         text <=> Budgets.amount;
         edited => { Budgets.typed(); }
         accepted => { root.submit(); }
-        init => { self.take-focus(); }
+        autofocus: true;
     }
     if Budgets.suggestion != "": VerticalLayout {
         spacing: Theme.space-xs;

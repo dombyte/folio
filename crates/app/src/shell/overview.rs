@@ -363,20 +363,21 @@ fn ring(c: Currency, as_ring: bool, rows: Vec<(OverviewShare, i64)>, german: boo
 }
 
 fn goals(d: &Data, main: Currency, german: bool) -> Vec<OverviewGoal> {
-    d.goals
-        .iter()
+    let saved = |g: &SavingsGoal| match g.source {
+        GoalSource::Account(id) => d.accounts.iter().find(|(a, _)| a.id == id).map_or((0, main), |(a, b)| (*b, a.currency)),
+        GoalSource::Category(id) => (d.saved.get(&g.id).map_or(0, |s| sum_within(s, &d.categories, id, main)), main),
+    };
+    let mut goals: Vec<_> = d.goals.iter().map(|g| (g, saved(g))).collect();
+    // Open ones first, like the Goals page.
+    goals.sort_by_key(|(g, (saved, _))| *saved >= g.target_cents);
+    goals
+        .into_iter()
         .take(GOALS)
-        .map(|g| {
-            let (saved, c) = match g.source {
-                GoalSource::Account(id) => d.accounts.iter().find(|(a, _)| a.id == id).map_or((0, main), |(a, b)| (*b, a.currency)),
-                GoalSource::Category(id) => (d.saved.get(&g.id).map_or(0, |s| sum_within(s, &d.categories, id, main)), main),
-            };
-            OverviewGoal {
-                name: g.name.as_str().into(),
-                saved: format::balance(saved, c, german).into(),
-                target: format::balance(g.target_cents, c, german).into(),
-                fraction: fraction(saved, g.target_cents),
-            }
+        .map(|(g, (saved, c))| OverviewGoal {
+            name: g.name.as_str().into(),
+            saved: format::balance(saved, c, german).into(),
+            target: format::balance(g.target_cents, c, german).into(),
+            fraction: fraction(saved, g.target_cents),
         })
         .collect()
 }
@@ -1134,7 +1135,9 @@ mod tests {
         let giro = Account::new("Giro", AccountKind::Checking, Currency::EUR, 0).unwrap();
         let spent = |category: &Category, cents| wf::CategorySum { category: Some(category.id), currency: Currency::EUR, cents };
         let goal = |name, source| SavingsGoal::new(Uuid::now_v7(), name, 10_000, None, source, today).unwrap();
-        let kept = vec![goal("A", GoalSource::Account(giro.id)), goal("B", GoalSource::Category(food.id))];
+        // Stored first and reached: it goes behind the open ones.
+        let reached = SavingsGoal { target_cents: 1_000, ..goal("Done", GoalSource::Account(giro.id)) };
+        let kept = vec![reached, goal("A", GoalSource::Account(giro.id)), goal("B", GoalSource::Category(food.id))];
         let d = Data {
             today,
             period: Period::ThisMonth,
@@ -1145,7 +1148,7 @@ mod tests {
             custom: HashMap::new(),
             spending: vec![spent(&bakery, -700), spent(&rent, -900), spent(&food, -100)],
             month_spending: vec![spent(&bakery, -700), spent(&rent, -900), spent(&food, -100)],
-            saved: HashMap::from([(kept[1].id, vec![spent(&bakery, 4_000)])]),
+            saved: HashMap::from([(kept[2].id, vec![spent(&bakery, 4_000)])]),
             goals: kept,
             budgets: vec![
                 Budget::new(food.id, today, 500).unwrap(),
@@ -1157,7 +1160,7 @@ mod tests {
             steps: [false; 5],
         };
         let found = goals(&d, Currency::EUR, false);
-        assert_eq!(found.iter().map(|g| g.fraction).collect::<Vec<_>>(), [0.25, 0.4]);
+        assert_eq!(found.iter().map(|g| g.fraction).collect::<Vec<_>>(), [0.25, 0.4, 1.0]);
         let b = budgets(&d, Currency::EUR, false);
         assert_eq!((b.count, b.over, b.worst.as_str(), b.excess.as_str()), (2, 1, "Food", "+3.00 €"));
         // Subcategories count with their parent.

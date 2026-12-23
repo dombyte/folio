@@ -26,18 +26,18 @@ fn maintenance_failed(shared: &Shared, app: &App) {
     }
     let error = lock(shared).session.as_ref().and_then(|s| s.runner.take_maintenance_error());
     if let Some(error) = error {
-        add_once(app, failed_version(&error));
+        add_once(app, failed_version(app, &error));
     }
 }
 
 /// The notice for a version that could not be written, or whose backup could not.
-pub fn failed_version(error: &wf::Error) -> Notice {
+pub fn failed_version(app: &App, error: &wf::Error) -> Notice {
     match error {
         // The local version was written; only the copy is missing.
         wf::Error::MirrorUnavailable(dir) => {
             Notice { kind: NoticeKind::MirrorUnavailable, detail: dir.display().to_string().into(), ..Notice::default() }
         }
-        error => Notice { kind: NoticeKind::VersionFailed, detail: error.to_string().into(), ..Notice::default() },
+        error => Notice { kind: NoticeKind::VersionFailed, detail: detail::error_text(app, error), ..Notice::default() },
     }
 }
 
@@ -110,11 +110,14 @@ fn checked(shared: &Shared, app: &App, result: wf::Result<Option<String>>) {
                     Ok((found, missed)) if found.is_empty() => {
                         state = FullCheckState::Done;
                         if let Some(error) = missed {
-                            add_once(app, failed_version(&error));
+                            add_once(app, failed_version(app, &error));
                         }
                     }
                     Ok((found, _)) => add_notices(app, &found),
-                    Err(e) => add(app, [Notice { kind: NoticeKind::CheckFailed, detail: e.to_string().into(), ..Notice::default() }]),
+                    Err(e) => {
+                        let detail = detail::error_text(app, &e);
+                        add(app, [Notice { kind: NoticeKind::CheckFailed, detail, ..Notice::default() }]);
+                    }
                 }
                 app.global::<Main>().set_full_check(state);
             });

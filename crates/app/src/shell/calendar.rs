@@ -60,14 +60,16 @@ impl Kept {
 
 /// What the grid of one month shows.
 #[derive(Debug, Default)]
-struct Data {
+pub(super) struct Data {
     /// The first and last day of the grid: whole weeks around the month.
     days: Option<(Date, Date)>,
     rows: Vec<wf::ListRow>,
     recurring: Vec<Recurring>,
     accounts: Vec<Account>,
     categories: Vec<(Category, String)>,
-    filter: wf::CategoryFilter,
+    /// What was read for: the picks, without one that is gone.
+    pub(super) account: Option<Uuid>,
+    pub(super) filter: wf::CategoryFilter,
 }
 
 /// The whole weeks, from Monday, that cover the month starting on `first`.
@@ -78,10 +80,15 @@ fn grid(first: Date) -> (Date, Date) {
     (from, to)
 }
 
-fn load(workspace: &mut wf::Workspace, first: Date, account: Option<Uuid>, category: wf::CategoryFilter) -> wf::Result<Data> {
+pub(super) fn load(workspace: &mut wf::Workspace, first: Date, account: Option<Uuid>, category: wf::CategoryFilter) -> wf::Result<Data> {
     let (from, to) = grid(first);
     let accounts = wf::accounts(workspace)?;
     let categories = rows::category_names(&wf::categories(workspace)?);
+    let account = account.filter(|id| accounts.iter().any(|a| a.id == *id));
+    let category = match category {
+        wf::CategoryFilter::Only(id) if !categories.iter().any(|(c, _)| c.id == id) => wf::CategoryFilter::Any,
+        kept => kept,
+    };
     let filter = wf::ListFilter { from: Some(from), to: Some(to), account, category, ..wf::ListFilter::default() };
     // Six weeks at most, so the grid's transactions are read whole.
     let count = wf::transaction_days(workspace, &filter)?.iter().map(|d| d.count).sum();
@@ -93,6 +100,7 @@ fn load(workspace: &mut wf::Workspace, first: Date, account: Option<Uuid>, categ
         recurring,
         accounts,
         categories,
+        account,
         filter: category,
     })
 }
@@ -221,9 +229,9 @@ fn publish(state: &State, app: &App) {
     ui.set_net_positive(positive);
 }
 
-/// The categories the filter offers.
+/// The categories the filter offers: open ones, and the one the month is filtered by.
 fn offered(data: &Data) -> impl Iterator<Item = &(Category, String)> {
-    data.categories.iter().filter(|(c, _)| !c.archived)
+    data.categories.iter().filter(|(c, _)| !c.archived || data.filter == wf::CategoryFilter::Only(c.id))
 }
 
 fn publish_filters(kept: &Kept, app: &App) {
@@ -284,6 +292,7 @@ pub fn reload(shared: &Shared, app: &App) {
             let ui = app.global::<Agenda>();
             match outcome {
                 Ok(data) => {
+                    (state.calendar.account, state.calendar.category) = (data.account, data.filter);
                     state.calendar.data = data;
                     publish(&state, app);
                     ui.set_state(CalendarState::Ready);

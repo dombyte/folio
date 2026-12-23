@@ -1,0 +1,11 @@
+// Layers over the page. The window says which one is on top; only that one takes the keyboard, so a
+// dialog that is closing but still there can't grab it and take it along.
+export global Layers {
+    // 0 is the page.
+    in-out property <int> top;
+    // Raised when a control that may have held the keyboard is gone while a layer is open.
+    in-out property <int> refocus;
+    // Raised with `refocus` when a form is on top: its `autofocus` field takes the keyboard back, so
+    // typing goes on there.
+    in-out property <int> field;
+}

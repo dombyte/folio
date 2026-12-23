@@ -1,5 +1,6 @@
 import { BaseInput } from "text.slint";
 import { Theme } from "tokens.slint";
+import { Layers } from "layers.slint";
 import { Body, Caption } from "text.slint";
 
 /// A labelled one-line field. `text` is the value; the label is its accessible name.
@@ -25,8 +26,17 @@ export component Field inherits Rectangle {
         root.accepted();
     }
 
-    init => {
-        if root.autofocus {
+    // One tick late: the dialog around it takes the keyboard when it opens, after its fields are set up.
+    // And again when the dialog has taken the keyboard back.
+    property <int> field: Layers.field;
+    changed field => {
+        if root.autofocus { grab.running = true; }
+    }
+    grab := Timer {
+        interval: 1ms;
+        running: root.autofocus;
+        triggered => {
+            self.running = false;
             input.focus();
         }
     }

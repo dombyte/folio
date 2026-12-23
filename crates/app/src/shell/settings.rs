@@ -205,7 +205,7 @@ fn change(shared: &Shared, app: &App, done: ToastKind, job: impl FnOnce(&mut wf:
         app.global::<Settings>().set_saving(false);
         match outcome {
             Ok(()) => detail::toast(app, done, 0, false, ""),
-            Err(e @ wf::Error::MirrorUnavailable(_)) => main_window::add_once(app, main_window::failed_version(&e)),
+            Err(e @ wf::Error::MirrorUnavailable(_)) => main_window::add_once(app, main_window::failed_version(app, &e)),
             Err(e) => detail::failed(app, &e),
         }
         read(shared, app);
@@ -229,7 +229,7 @@ fn ask(shared: &Shared, app: &App, dialog: SettingsDialog, target: Option<(PathB
     lock(shared).settings.target = Some(path);
 }
 
-/// Checks a picked backup while the dialog stays open, then takes the workspace back.
+/// Checks the picked version or backup while the dialog stays open, then takes the workspace back.
 fn restore_version(shared: &Shared, app: &App) {
     let ui = app.global::<Settings>();
     let Some(version) = lock(shared).settings.target.clone() else { return };
@@ -243,7 +243,7 @@ fn restore_version(shared: &Shared, app: &App) {
     detail::run(
         shared,
         app,
-        move |v| if copy { wf::check_backup(v, &file) } else { Ok(()) },
+        move |v| if copy { wf::check_backup(v, &file) } else { wf::check_version(v, &file) },
         move |shared, app, outcome| match outcome {
             Ok(()) => go_back_to(shared, app, version, copy),
             Err(e) => {

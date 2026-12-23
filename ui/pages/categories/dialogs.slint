@@ -1,4 +1,4 @@
-import { Theme, Caption, Body, FormDialog, Field, SelectMenu, Labelled, Swatches, IconChoice } from "../../design/index.slint";
+import { Theme, Caption, Body, FormDialog, ConfirmDialog, Field, SelectMenu, Labelled, Swatches, IconChoice } from "../../design/index.slint";
 import { Categories, CategoryDialog } from "state.slint";
 
 /// A new or edited category.
@@ -47,19 +47,18 @@ export component CategoryForm inherits FormDialog {
 }
 
 /// Asked before a category is merged, archived or deleted.
-export component CategoryQuestion inherits FormDialog {
+export component CategoryQuestion inherits ConfirmDialog {
     property <bool> merging: Categories.dialog == CategoryDialog.merge;
     property <bool> deleting: Categories.dialog == CategoryDialog.delete;
     property <bool> ready: !Categories.saving && (!root.merging || Categories.targets.length > 0);
     title: root.merging ? @tr("Merge “{}”", Categories.target)
         : root.deleting ? @tr("Delete category “{}”?", Categories.target) : @tr("Archive {}?", Categories.target);
-    save-text: root.merging ? @tr("Merge") : root.deleting ? @tr("Delete") : @tr("Archive");
-    save-enabled: root.ready;
+    confirm-text: root.merging ? @tr("Merge") : root.deleting ? @tr("Delete") : @tr("Archive");
+    confirm-enabled: root.ready;
     danger: root.deleting;
     dismissed => { Categories.cancel(); }
-    save => { Categories.confirm(); }
-    Body {
-        text: root.merging
+    confirmed => { Categories.confirm(); }
+    text: root.merging
             ? @tr("{n} transaction, sub-categories and import rules move to the chosen category, and this category is removed. Ctrl+Z undoes it." | "{n} transactions, sub-categories and import rules move to the chosen category, and this category is removed. Ctrl+Z undoes it." % Categories.doomed)
             : root.deleting
             ? @tr("{n} transaction loses its category but stays recorded." | "{n} transactions lose their category but stay recorded." % Categories.doomed)
@@ -67,8 +66,6 @@ export component CategoryQuestion inherits FormDialog {
                 + " " + @tr("Budgets and savings goals of deleted categories are removed too. This cannot be undone.")
             : (Categories.doomed-subs == 0 ? "" : @tr("{n} sub-category is archived with it." | "{n} sub-categories are archived with it." % Categories.doomed-subs) + " ")
                 + @tr("Archived categories can’t be used for new transactions; existing ones keep their category. You can restore it at any time.");
-        min-width: 0;
-    }
     if root.merging && Categories.targets.length > 0: Labelled {
         label: @tr("Merge into");
         SelectMenu {

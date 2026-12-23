@@ -9,7 +9,9 @@ export enum Check { idle, checking, ok, failed }
 export enum Source { zip, backup }
 
 export enum Failure {
-    none, closed, already-open, not-a-workspace, already-exists, no-valid-version, not-found, bad-export, link-found, other,
+    none, closed, already-open, not-a-workspace, already-exists, no-valid-version, not-found, bad-export, link-found,
+    disk, database, damaged, version-damaged, too-new, mirror, file-type, file-too-large, file-unreadable, import-file,
+    app-profile, export-too-large, already-cancelled, unexpected, other,
 }
 
 export struct RecentWorkspace {

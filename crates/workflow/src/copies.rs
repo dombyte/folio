@@ -266,6 +266,12 @@ pub fn backup_list(workspace: &Workspace) -> Result<Vec<VersionInfo>> {
     Ok(backup::snapshots(&folder)?.into_iter().map(info).collect())
 }
 
+/// Whether a local version can be gone back to. Changes nothing.
+pub fn check_version(workspace: &Workspace, chosen: &Path) -> Result<()> {
+    workspace.db.as_ref().ok_or(Error::Closed)?;
+    Ok(version::verify_version(chosen)?)
+}
+
 /// The check half of restoring a backup: its database and attachments are complete. Changes nothing.
 pub fn check_backup(workspace: &Workspace, snapshot: &Path) -> Result<()> {
     let db = workspace.db.as_ref().ok_or(Error::Closed)?;

@@ -100,6 +100,16 @@ fn flipped_byte_in_database_is_restored_from_a_version() {
 }
 
 #[test]
+fn a_damaged_version_is_refused_before_going_back() {
+    let (_tmp, dir) = fixture();
+    let mut v = loaded(&dir);
+    let version = save_version(&mut v, Reason::Manual).unwrap().unwrap();
+    check_version(&v, &version).unwrap();
+    fs::write(&version, b"no database").unwrap();
+    assert_eq!(check_version(&v, &version).unwrap_err().fault(), Some(Fault::VersionDamaged));
+}
+
+#[test]
 fn temp_leftovers_of_a_crash_go_on_opening() {
     let (_tmp, dir) = fixture();
     fs::write(dir.join("versions/left.db.tmp"), b"half").unwrap();

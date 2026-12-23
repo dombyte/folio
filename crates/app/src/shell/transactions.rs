@@ -305,8 +305,10 @@ impl ListModel {
         ui.set_category_leads(category_leads(all, self.menu_categories().map(|(c, _)| c.id)));
     }
 
+    /// Open ones, and the one the list is filtered by.
     fn menu_categories(&self) -> impl Iterator<Item = &(Category, String)> {
-        self.categories.iter().filter(|(c, _)| !c.archived)
+        let picked = self.filter.category;
+        self.categories.iter().filter(move |(c, _)| !c.archived || picked == wf::CategoryFilter::Only(c.id))
     }
 }
 

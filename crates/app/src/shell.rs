@@ -130,16 +130,36 @@ fn failure(error: &wf::Error) -> Failure {
         wf::Error::NoValidVersion => Failure::NoValidVersion,
         wf::Error::LinkFound(_) => Failure::LinkFound,
         wf::Error::NotFound(_) => Failure::NotFound,
-        // The detail (which entry, which hash) helps nobody; the file is unusable.
-        wf::Error::Export(_) | wf::Error::Invalid(_) => Failure::BadExport,
-        _ => Failure::Other,
+        wf::Error::MirrorUnavailable(_) => Failure::Mirror,
+        wf::Error::UnsupportedAttachment(wf::AttachmentRefusal::Type) => Failure::FileType,
+        wf::Error::UnsupportedAttachment(wf::AttachmentRefusal::TooLarge) => Failure::FileTooLarge,
+        wf::Error::UnsupportedAttachment(wf::AttachmentRefusal::Unreadable) => Failure::FileUnreadable,
+        wf::Error::Import(_) => Failure::ImportFile,
+        wf::Error::AlreadyCancelled(_) => Failure::AlreadyCancelled,
+        wf::Error::Panicked => Failure::Unexpected,
+        _ => match error.fault() {
+            Some(wf::Fault::Disk) => Failure::Disk,
+            Some(wf::Fault::Database) => Failure::Database,
+            Some(wf::Fault::Damaged) => Failure::Damaged,
+            Some(wf::Fault::VersionDamaged) => Failure::VersionDamaged,
+            Some(wf::Fault::TooNew) => Failure::TooNew,
+            Some(wf::Fault::BadExport) => Failure::BadExport,
+            Some(wf::Fault::ExportTooLarge) => Failure::ExportTooLarge,
+            Some(wf::Fault::AppProfile) => Failure::AppProfile,
+            None => Failure::Other,
+        },
     }
+}
+
+/// The system's own words, only for an error without a code.
+fn raw(code: Failure, error: &wf::Error) -> SharedString {
+    if code == Failure::Other { error.to_string().into() } else { SharedString::default() }
 }
 
 fn show_failure(app: &App, error: &wf::Error) {
     let gate = app.global::<Gate>();
     let code = failure(error);
-    gate.set_detail(if code == Failure::Other { error.to_string().into() } else { SharedString::default() });
+    gate.set_detail(raw(code, error));
     gate.set_failure(code);
 }
 
@@ -356,7 +376,9 @@ fn create(shared: &Shared, app: &App, name: &str) {
 
 /// The suggested workspace name: the source's, without what Folio adds when it writes an export or a backup.
 fn restored_name(source: &Path, kind: wf::SourceKind) -> String {
-    let stem = source.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    // A backup is a folder, so a dot in its name starts no file ending.
+    let stem = if kind == wf::SourceKind::Backup { source.file_name() } else { source.file_stem() };
+    let stem = stem.map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
     let name = match kind {
         wf::SourceKind::Plain => stem.strip_suffix(" - Export"),
         // `<workspace>-<id>`

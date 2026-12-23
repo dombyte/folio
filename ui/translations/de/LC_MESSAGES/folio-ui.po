@@ -414,9 +414,6 @@ msgstr "Noch keine Buchungen"
 msgid "Your transactions will show here."
 msgstr "Deine Buchungen erscheinen hier."
 
-msgid "The transactions could not be read."
-msgstr "Die Buchungen konnten nicht gelesen werden."
-
 msgid "Account"
 msgstr "Konto"
 
@@ -1346,8 +1343,8 @@ msgstr "Wiederholen"
 msgid "Shift"
 msgstr "Umschalt"
 
-msgid "Save the dialog"
-msgstr "Dialog speichern"
+msgid "Save a form"
+msgstr "Formular speichern"
 
 msgid "Enter"
 msgstr "Eingabe"
@@ -2839,3 +2836,42 @@ msgstr "Prüfe deinen Sicherungsordner"
 
 msgid "The backup settings could not be read. If you use a backup folder, choose it again in the settings."
 msgstr "Die Sicherungseinstellungen konnten nicht gelesen werden. Falls du einen Sicherungsordner nutzt, wähle ihn in den Einstellungen erneut."
+
+msgid "A file could not be read or written. Check the free space and the permissions."
+msgstr "Eine Datei konnte nicht gelesen oder geschrieben werden. Prüfe den freien Speicherplatz und die Berechtigungen."
+
+msgid "The database could not be read or written."
+msgstr "Die Datenbank konnte nicht gelesen oder geschrieben werden."
+
+msgid "The database is damaged."
+msgstr "Die Datenbank ist beschädigt."
+
+msgid "This version is damaged and cannot be used."
+msgstr "Diese Version ist beschädigt und kann nicht verwendet werden."
+
+msgid "This workspace was written by a newer version of Folio."
+msgstr "Dieser Arbeitsbereich wurde mit einer neueren Version von Folio gespeichert."
+
+msgid "The second location cannot be reached."
+msgstr "Der zweite Speicherort ist nicht erreichbar."
+
+msgid "Only PDF, PNG and JPEG files can be attached."
+msgstr "Nur PDF-, PNG- und JPEG-Dateien können angehängt werden."
+
+msgid "The file is too large to attach."
+msgstr "Die Datei ist zu groß zum Anhängen."
+
+msgid "The file cannot be read with this bank profile."
+msgstr "Die Datei lässt sich mit diesem Bankprofil nicht lesen."
+
+msgid "This file can't be used: it is damaged or not a Folio app profile."
+msgstr "Diese Datei kann nicht verwendet werden: Sie ist beschädigt oder kein Folio-App-Profil."
+
+msgid "There is too much data for one export."
+msgstr "Für einen Export sind es zu viele Daten."
+
+msgid "This transaction is already reversed."
+msgstr "Diese Buchung ist bereits storniert."
+
+msgid "Something failed unexpectedly. Please try again."
+msgstr "Etwas ist unerwartet fehlgeschlagen. Bitte versuche es noch einmal."

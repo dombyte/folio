@@ -439,6 +439,14 @@ async fn settings(shell: &Shell, app: &App, dir: &Path) {
     chord(app, &[Key::Escape.into()]);
     assert!(dialog() == SettingsDialog::None, "Escape closes the licenses");
     turn().await;
+    // The reader keeps the keyboard: the first Tab is its "Close".
+    press(app, "Show licenses");
+    assert!(shows(app, "Close"));
+    turn().await;
+    chord(app, &[Key::Tab.into()]);
+    chord(app, &[Key::Return.into()]);
+    assert!(dialog() == SettingsDialog::None && !app.global::<Editor>().get_open());
+    turn().await;
 
     versions(shell, app, dir).await;
     exports(shell, app, dir).await;
@@ -669,10 +677,12 @@ async fn bank_profiles(shell: &Shell, app: &App) {
     assert_eq!(saved, BankProfile { name: "Alt 2".into(), ..old });
     assert_eq!(saved_rules, rules);
 
+    // Room for the rules below the preview.
+    app.window().set_size(slint::LogicalSize::new(1100., 2000.));
     ui.invoke_new_profile();
     turn().await;
     assert!(ui.get_has_date() && ui.get_has_amount() && ui.get_has_counterparty() && !ui.get_ready());
-    assert_eq!(ui.get_preview().row_count(), 2);
+    assert_eq!(ui.get_preview().row_count(), 3);
     ui.invoke_add_rule();
     ui.invoke_rule_pattern(0, "laden".into());
     assert_eq!((ui.get_rules().row_data(0).unwrap().matches, ui.get_assigned()), (1, 1));
@@ -719,7 +729,7 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     profile.columns = folio_core::Columns { date: 0, amount: 1, description: vec![2], counterparty: vec![3], ..Default::default() };
     on_workspace(shell, app, move |v| wf::save_bank_profile(v, profile, Vec::new())).await;
     let file = dir.join("statement.csv");
-    std::fs::write(&file, "Datum;Betrag;Text;Name\n01.12.2026;-3,50;Kaffee;Cafe\n02.12.2026;12,00;Zurueck;Laden\n03.12.2026;;kaputt;x\n")
+    std::fs::write(&file, "Datum;Betrag;Text;Name\n01.12.2026;-3,50;Kaffee;Cafe\n02.12.2026;12,00;Zurueck;Laden\n04.12.2026;-4,00;Kuchen;Cafe\n03.12.2026;;kaputt;x\n")
         .unwrap();
 
     app.global::<Main>().invoke_go(Page::Imports);
@@ -731,12 +741,12 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     assert!(!ui.get_has_sample() && shows(app, "Choose CSV file …"));
     super::profiles::take_sample(&shell.0, app, file.clone());
     until("the example read", || ui.get_has_sample() && ui.get_sample_name() == "statement.csv").await;
-    assert!(ui.get_has_date() && ui.get_has_amount() && ui.get_sample_rows() == 2, "columns found by their names");
+    assert!(ui.get_has_date() && ui.get_has_amount() && ui.get_sample_rows() == 3, "columns found by their names");
     ui.invoke_close_editor();
     ui.invoke_pick_tab(0);
     super::import::take_file(&shell.0, app, file.clone());
     until("file taken", || ui.get_file_name() == "statement.csv").await;
-    until("its rows counted", || ui.get_file_rows() == 3).await;
+    until("its rows counted", || ui.get_file_rows() == 4).await;
     turn().await;
     press(app, "Next");
     assert!(ui.get_step() == ImportStep::Profile);
@@ -747,19 +757,24 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     press(app, "Next");
     until("review", || ui.get_step() == ImportStep::Review).await;
     turn().await;
-    assert_eq!((ui.get_rows().row_count(), ui.get_selected(), ui.get_skipped().row_count()), (2, 2, 1));
+    assert_eq!((ui.get_rows().row_count(), ui.get_selected(), ui.get_skipped().row_count()), (3, 3, 1));
     ElementHandle::find_by_accessible_label(app, "Include Laden").next().unwrap().invoke_accessible_default_action();
-    assert_eq!((ui.get_selected(), ui.get_rows().row_data(1).unwrap().include), (1, false));
+    assert_eq!((ui.get_selected(), ui.get_rows().row_data(1).unwrap().include), (2, false));
+    // A row without a category says nothing a rule could repeat.
+    ui.invoke_rule_from(1);
+    settle().await;
+    assert_eq!(ui.get_profiles().row_data(at).unwrap().rules, 0);
     ui.invoke_pick_category(0, 1);
     assert_eq!(ui.get_rows().row_data(0).unwrap().category, 1);
     ui.invoke_rule_from(0);
     until("rule saved", || app.global::<Main>().get_toast().kind == ToastKind::RuleAdded).await;
     until("rule read", || ui.get_profiles().row_data(at).is_some_and(|p| p.rules == 1)).await;
-    assert_eq!((ui.get_selected(), ui.get_rows().row_data(0).unwrap().category), (1, 1), "the picks stay");
+    assert_eq!((ui.get_selected(), ui.get_rows().row_data(0).unwrap().category), (2, 1), "the picks stay");
+    assert_eq!(ui.get_rows().row_data(2).unwrap().category, 1, "the new rule fills the other row of the payee");
     turn().await;
-    press(app, "Import 1 transaction");
+    press(app, "Import 2 transactions");
     until("imported", || ui.get_step() == ImportStep::Done).await;
-    assert_eq!(ui.get_imported(), 1);
+    assert_eq!(ui.get_imported(), 2);
 
     turn().await;
     press(app, "Import another file");
@@ -774,13 +789,13 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     ui.invoke_shown();
     until("history read", || ui.get_runs().row_count() == 1).await;
     let run = ui.get_runs().row_data(0).unwrap();
-    assert_eq!((run.profile.as_str(), run.rows, run.live), ("Testbank", 1, 1));
+    assert_eq!((run.profile.as_str(), run.rows, run.live), ("Testbank", 2, 2));
     turn().await;
 
     // Its transactions, whatever their dates, and back.
     let list = app.global::<Transactions>();
     press(app, &format!("Show the transactions of {}", run.date));
-    until("the import listed", || list.get_state() == ListState::Ready && list.get_count() == "1").await;
+    until("the import listed", || list.get_state() == ListState::Ready && list.get_count() == "2").await;
     assert_eq!(list.get_import().as_str(), format!("{} · Testbank", run.date));
     turn().await;
     press(app, "Back to import history");
@@ -789,7 +804,7 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     turn().await;
     press(app, &format!("Undo the import of {}", run.date));
     turn().await;
-    assert_eq!((ui.get_rolling(), ui.get_rolling_live()), (run.date, 1));
+    assert_eq!((ui.get_rolling(), ui.get_rolling_live()), (run.date, 2));
     chord(app, &[Key::Escape.into()]);
     assert_eq!(ui.get_rolling(), "");
     ui.invoke_ask_roll_back(0);
@@ -1169,6 +1184,16 @@ async fn accounts(app: &App) {
     press(app, "New account");
     turn().await;
     assert!(!page.get_valid(), "a name is needed");
+    // Typing goes on in the field while the window is narrowed.
+    let size = app.window().size();
+    app.window().set_size(slint::LogicalSize::new(600., 900.));
+    assert!(shows(app, "Name"));
+    settle().await;
+    chord(app, &["x".into()]);
+    let name = ElementHandle::find_by_accessible_label(app, "Name").find_map(|e| e.accessible_value());
+    assert_eq!(name.as_deref(), Some("x"));
+    app.window().set_size(size);
+    turn().await;
     fill(app, "Name", "Wallet");
     press(app, "Cash");
     fill(app, "Opening balance", "-12.50");
@@ -1177,6 +1202,7 @@ async fn accounts(app: &App) {
     assert!(!page.get_valid());
     fill(app, "Opening balance", "40");
     // Enter saves from a field.
+    turn().await;
     chord(app, &[Key::Return.into()]);
     until("created", || page.get_dialog() == AccountDialog::None && names(page.get_savings()) == ["Wallet 40.00 €"]).await;
 
@@ -1194,6 +1220,7 @@ async fn accounts(app: &App) {
     turn().await;
     assert!(page.get_editing() && page.get_opening() == "40.00");
     fill(app, "Name", "Cash box");
+    turn().await;
     chord(app, &[Key::Return.into()]);
     until("renamed", || names(page.get_savings()) == ["Cash box 40.00 €"]).await;
     turn().await;
@@ -1201,6 +1228,42 @@ async fn accounts(app: &App) {
     turn().await;
     chord(app, &[Key::Escape.into()]);
     assert!(page.get_dialog() == AccountDialog::None && names(page.get_savings()).len() == 1);
+    // The keyboard stays in the question, round after round, both ways. Its first button is "Cancel".
+    for (key, times, archives) in [(Key::Tab, 4, false), (Key::Backtab, 5, true)] {
+        ask("archive");
+        turn().await;
+        // Looking for it builds the dialog, as drawing the window does.
+        assert!(shows(app, "Cancel"));
+        // Two buttons and one stop at the wrap: this ends on "Cancel" forwards, on "Archive" backwards.
+        for _ in 0..times {
+            chord(app, &[key.into()]);
+        }
+        chord(app, &[Key::Return.into()]);
+        until("answered", || page.get_dialog() == AccountDialog::None).await;
+        assert!(app.global::<Main>().get_page() == Page::Accounts);
+        turn().await;
+        if archives {
+            until("archived by the keyboard", || page.get_archived().row_count() == 1).await;
+            turn().await;
+            ask("restore");
+            until("restored again", || page.get_savings().row_count() == 1).await;
+            turn().await;
+        } else {
+            assert_eq!(page.get_savings().row_count(), 1);
+        }
+    }
+    // Asked through the row's menu, whose closing must not hand the keyboard to the page.
+    press(app, "More about Cash box");
+    turn().await;
+    activate_last(app, "Archive");
+    // Built at once, as a window draws it before the menu has finished closing.
+    assert!(shows(app, "Cancel"));
+    turn().await;
+    chord(app, &[Key::Tab.into()]);
+    chord(app, &[Key::Return.into()]);
+    until("cancelled by the keyboard", || page.get_dialog() == AccountDialog::None).await;
+    assert!(!app.global::<Editor>().get_open(), "Tab stayed in the question");
+    turn().await;
     ask("archive");
     turn().await;
     activate_last(app, "Archive");
@@ -1266,6 +1329,7 @@ async fn categories(app: &App) {
     assert!(!page.get_valid(), "a name is needed");
     fill(app, "Name", "Pets");
     press(app, "Colour 3");
+    turn().await;
     chord(app, &[Key::Return.into()]);
     until("created", || page.get_dialog() == CategoryDialog::None && shown().contains(&"Pets 0 []".to_owned())).await;
     turn().await;
@@ -1315,6 +1379,15 @@ async fn categories(app: &App) {
     assert_eq!(page.get_doomed_subs(), 1);
     activate_last(app, "Archive");
     until("archived", || page.get_archived().row_count() == 2 && shown().len() == n).await;
+    turn().await;
+    // An archived category's transactions are listed under its name.
+    let list = app.global::<Transactions>();
+    page.invoke_show_transactions(page.get_archived().row_data(0).unwrap().id);
+    until("its empty list", || list.get_state() == ListState::NothingFound || list.get_state() == ListState::NoTransactions).await;
+    assert!(list.get_category() > 1, "the filter shows the archived category");
+    turn().await;
+    press(app, "Categories");
+    until("categories again", || page.get_state() == CategoriesState::Ready).await;
     turn().await;
     page.invoke_restore(page.get_archived().row_data(0).unwrap().id);
     until("restored", || page.get_archived().row_count() == 0 || shown().len() == n + 1).await;
@@ -1597,6 +1670,7 @@ async fn calendar(app: &App) {
     until("the dialog", || editor.get_open()).await;
     assert_eq!(editor.get_date_key(), super::dates::key(super::dates::today()));
     // Plain Enter belongs to a focused control first: here the type before the amount, which has the focus.
+    assert!(shows(app, "Amount"));
     turn().await;
     chord(app, &[Key::Backtab.into()]);
     chord(app, &[Key::Return.into()]);
@@ -1832,6 +1906,18 @@ fn a_restored_workspace_gets_the_name_back() {
     use wf::SourceKind::{Backup, Plain};
     assert_eq!(restored_name(Path::new("/x/Household - Export.zip"), Plain), "Household");
     assert_eq!(restored_name(Path::new("/x/My-Home-0a1b2c3d"), Backup), "My-Home");
+    assert_eq!(restored_name(Path::new("/x/St. Anna-0a1b2c3d"), Backup), "St. Anna");
+}
+
+#[test]
+fn the_calendar_drops_a_filter_on_what_is_gone() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut workspace = wf::create_workspace(&dir.path().join("Weg")).unwrap();
+    wf::create_account(&mut workspace, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let gone = Some(uuid::Uuid::now_v7());
+    let first = super::dates::today().replace_day(1).unwrap();
+    let data = super::calendar::load(&mut workspace, first, gone, wf::CategoryFilter::Only(uuid::Uuid::now_v7())).unwrap();
+    assert_eq!((data.account, data.filter), (None, wf::CategoryFilter::Any));
 }
 
 #[test]

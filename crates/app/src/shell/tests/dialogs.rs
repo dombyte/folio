@@ -102,7 +102,11 @@ async fn start(shell: &Shell, app: &App, dir: &Path, workspace: &Path) {
         (wf::Error::NoValidVersion, Failure::NoValidVersion),
         (wf::Error::LinkFound(workspace.into()), Failure::LinkFound),
         (wf::Error::NotFound(uuid::Uuid::nil()), Failure::NotFound),
-        (wf::Error::Panicked, Failure::Other),
+        (wf::Error::Panicked, Failure::Unexpected),
+        (wf::Error::Io(std::io::ErrorKind::PermissionDenied.into()), Failure::Disk),
+        (wf::Error::MirrorUnavailable(workspace.into()), Failure::Mirror),
+        (wf::Error::Invalid("attachment"), Failure::BadExport),
+        (wf::Error::DateFormat("?".into()), Failure::Other),
     ] {
         assert!(failure(&error) == said);
     }
