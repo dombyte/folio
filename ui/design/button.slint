@@ -143,10 +143,18 @@ export component LinkButton inherits Rectangle {
     accessible-role: button;
     accessible-label: root.text;
     accessible-action-default => { root.clicked(); }
+    // Around the words and taking no room, so focus moves nothing.
+    if focus.has-focus: Rectangle {
+        x: -Theme.space-xs;
+        width: parent.width + 2 * Theme.space-xs;
+        border-width: Theme.focus;
+        border-color: Theme.fg;
+        border-radius: Theme.radius-small;
+    }
     label := Body {
         text: root.text;
         color: root.ink;
-        font-weight: focus.has-focus ? Theme.bold : Theme.medium;
+        font-weight: Theme.medium;
         wrap: no-wrap;
         accessible-role: none;
     }

@@ -235,7 +235,7 @@ fn publish(state: &State, app: &App) {
     let last = ring.len().saturating_sub(1);
     ui.set_shares(model(all.into_iter().enumerate().map(|(i, row)| share(row, i.min(last))).collect()));
     ui.set_ring(model(ring.into_iter().map(|(_, s)| s).collect()));
-    ui.set_spent(format::money(spent, d.currency, german).trim_start_matches('+').into());
+    ui.set_spent(format::balance(spent, d.currency, german).into());
     let payees = d.payees.iter().map(|p| PayeeRow {
         name: p.name.as_str().into(),
         payments: format::count(p.payments, german).into(),
@@ -248,7 +248,7 @@ fn publish(state: &State, app: &App) {
     ui.set_worth(chart::worth_plot(&values, d.from, d.currency, german));
     ui.set_from(key(d.from));
     ui.set_to(key(d.to));
-    ui.set_balance(format::money(values.last().copied().unwrap_or(0), d.currency, german).trim_start_matches('+').into());
+    ui.set_balance(format::balance(values.last().copied().unwrap_or(0), d.currency, german).into());
 }
 
 /// What the printed report says beyond the page: comparisons with the period before and the facts of
@@ -301,7 +301,7 @@ fn summary(d: &Data, range: Period, german: bool) -> ReportSummary {
         top_share: top.map(|t| percent(t.2, spent, german)).unwrap_or_default().into(),
         worth_way: figures::tone(end.saturating_sub(start)),
         worth_change: bare(end.saturating_sub(start)),
-        worth: money(end).trim_start_matches('+').into(),
+        worth: format::balance(end, d.currency, german).into(),
     }
 }
 
@@ -384,7 +384,7 @@ fn page(d: &Data, words: &ReportWords, german: bool) -> page::Page {
             .collect(),
         worth,
         sentences: words.sentences.iter().map(Into::into).collect(),
-        spent: (money(spent).trim_start_matches('+').to_owned(), words.spent.to_string()),
+        spent: (format::balance(spent, d.currency, german), words.spent.to_string()),
         slices: figures::largest(all.clone(), figures::SHARES).into_iter().map(|(_, id, cents)| (colour(id), cents)).collect(),
         categories: all
             .iter()

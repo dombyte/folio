@@ -4,6 +4,7 @@
 //! The dialog for a new or edited transaction. The texts typed live in the UI; choices, sums and
 //! saving are here.
 
+use super::chart::index;
 use super::german;
 use super::with_picked;
 use std::path::PathBuf;
@@ -527,10 +528,6 @@ fn add_files(shared: &Shared, app: &App) {
             }
         });
     });
-}
-
-fn index(i: i32) -> Option<usize> {
-    usize::try_from(i).ok()
 }
 
 pub fn wire(shared: &Shared, app: &App) {

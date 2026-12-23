@@ -7724,7 +7724,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 @@license Apache-2.0	Apache License 2.0
-@@crate ab_glyph 0.2.32	https://github.com/alexheretic/ab-glyph
+@@crate ab_glyph 0.2.33	https://github.com/alexheretic/ab-glyph
 @@crate ab_glyph_rasterizer 0.1.10	https://github.com/alexheretic/ab-glyph
 @@crate accesskit 0.25.2	https://github.com/AccessKit/accesskit
 @@crate accesskit_atspi_common 0.21.1	https://github.com/AccessKit/accesskit
@@ -7768,7 +7768,7 @@ limitations under the License.
 @@crate objc2-core-text 0.3.2	https://github.com/madsmtm/objc2
 @@crate objc2-quartz-core 0.3.2	https://github.com/madsmtm/objc2
 @@crate objc2-uniform-type-identifiers 0.3.2	https://github.com/madsmtm/objc2
-@@crate owned_ttf_parser 0.25.1	https://github.com/alexheretic/owned-ttf-parser
+@@crate owned_ttf_parser 0.25.3	https://github.com/alexheretic/owned-ttf-parser
 @@crate parley_engine 0.12.0	https://github.com/linebender/parley
 @@crate pdf-writer 0.15.0	https://github.com/typst/pdf-writer
 @@crate pin-project-internal 1.2.0	https://github.com/taiki-e/pin-project
@@ -7783,9 +7783,9 @@ limitations under the License.
 @@crate rustversion 1.0.23	https://github.com/dtolnay/rustversion
 @@crate ryu 1.0.23	https://github.com/dtolnay/ryu
 @@crate semver 1.0.28	https://github.com/dtolnay/semver
-@@crate serde 1.0.229	https://github.com/serde-rs/serde
-@@crate serde_core 1.0.229	https://github.com/serde-rs/serde
-@@crate serde_derive 1.0.229	https://github.com/serde-rs/serde
+@@crate serde 1.0.230	https://github.com/serde-rs/serde
+@@crate serde_core 1.0.230	https://github.com/serde-rs/serde
+@@crate serde_derive 1.0.230	https://github.com/serde-rs/serde
 @@crate serde_json 1.0.157	https://github.com/serde-rs/json
 @@crate serde_repr 0.1.21	https://github.com/dtolnay/serde-repr
 @@crate shlex 2.0.1	https://github.com/comex/rust-shlex

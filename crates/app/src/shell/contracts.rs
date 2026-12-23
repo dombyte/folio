@@ -269,7 +269,7 @@ fn pots(data: &Data, today: Date) -> Vec<Pot<'_>> {
 }
 
 fn reserve(pot: &Pot<'_>, german: bool) -> Reserve {
-    let amount = |cents| SharedString::from(format::money(cents, pot.currency, german).trim_start_matches('+'));
+    let amount = |cents| SharedString::from(format::balance(cents, pot.currency, german));
     let balance = pot.picked.map_or(0, |i| pot.accounts[i].1);
     // An overdrawn account holds nothing for the bills; its overdraft is not part of what they need.
     let short = pot.should().saturating_sub(balance.max(0));
@@ -353,7 +353,7 @@ fn publish(state: &State, app: &App) {
     let kept = &state.contracts;
     let data = &kept.data;
     let (today, german) = (dates::today(), german(app));
-    let amount = |cents, currency| SharedString::from(format::money(cents, currency, german).trim_start_matches('+'));
+    let amount = |cents, currency| SharedString::from(format::balance(cents, currency, german));
     let costs = monthly(data, today).into_iter().map(|(c, m)| Cost { monthly: amount(m, c), yearly: amount(m.saturating_mul(12), c) });
     ui.set_costs(model(costs.collect()));
     let next = today

@@ -100,6 +100,11 @@ pub fn money(cents: i64, currency: Currency, german: bool) -> String {
     format!("{sign}{whole}{}{:02} {symbol}", if german { ',' } else { '.' }, abs % 100)
 }
 
+/// [`money`] without the plus: for balances, limits and totals, which are not a movement.
+pub fn balance(cents: i64, currency: Currency, german: bool) -> String {
+    money(cents, currency, german).trim_start_matches('+').to_owned()
+}
+
 /// A file's size: "412 KB" below a megabyte, "4,2 MB" above.
 pub fn size(bytes: u64, german: bool) -> String {
     if bytes.div_ceil(1000) < 1000 {

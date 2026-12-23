@@ -124,7 +124,7 @@ pub fn view(d: &Data, card: &wf::Card, sums: &Sums, period: Period, german: bool
         let held: Vec<&(Account, i64)> = d.accounts.iter().filter(|(a, _)| counts(a)).collect();
         let now = held.iter().fold(0i64, |s, (_, b)| s.saturating_add(*b));
         let (amount, change, series) = standing(&sums.days, c, now, start, end, d.today);
-        out.amount = money(amount).trim_start_matches('+').into();
+        out.amount = format::balance(amount, c, german).into();
         out.change = money(change).into();
         out.change_tone = tone(change);
         if card.style == LINE {
@@ -143,7 +143,7 @@ pub fn view(d: &Data, card: &wf::Card, sums: &Sums, period: Period, german: bool
                     id: a.id.to_string().into(),
                     kind: 3,
                     name: a.name.as_str().into(),
-                    amount: money(*b).trim_start_matches('+').into(),
+                    amount: format::balance(*b, c, german).into(),
                     fraction: 0.,
                     coloured: true,
                     color: slint::Color::from_rgb_u8(r, g, blue),

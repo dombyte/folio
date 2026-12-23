@@ -20,7 +20,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use uuid::Uuid;
 
 use super::rows;
-use super::{Shared, State, accounts, detail, lock, main_window, profiles, transactions};
+use super::{Shared, State, detail, lock, main_window, profiles, transactions};
 use crate::format;
 
 /// Far above any bank statement; a bigger file was picked by mistake.
@@ -131,10 +131,12 @@ impl Kept {
             self.profile = self.profiles.first().map(|(b, _)| b.id);
         }
         let named = rows::category_names(&self.categories);
+        let targets: Vec<Uuid> = self.open().map(|(a, _)| a.id).collect();
         if let Some(preview) = &mut self.preview {
             for row in &mut preview.rows {
-                // A category deleted or archived meanwhile cannot be recorded.
+                // A category or account deleted or archived meanwhile cannot be recorded.
                 row.category_id = row.category_id.filter(|id| self.categories.iter().any(|c| c.id == *id && !c.archived));
+                row.transfer_account_id = row.transfer_account_id.filter(|id| targets.contains(id));
             }
         }
         self.offered = named.into_iter().filter(|(c, _)| !c.archived).map(|(c, name)| (c.id, name)).collect();
@@ -189,10 +191,10 @@ fn publish_sums(kept: &Kept, app: &App) {
     ui.set_selected(number(preview.rows.iter().filter(|r| r.include).count()));
     ui.set_money_in(format::money(money_in, currency, german).into());
     ui.set_money_out(format::money(money_out, currency, german).into());
-    ui.set_balance_after(accounts::balance(after, currency, german));
+    ui.set_balance_after(format::balance(after, currency, german).into());
     ui.set_balance_negative(after < 0);
     let gap = preview.balance_gap();
-    let written = |cents| SharedString::from(format::money(cents, currency, german).trim_start_matches('+'));
+    let written = |cents| SharedString::from(format::balance(cents, currency, german));
     ui.set_gap_date(gap.map(|g| format::date(g.0).into()).unwrap_or_default());
     ui.set_gap_file(gap.map(|g| written(g.1)).unwrap_or_default());
     ui.set_gap_held(gap.map(|g| written(g.2)).unwrap_or_default());
@@ -740,5 +742,42 @@ mod tests {
         std::fs::File::create(&big).unwrap().set_len(super::MAX_STATEMENT + 1).unwrap();
         assert_eq!(super::read_statement(&small).unwrap().as_deref(), Some(&b"Datum;Betrag\n"[..]));
         assert_eq!(super::read_statement(&big).unwrap(), None);
+    }
+
+    #[test]
+    fn a_review_drops_a_transfer_to_an_account_archived_meanwhile() {
+        use folio_core::{Account, AccountKind, Currency, ImportRow};
+        let account = |name: &str| (Account::new(name, AccountKind::Checking, Currency::EUR, 0).unwrap(), 0);
+        let (giro, savings, mut old) = (account("Giro"), account("Savings"), account("Old"));
+        old.0.archived = true;
+        let row = |target| ImportRow {
+            line: 1,
+            date: time::macros::date!(2026 - 01 - 02),
+            amount_cents: -100,
+            balance_cents: None,
+            description: String::new(),
+            counterparty: None,
+            counterparty_iban: None,
+            bank_category: None,
+            category_id: None,
+            transfer_account_id: Some(target),
+            import_hash: String::new(),
+            text_hash: None,
+            duplicate: false,
+            include: true,
+        };
+        let preview = super::wf::Preview {
+            file_hash: String::new(),
+            rows: vec![row(savings.0.id), row(old.0.id)],
+            skipped: Vec::new(),
+            closing: None,
+            header_differs: false,
+        };
+        let savings_id = savings.0.id;
+        let mut kept =
+            super::Kept { account: Some(giro.0.id), accounts: vec![giro, savings, old], preview: Some(preview), ..Default::default() };
+        kept.settle();
+        let targets: Vec<_> = kept.preview.iter().flat_map(|p| &p.rows).map(|r| r.transfer_account_id).collect();
+        assert_eq!(targets, [Some(savings_id), None]);
     }
 }

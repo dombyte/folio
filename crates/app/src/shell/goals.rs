@@ -101,7 +101,7 @@ fn progress(data: &Data, goal: &SavingsGoal) -> (i64, Currency, String) {
 
 fn card(data: &Data, g: &SavingsGoal, today: Date, german: bool) -> Goal {
     let (saved, currency, source) = progress(data, g);
-    let shown = |cents| SharedString::from(format::money(cents, currency, german).trim_start_matches('+'));
+    let shown = |cents| SharedString::from(format::balance(cents, currency, german));
     let done = saved >= g.target_cents;
     let percent = i32::try_from(i128::from(saved.max(0)) * 100 / i128::from(g.target_cents.max(1))).unwrap_or(i32::MAX);
     #[allow(clippy::cast_precision_loss)] // an arc, not money

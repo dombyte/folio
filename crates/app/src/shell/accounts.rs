@@ -39,10 +39,6 @@ pub struct Kept {
     query: u64,
 }
 
-pub(super) fn balance(cents: i64, currency: Currency, german: bool) -> SharedString {
-    format::money(cents, currency, german).trim_start_matches('+').into()
-}
-
 /// The last four characters of a number.
 fn tail(number: &str) -> String {
     let digits: Vec<char> = number.chars().filter(|c| !c.is_whitespace()).collect();
@@ -79,7 +75,7 @@ fn publish(shared: &Shared, app: &App) {
         kind: kind_code(a.kind),
         currency: a.currency.to_string().into(),
         tail: a.number.as_deref().map(tail).unwrap_or_default().into(),
-        balance: balance(*b, a.currency, german),
+        balance: format::balance(*b, a.currency, german).into(),
         negative: *b < 0,
     };
     let of = |archived: bool, kinds: &[AccountKind]| {
@@ -91,12 +87,12 @@ fn publish(shared: &Shared, app: &App) {
     let main = super::figures::currencies(rows).first().copied().unwrap_or(Currency::EUR);
     let (assets, debts, net, others) = totals(rows, main);
     ui.set_main_currency(main.to_string().into());
-    ui.set_assets(balance(assets, main, german));
-    ui.set_debts(balance(debts, main, german));
-    ui.set_net_worth(balance(net, main, german));
+    ui.set_assets(format::balance(assets, main, german).into());
+    ui.set_debts(format::balance(debts, main, german).into());
+    ui.set_net_worth(format::balance(net, main, german).into());
     ui.set_in_debt(debts < 0);
     ui.set_below_zero(net < 0);
-    let others: Vec<String> = others.into_iter().map(|(c, b)| balance(b, c, german).into()).collect();
+    let others: Vec<String> = others.into_iter().map(|(c, b)| format::balance(b, c, german)).collect();
     ui.set_others(others.join(", ").into());
     ui.set_state(AccountsState::Ready);
 }
@@ -174,7 +170,7 @@ fn check(shared: &Shared, app: &App) {
         .and_then(|id| state.accounts.rows.iter().find(|(a, _)| a.id == id))
         .map_or(0, |(a, b)| b.saturating_sub(a.opening_balance_cents));
     let shown = opening.unwrap_or(0).saturating_add(recorded);
-    ui.set_preview_balance(balance(shown, currency, german));
+    ui.set_preview_balance(format::balance(shown, currency, german).into());
     ui.set_preview_negative(shown < 0);
 }
 

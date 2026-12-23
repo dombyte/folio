@@ -5,6 +5,7 @@
 //!
 //! The editor works on the stored profile and rules and changes only what a control shows.
 
+use super::chart::index;
 use super::chart::int as number;
 use super::chart::model;
 use super::german;
@@ -60,10 +61,6 @@ struct Sample {
     rows: Vec<ImportRow>,
     skipped: Vec<SkippedRow>,
     error: String,
-}
-
-fn index(n: i32) -> Option<usize> {
-    usize::try_from(n).ok()
 }
 
 /// A column and what it holds: 0 date, 1 amount, 2 description, 3 counterparty, 4 reference, 5 balance, 6 IBAN,

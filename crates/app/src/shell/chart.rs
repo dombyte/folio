@@ -125,7 +125,7 @@ pub(super) fn worth_plot(values: &[i64], from: Date, c: Currency, german: bool) 
     let mut day = from.previous_day().unwrap_or(from);
     let mut points = Vec::with_capacity(values.len());
     for v in values {
-        let text = format::money(*v, c, german).trim_start_matches('+').to_owned();
+        let text = format::balance(*v, c, german);
         // Over more than a year a day alone does not say which one it is.
         points.push(Value { date: day, kind: if values.len() > 367 { 4 } else { 0 }, value: *v, text, unit: 0 });
         day = day.next_day().unwrap_or(day);
@@ -135,6 +135,11 @@ pub(super) fn worth_plot(values: &[i64], from: Date, c: Currency, german: bool) 
 
 pub(super) fn model<T: Clone + 'static>(items: Vec<T>) -> ModelRc<T> {
     ModelRc::new(VecModel::from(items))
+}
+
+/// A position the screen sends; negative means none.
+pub(super) fn index(i: i32) -> Option<usize> {
+    usize::try_from(i).ok()
 }
 
 pub(super) fn int(n: usize) -> i32 {

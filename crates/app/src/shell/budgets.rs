@@ -63,11 +63,6 @@ fn load(workspace: &mut wf::Workspace, month: Date) -> wf::Result<Data> {
     })
 }
 
-/// An amount without the plus: these are sizes, not movements.
-fn amount(cents: i64, currency: Currency, german: bool) -> SharedString {
-    format::money(cents, currency, german).trim_start_matches('+').into()
-}
-
 struct Figures {
     rows: Vec<BudgetItem>,
     unbudgeted: Vec<BudgetItem>,
@@ -97,7 +92,7 @@ fn figures(data: &Data, german: bool) -> Figures {
             name: name.into(),
             colour: colour.map(rows::rgb).unwrap_or_default(),
             coloured: colour.is_some(),
-            spent: amount(used, data.currency, german),
+            spent: format::balance(used, data.currency, german).into(),
             ..BudgetItem::default()
         };
         // Indented only where the parent is listed in the same part of the page.
@@ -109,8 +104,8 @@ fn figures(data: &Data, german: bool) -> Figures {
             continue;
         };
         item.budgeted = true;
-        item.limit = amount(limit_cents, data.currency, german);
-        item.rest = amount(limit_cents.saturating_sub(used).saturating_abs(), data.currency, german);
+        item.limit = format::balance(limit_cents, data.currency, german).into();
+        item.rest = format::balance(limit_cents.saturating_sub(used).saturating_abs(), data.currency, german).into();
         item.state = match budget::status(used, limit_cents) {
             Status::Ok => 0,
             Status::Warning => 1,
@@ -144,13 +139,13 @@ fn publish(state: &State, app: &App) {
     let page = figures(data, german);
     publish_month(app, data.month);
     ui.set_currency(data.currency.to_string().into());
-    ui.set_total(amount(page.total, data.currency, german));
-    ui.set_spent(amount(page.spent, data.currency, german));
-    ui.set_rest(amount(page.total.saturating_sub(page.spent).saturating_abs(), data.currency, german));
+    ui.set_total(format::balance(page.total, data.currency, german).into());
+    ui.set_spent(format::balance(page.spent, data.currency, german).into());
+    ui.set_rest(format::balance(page.total.saturating_sub(page.spent).saturating_abs(), data.currency, german).into());
     ui.set_over(page.spent > page.total);
     ui.set_rows(model(page.rows));
     ui.set_unbudgeted(model(page.unbudgeted));
-    ui.set_suggestion(state.budgets.suggestion.map(|c| amount(c, data.currency, german)).unwrap_or_default());
+    ui.set_suggestion(state.budgets.suggestion.map(|c| format::balance(c, data.currency, german).into()).unwrap_or_default());
     ui.set_state(BudgetsState::Ready);
 }
 
@@ -251,7 +246,7 @@ fn edit(shared: &Shared, app: &App, id: &str, x: f32, y: f32) {
             match outcome {
                 Ok(found) => {
                     state.budgets.suggestion = found;
-                    let text = found.map(|c| amount(c, currency, german(app))).unwrap_or_default();
+                    let text = found.map(|c| format::balance(c, currency, german(app)).into()).unwrap_or_default();
                     app.global::<Budgets>().set_suggestion(text);
                 }
                 Err(e) => eprintln!("folio: budget suggestion: {e}"),

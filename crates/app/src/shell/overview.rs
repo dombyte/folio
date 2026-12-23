@@ -206,7 +206,7 @@ fn tiles(d: &Data, card: &wf::Card, currencies: &[Currency], german: bool) -> Mo
         id: a.id.to_string().into(),
         name: a.name.as_str().into(),
         kind: kind_code(a.kind),
-        amount: format::money(*balance, a.currency, german).trim_start_matches('+').into(),
+        amount: format::balance(*balance, a.currency, german).into(),
         negative: *balance < 0,
     };
     model(d.accounts.iter().filter(|(a, _)| shown(a)).map(tile).collect())
@@ -220,7 +220,7 @@ fn worth(d: &Data, card: &wf::Card, period: Period, c: Currency, german: bool) -
     // With what moved to and from accounts that are not counted.
     let (balance, change, values) = standing(&d.days[usize::from(board::WORTH)], c, now, start, end, d.today);
     OverviewWorth {
-        amount: format::money(balance, c, german).trim_start_matches('+').into(),
+        amount: format::balance(balance, c, german).into(),
         change: format::money(change, c, german).into(),
         tone: tone(change),
         accounts: int(d.accounts.iter().filter(|(a, _)| counts(a) && !a.archived).count()),
@@ -358,7 +358,7 @@ fn ring(c: Currency, as_ring: bool, rows: Vec<(OverviewShare, i64)>, german: boo
         rows: model(rows),
         ring: as_ring,
         slices: model(slices),
-        total: format::money(total, c, german).trim_start_matches('+').into(),
+        total: format::balance(total, c, german).into(),
     }
 }
 
@@ -373,8 +373,8 @@ fn goals(d: &Data, main: Currency, german: bool) -> Vec<OverviewGoal> {
             };
             OverviewGoal {
                 name: g.name.as_str().into(),
-                saved: format::money(saved, c, german).trim_start_matches('+').into(),
-                target: format::money(g.target_cents, c, german).trim_start_matches('+').into(),
+                saved: format::balance(saved, c, german).into(),
+                target: format::balance(g.target_cents, c, german).into(),
                 fraction: fraction(saved, g.target_cents),
             }
         })
@@ -603,7 +603,7 @@ fn publish(shared: &Shared, app: &App) {
     ui.set_steps_done(int(d.steps.iter().filter(|done| **done).count()));
     ui.set_steps_hidden(hidden);
     ui.set_empty(d.empty);
-    ui.set_zero(format::money(0, main, german).trim_start_matches('+').into());
+    ui.set_zero(format::balance(0, main, german).into());
     ui.set_currencies(int(all.len()));
     publish_places(app, &d, &cards, columns, &heights);
     ui.set_state(OverviewState::Ready);
