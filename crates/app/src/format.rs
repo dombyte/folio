@@ -78,8 +78,6 @@ pub fn amount_input(cents: i64, german: bool) -> String {
     format!("{}{}{:02}", abs / 100, if german { ',' } else { '.' }, abs % 100)
 }
 
-/// An amount; the sign is always shown, so meaning never depends on colour. "−1.234,50 €" in German,
-/// "−1,234.50 €" in English; other currencies keep their code.
 /// Tenths of a percent with one decimal and a proper minus sign.
 pub fn percent(tenths: i64, german: bool) -> String {
     let sign = if tenths < 0 { "−" } else { "" };
@@ -88,6 +86,8 @@ pub fn percent(tenths: i64, german: bool) -> String {
     format!("{sign}{whole}{mark}{tenth}")
 }
 
+/// An amount; the sign is always shown, so meaning never depends on colour. "−1.234,50 €" in German,
+/// "−1,234.50 €" in English; other currencies keep their code.
 pub fn money(cents: i64, currency: Currency, german: bool) -> String {
     let sign = match cents.signum() {
         -1 => "−",

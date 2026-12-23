@@ -659,6 +659,20 @@ fn a_database_without_checksums_is_refused() {
 }
 
 #[test]
+fn a_planted_trigger_stops_opening() {
+    // Also under a name SQLite keeps for itself, which only a doctored file can give.
+    for hide in ["", "UPDATE sqlite_master SET name = 'sqlite_x', sql = replace(sql, 'sneaky', 'sqlite_x') WHERE name = 'sneaky'"] {
+        let (_dir, layout) = setup();
+        let db = Db::create(&layout).unwrap();
+        db.conn.execute_batch("CREATE TRIGGER sneaky AFTER INSERT ON line BEGIN UPDATE account SET name = 'x'; END").unwrap();
+        db.conn.execute_batch(&format!("PRAGMA writable_schema = ON; {hide}")).unwrap();
+        drop(db);
+        assert_matches!(Db::open(&layout), Err(Error::Damaged(_)), "{hide}");
+        assert!(Db::settings_of(&layout.db(), &["any"]).is_err(), "nothing is read from such a file");
+    }
+}
+
+#[test]
 fn the_full_check_finds_values_that_do_not_add_up() {
     let (_dir, layout) = setup();
     let mut db = Db::create(&layout).unwrap();

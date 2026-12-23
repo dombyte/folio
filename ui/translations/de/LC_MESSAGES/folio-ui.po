@@ -1077,8 +1077,8 @@ msgstr "Sparen und Bargeld"
 msgid "Show transactions"
 msgstr "Buchungen anzeigen"
 
-msgid "The account has no transactions. This cannot be undone."
-msgstr "Das Konto hat keine Buchungen. Das lässt sich nicht rückgängig machen."
+msgid "The account has no transactions."
+msgstr "Das Konto hat keine Buchungen."
 
 msgid "The account keeps its transactions and balance but can’t be used for new ones. You can restore it any time."
 msgstr "Das Konto behält Buchungen und Saldo, nimmt aber keine neuen Buchungen an. Wiederherstellen geht jederzeit."
@@ -1098,10 +1098,19 @@ msgstr "Kontostände einschließlich aller Buchungen."
 msgid "e.g. Checking, Credit card"
 msgstr "z. B. Girokonto, Kreditkarte"
 
-msgid "This also deletes {n} transaction and its attachments, including transfers on both accounts. This cannot be undone."
-msgid_plural "This also deletes {n} transactions and their attachments, including transfers on both accounts. This cannot be undone."
-msgstr[0] "{n} Buchung wird mit ihren Anhängen gelöscht, Umbuchungen auf beiden Konten. Das lässt sich nicht rückgängig machen."
-msgstr[1] "{n} Buchungen werden mit ihren Anhängen gelöscht, Umbuchungen auf beiden Konten. Das lässt sich nicht rückgängig machen."
+msgid "This also deletes {n} transaction and its attachments, including transfers on both accounts."
+msgid_plural "This also deletes {n} transactions and their attachments, including transfers on both accounts."
+msgstr[0] "{n} Buchung wird mit ihren Anhängen gelöscht, Umbuchungen auf beiden Konten."
+msgstr[1] "{n} Buchungen werden mit ihren Anhängen gelöscht, Umbuchungen auf beiden Konten."
+
+msgid "Budgets and savings goals of deleted categories are removed too. This cannot be undone."
+msgstr "Budgets und Sparziele gelöschter Kategorien werden mit entfernt. Das lässt sich nicht rückgängig machen."
+
+msgid "Its recurring items, contracts and savings goals are deleted with it."
+msgstr "Seine wiederkehrenden Posten, Verträge und Sparziele werden mit gelöscht."
+
+msgid "This cannot be undone."
+msgstr "Das lässt sich nicht rückgängig machen."
 
 msgid "Add sub-category"
 msgstr "Unterkategorie hinzufügen"

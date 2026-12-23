@@ -130,6 +130,11 @@ pub fn edit(old: &Entry, mut new: Entry) -> Result<(Entry, Entry), DomainError> 
         let same = |o: &&Line| o.account_id.is_some() && (accounts(old) == 1 || (o.value < 0) == (line.value < 0));
         line.import_key = old.lines.iter().find(same).and_then(|o| o.import_key.clone());
     }
+    // The transfer form has no payee fields: what an import stored stays.
+    if accounts(old) > 1 {
+        new.counterparty.clone_from(&old.counterparty);
+        new.counterparty_iban.clone_from(&old.counterparty_iban);
+    }
     let new = Entry { thread: old.thread, replaces: Some(old.id), import_run: old.import_run, recurring: old.recurring, ..new };
     Ok((reversed, new))
 }

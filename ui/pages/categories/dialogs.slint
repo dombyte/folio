@@ -64,6 +64,7 @@ export component CategoryQuestion inherits FormDialog {
             : root.deleting
             ? @tr("{n} transaction loses its category but stays recorded." | "{n} transactions lose their category but stay recorded." % Categories.doomed)
                 + (Categories.doomed-subs == 0 ? "" : " " + @tr("{n} sub-category is deleted with it." | "{n} sub-categories are deleted with it." % Categories.doomed-subs))
+                + " " + @tr("Budgets and savings goals of deleted categories are removed too. This cannot be undone.")
             : (Categories.doomed-subs == 0 ? "" : @tr("{n} sub-category is archived with it." | "{n} sub-categories are archived with it." % Categories.doomed-subs) + " ")
                 + @tr("Archived categories can’t be used for new transactions; existing ones keep their category. You can restore it at any time.");
         min-width: 0;

@@ -316,7 +316,7 @@ pub fn verify_schema(path: &Path) -> Result<(), Error> {
 /// Type, name, table and, where it matters, text of one schema object.
 type Object = (String, String, String, Option<String>);
 
-fn check_schema(conn: &Connection) -> Result<(), Error> {
+pub(crate) fn check_schema(conn: &Connection) -> Result<(), Error> {
     let version: i64 = conn.pragma_query_value(None, "user_version", |r| r.get(0))?;
     // Folio writes no negative one.
     let version = usize::try_from(version).map_err(|_| Error::Damaged("unknown schema version".into()))?;
@@ -327,7 +327,9 @@ fn check_schema(conn: &Connection) -> Result<(), Error> {
         reference.execute_batch(migration)?;
     }
     let schema = |conn: &Connection| -> Result<Vec<Object>, Error> {
-        let sql = "SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY type, name";
+        // SQLite's own names are skipped, but not for code: a doctored file can give a trigger such a name.
+        let sql = "SELECT type, name, tbl_name, sql FROM sqlite_master \
+                   WHERE type IN ('trigger', 'view') OR name NOT LIKE 'sqlite~_%' ESCAPE '~' ORDER BY type, name";
         let mut stmt = conn.prepare(sql)?;
         let rows = stmt.query_map([], |r| {
             let kind: String = r.get(0)?;

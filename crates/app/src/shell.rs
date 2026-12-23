@@ -89,7 +89,6 @@ struct State {
     editor: Option<editor::Draft>,
     /// The account last recorded on; the next transaction starts with it.
     last_account: Option<uuid::Uuid>,
-    /// What the overview shows.
     accounts: accounts::Kept,
     categories: categories::Kept,
     budgets: budgets::Kept,
@@ -101,6 +100,7 @@ struct State {
     announce: Option<ToastKind>,
     settings: settings::Kept,
     import: import::Kept,
+    /// What the overview shows.
     overview: overview::Kept,
 }
 
@@ -156,8 +156,6 @@ fn showing(app: &App, page: Page) -> bool {
     app.global::<Gate>().get_screen() == Screen::Open && app.global::<Main>().get_page() == page
 }
 
-/// Awaits a file dialog and runs `then` with what was picked, unless the workspace changed while it was open. The
-/// dialog is async: a blocking one would stop the event loop.
 /// What a file dialog gives back.
 trait Choice: Sized + 'static {
     /// Tests cannot drive the system's dialogs: they stage the answer instead.
@@ -179,6 +177,8 @@ impl Choice for Vec<rfd::FileHandle> {
     }
 }
 
+/// Awaits a file dialog and runs `then` with what was picked, unless the workspace changed while it was open. The
+/// dialog is async: a blocking one would stop the event loop.
 fn with_picked<T: Choice>(
     shared: &Shared,
     app: &App,

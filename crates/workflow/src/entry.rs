@@ -7,7 +7,7 @@ use crate::recurring::settle;
 use folio_core::ledger;
 use folio_core::ports::{AccountRepository, AttachmentRepository, CategoryRepository, EntryRepository, Ledger, UnitOfWork};
 use folio_core::{Account, AccountKind, Attachment, Category, Color, Currency, DomainError, Entry, EntryDraft, TransferDraft};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use time::Date;
 use uuid::Uuid;
 
@@ -317,13 +317,12 @@ pub fn delete_entry<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<usize> {
 pub(crate) fn delete_account<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<usize> {
     uow.transaction(|tx| {
         account_of(tx, id)?;
-        let mut threads = HashSet::new();
-        for row in tx.postings_of(id)? {
-            threads.insert(tx.entry(row.id)?.ok_or(Error::NotFound(row.id))?.thread);
+        let mut threads: HashMap<Uuid, Vec<Entry>> = HashMap::new();
+        for entry in tx.account_threads(id)? {
+            threads.entry(entry.thread).or_default().push(entry);
         }
         let (mut all, mut kept) = (Vec::new(), Vec::new());
-        for thread in threads {
-            let entries = tx.thread(thread)?;
+        for entries in threads.into_values() {
             let replaced: HashSet<Uuid> = entries.iter().filter_map(|e| e.replaces).collect();
             let live = entries.iter().find(|e| e.cancels.is_none() && !replaced.contains(&e.id));
             if let Some(live) = live.filter(|e| !names(Some(e), id)) {
@@ -603,6 +602,11 @@ pub(crate) mod tests {
         }
         fn thread(&mut self, thread: Uuid) -> RepoResult<Vec<Entry>> {
             Ok(self.entries.iter().filter(|b| b.thread == thread).cloned().collect())
+        }
+        fn account_threads(&mut self, account_id: Uuid) -> RepoResult<Vec<Entry>> {
+            let on = |e: &&Entry| e.lines.iter().any(|l| l.account_id == Some(account_id));
+            let threads: HashSet<Uuid> = self.entries.iter().filter(on).map(|e| e.thread).collect();
+            Ok(self.entries.iter().filter(|e| threads.contains(&e.thread)).cloned().collect())
         }
         fn cancelled_by(&mut self, id: Uuid) -> RepoResult<Option<Uuid>> {
             Ok(self.entries.iter().find(|b| b.cancels == Some(id)).map(|b| b.id))

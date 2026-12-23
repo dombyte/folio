@@ -276,6 +276,10 @@ impl EntryRepository for Tx<'_> {
         self.query_entries("thread = ?1", thread)
     }
 
+    fn account_threads(&mut self, account_id: Uuid) -> RepoResult<Vec<Entry>> {
+        self.query_entries("thread IN (SELECT e.thread FROM line l JOIN entry e ON e.id = l.entry_id WHERE l.account_id = ?1)", account_id)
+    }
+
     fn cancelled_by(&mut self, id: Uuid) -> RepoResult<Option<Uuid>> {
         self.tx.query_row("SELECT id FROM entry WHERE cancels = ?1", [id], |r| parse(r, 0)).optional().map_err(repo)
     }

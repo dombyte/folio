@@ -139,8 +139,8 @@ pub struct ImportRow {
     pub category_id: Option<Uuid>,
     /// Set by a rule of type transfer: recorded as a transfer with this account.
     pub transfer_account_id: Option<Uuid>,
-    /// Duplicate-candidate key: over account and bank reference when the row has
-    /// one, else over account, date, amount and text.
+    /// Duplicate-candidate key: over the bank reference when the row has one, else over date,
+    /// amount and text. It leaves out the account and is looked up per account.
     pub import_hash: String,
     /// With a bank reference, the date-amount-text key as well: it still finds entries imported
     /// before the reference column was mapped.

@@ -87,6 +87,15 @@ fn a_transfer_is_one_entry_with_two_rows() {
 }
 
 #[test]
+fn an_edited_transfer_keeps_payee_and_iban() {
+    let (a, b) = (account(0), account(0));
+    let mut old = transfer(&a, &b, transfer_draft(&a, &b, 400)).unwrap();
+    (old.counterparty, old.counterparty_iban) = (Some("Toni".into()), Some("DE89".into()));
+    let (_, new) = edit(&old, transfer(&a, &b, transfer_draft(&a, &b, 500)).unwrap()).unwrap();
+    assert_eq!((new.counterparty, new.counterparty_iban), (old.counterparty, old.counterparty_iban));
+}
+
+#[test]
 fn unbalanced_or_mixed_lines_are_refused() {
     let a = account(0);
     let good = new_entry(&a, None, draft(&a, EntryKind::Expense, 100)).unwrap();

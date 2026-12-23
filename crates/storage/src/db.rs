@@ -64,6 +64,8 @@ impl Db {
         let conn = connect(layout.db(), flags)?;
         conn.execute_batch(&format!("PRAGMA page_size = {PAGE_SIZE};"))?;
         check_integrity(&conn)?;
+        // Before anything is written: a planted trigger would run.
+        version::check_schema(&conn)?;
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = FULL; PRAGMA fullfsync = ON; PRAGMA checkpoint_fullfsync = ON; PRAGMA busy_timeout = 5000;")?;
         migrate(&conn, layout, migrations)?;
         let path = layout.db();
@@ -140,6 +142,8 @@ impl Db {
     /// The settings `keys` of the database file at `path`, which may be too damaged to open.
     pub fn settings_of(path: &Path, keys: &[&str]) -> Result<Vec<Option<String>>, Error> {
         let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        // A planted view in place of the table would run, or never end.
+        version::check_schema(&conn)?;
         let read = |key: &&str| conn.query_row("SELECT value FROM setting WHERE key = ?1", [key], |r| r.get(0)).optional();
         Ok(keys.iter().map(read).collect::<Result<_, _>>()?)
     }

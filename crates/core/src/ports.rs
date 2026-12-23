@@ -90,6 +90,8 @@ pub trait EntryRepository {
     fn all_entries(&mut self) -> RepoResult<Vec<Entry>>;
     /// All entries of a thread, by date.
     fn thread(&mut self, thread: Uuid) -> RepoResult<Vec<Entry>>;
+    /// Every entry of every thread that has a line on the account.
+    fn account_threads(&mut self, account_id: Uuid) -> RepoResult<Vec<Entry>>;
     /// The id of the reversal that reverses `id`, if any.
     fn cancelled_by(&mut self, id: Uuid) -> RepoResult<Option<Uuid>>;
     /// The entry an edit put in place of `id`, if any.
