@@ -28,7 +28,7 @@ jobs:
       - name: package
         run: |
           curl -fsSL -o nfpm.tar.gz https://github.com/goreleaser/nfpm/releases/download/${NFPM_VERSION}/nfpm_${NFPM_VERSION#v}_Linux_${{ matrix.nfpm }}.tar.gz
-          # A new NFPM_VERSION needs the new checksums above.
+          # A new NFPM_VERSION needs the new checksums above and in packaging/cross/Containerfile.
           echo "${{ matrix.nfpm_sha256 }}  nfpm.tar.gz" | sha256sum -c
           tar -xzf nfpm.tar.gz nfpm
           NFPM=./nfpm packaging/linux.sh "${GITHUB_REF_NAME#v}"

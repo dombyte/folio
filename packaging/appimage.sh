@@ -20,6 +20,7 @@ host=$(uname -m)
 APPIMAGETOOL_VERSION=1.9.1
 curl -fsSL -o "$work/appimagetool" "https://github.com/AppImage/appimagetool/releases/download/$APPIMAGETOOL_VERSION/appimagetool-$host.AppImage"
 # The runtime is what every AppImage starts with; without --runtime-file the tool fetches a moving one.
+# renovate: datasource=github-releases depName=AppImage/type2-runtime
 RUNTIME_VERSION=20251108
 curl -fsSL -o "$work/runtime" "https://github.com/AppImage/type2-runtime/releases/download/$RUNTIME_VERSION/runtime-$arch"
 # A new version needs the new checksums here.

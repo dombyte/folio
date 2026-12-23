@@ -5,7 +5,8 @@
     "config:recommended",
     ":dependencyDashboard",
     "helpers:pinGitHubActionDigests",
-    "customManagers:githubActionsVersions"
+    "customManagers:githubActionsVersions",
+    "customManagers:dockerfileVersions"
   ],
   "timezone": "Europe/Berlin",
   "schedule": ["before 6am on monday"],
@@ -42,11 +43,6 @@
       "dependencyDashboardApproval": true
     },
     {
-      "description": "Slint crates are pinned to one exact version and move together.",
-      "matchPackageNames": ["slint", "slint-build", "i-slint-backend-testing"],
-      "groupName": "slint"
-    },
-    {
       "description": "Compatible crate updates in one pull request.",
       "matchManagers": ["cargo"],
       "matchUpdateTypes": ["minor", "patch"],
@@ -61,11 +57,36 @@
       "groupName": "rust crates (non-breaking)"
     },
     {
+      "description": "Slint crates are pinned to one exact version and move together.",
+      "matchPackageNames": ["slint", "slint-build", "i-slint-backend-testing"],
+      "groupName": "slint"
+    },
+    {
       "description": "Workflow actions and pinned tools: commit type ci.",
       "matchManagers": ["github-actions", "custom.regex"],
       "semanticCommitType": "ci",
       "groupName": "ci tools",
       "matchUpdateTypes": ["minor", "patch", "digest", "pinDigest"]
+    },
+    {
+      "description": "A 0.x minor bump of a tool may break too: own pull request, after approval.",
+      "matchManagers": ["github-actions", "custom.regex"],
+      "matchCurrentVersion": "/^v?0\\./",
+      "matchUpdateTypes": ["minor"],
+      "groupName": null,
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Downloads checked against a SHA-256 that Renovate cannot update; CI does not run packaging.",
+      "matchPackageNames": ["goreleaser/nfpm", "AppImage/appimagetool", "AppImage/type2-runtime"],
+      "groupName": null,
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": ["**Do not merge yet:** push the new SHA-256 checksums to this branch (`linux.yml`, `packaging/cross/Containerfile` or `packaging/appimage.sh`). A green CI does not check them."]
+    },
+    {
+      "description": "Its versions are dates: without this, a new one counts as too large a major jump and is skipped.",
+      "matchPackageNames": ["AppImage/type2-runtime"],
+      "maxMajorIncrement": 0
     },
     {
       "description": "rust-toolchain reads the toolchain from its ref (@stable); a digest pin would break that.",
