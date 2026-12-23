@@ -1415,6 +1415,9 @@ msgstr "vor dem Rückgängigmachen eines Imports"
 msgid "before merging categories"
 msgstr "vor dem Zusammenführen von Kategorien"
 
+msgid "before deleting a category"
+msgstr "vor dem Löschen einer Kategorie"
+
 msgid "before deleting an account"
 msgstr "vor dem Löschen eines Kontos"
 

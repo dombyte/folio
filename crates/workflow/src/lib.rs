@@ -239,7 +239,7 @@ pub use copies::{
 };
 pub use entry::{
     Look, TransactionDraft, account_balances, accounts, cancel_entry, categories, create_account, create_categories, create_category,
-    delete_category, delete_entry, edit_account, edit_category, set_account_archived, set_category_archived,
+    delete_entry, edit_account, edit_category, set_account_archived, set_category_archived,
 };
 pub use export::{export_transactions_csv, export_workspace, transaction_lines, write_report_csv};
 pub use folio_export::archive::{CsvStyle, ReportCell, ReportTable};
@@ -269,6 +269,12 @@ pub use undo::{Command, budgets, uncancel_command};
 pub fn delete_account(workspace: &mut Workspace, id: Uuid) -> Result<usize> {
     safety_version(workspace, Reason::AccountDelete)?;
     entry::delete_account(workspace, id)
+}
+
+/// Deletes a category and its sub-categories after a safety version; returns how many lines lost theirs.
+pub fn delete_category(workspace: &mut Workspace, id: Uuid) -> Result<usize> {
+    safety_version(workspace, Reason::CategoryDelete)?;
+    entry::delete_category(workspace, id)
 }
 
 /// Deletes one attachment; the entry stays as it is and its id is returned.

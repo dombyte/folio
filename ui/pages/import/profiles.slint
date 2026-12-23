@@ -175,7 +175,8 @@ component Columns inherits Panel {
             positive: line.positive;
         }
         for line in Importer.unread: Caption {
-            text: line.amount ? @tr("Line {0}: can’t read the amount “{1}”", line.line, line.value)
+            text: line.quote ? @tr("Line {0}: a quote is never closed, so the lines after it are lost: “{1}”", line.line, line.value)
+                : line.amount ? @tr("Line {0}: can’t read the amount “{1}”", line.line, line.value)
                 : @tr("Line {0}: can’t read the date “{1}”", line.line, line.value);
             color: Theme.warn;
             wrap: word-wrap;

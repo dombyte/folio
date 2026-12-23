@@ -347,7 +347,7 @@ pub(crate) fn delete_account<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<usi
 
 /// Deletes a category and its sub-categories; their entries stay, without a category. Returns
 /// how many lines lost theirs.
-pub fn delete_category<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<usize> {
+pub(crate) fn delete_category<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<usize> {
     uow.transaction(|tx| {
         category_of(tx, id)?;
         let children = tx.categories()?.into_iter().filter(|c| c.parent_id == Some(id)).map(|c| c.id);

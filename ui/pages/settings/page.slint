@@ -103,7 +103,8 @@ component Backups inherits VerticalLayout {
     function reason(code: int) -> string {
         return code == 0 ? @tr("automatic") : code == 1 ? @tr("saved manually") : code == 2 ? @tr("before an import")
             : code == 3 ? @tr("before an import rollback") : code == 4 ? @tr("before merging categories")
-            : code == 5 ? @tr("before deleting an account") : code == 6 ? @tr("before going back to a version") : @tr("before an update");
+            : code == 5 ? @tr("before deleting an account") : code == 6 ? @tr("before going back to a version")
+            : code == 8 ? @tr("before deleting a category") : @tr("before an update");
     }
     Hint { text: @tr("Folio saves a version of the workspace after changes: daily, on exit and before risky actions such as an import. It keeps up to 7 from the last 24 hours, one per day for the last week, and always the newest. A version saved before a risky action stays for at least 24 hours. Versions are not a backup; they are stored inside the workspace folder."); }
     if Settings.backups-state == BackupsState.loading: HorizontalLayout { alignment: center; Spinner { } }

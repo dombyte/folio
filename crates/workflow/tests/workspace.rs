@@ -223,6 +223,7 @@ fn a_split_survives_storage_cancel_merge_delete_and_restore() {
     assert_eq!(parts(&mut restored, id), recorded);
 
     delete_category(&mut v, food).unwrap();
+    assert!(version_list(&v).unwrap().iter().any(|x| x.reason == Reason::CategoryDelete), "a safety version first");
     assert_eq!(parts(&mut v, id), [(None, -5_000), (Some(home), -2_000), (None, -1_000)]);
     assert_eq!(delete_entry(&mut v, id).unwrap(), 2);
     delete_account(&mut restored, account).unwrap();

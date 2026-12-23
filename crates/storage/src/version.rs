@@ -47,6 +47,7 @@ pub enum Reason {
     Import,
     ImportRollback,
     CategoryMerge,
+    CategoryDelete,
     AccountDelete,
     Restore,
     /// Before a schema migration.
@@ -59,6 +60,7 @@ text_enum!(Reason {
     Import => "import",
     ImportRollback => "import-rollback",
     CategoryMerge => "category-merge",
+    CategoryDelete => "category-delete",
     AccountDelete => "account-delete",
     Restore => "restore",
     Migration => "migration",
@@ -419,13 +421,15 @@ mod tests {
 
     #[test]
     fn the_reasons_in_version_file_names_stay() {
-        let names = ["auto", "manual", "import", "import-rollback", "category-merge", "account-delete", "restore", "migration"];
+        let names =
+            ["auto", "manual", "import", "import-rollback", "category-merge", "category-delete", "account-delete", "restore", "migration"];
         let all = [
             Reason::Auto,
             Reason::Manual,
             Reason::Import,
             Reason::ImportRollback,
             Reason::CategoryMerge,
+            Reason::CategoryDelete,
             Reason::AccountDelete,
             Reason::Restore,
             Reason::Migration,

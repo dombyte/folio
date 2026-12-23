@@ -179,15 +179,20 @@ fn row(record: &[String], profile: &BankProfile, line: usize) -> Result<ImportRo
 }
 
 /// The balance the statement ends on and its day: the one of the latest row that has one. Banks list
-/// newest first or last; the dates say which, else the way one balance follows from the other.
+/// newest first or last; the dates say which, else the way more balances follow from each other. `None`
+/// if that does not decide it.
 pub fn closing_balance(rows: &[ImportRow]) -> Option<(Date, i64)> {
     let with: Vec<(&ImportRow, i64)> = rows.iter().filter_map(|r| Some((r, r.balance_cents?))).collect();
     let (first, last) = (with.first()?, with.last()?);
-    let newest_first = first.0.date > last.0.date
-        || first.0.date == last.0.date && with.windows(2).next().is_some_and(|w| w[0].1 == w[1].1.saturating_add(w[0].0.amount_cents));
+    // Pairs that add up if `w[newer]` is the newer row of each.
+    let fits = |newer: usize| with.windows(2).filter(|w| w[newer].1 == w[1 - newer].1.saturating_add(w[newer].0.amount_cents)).count();
+    let order = first.0.date.cmp(&last.0.date).then_with(|| fits(0).cmp(&fits(1)));
+    if order.is_eq() && with.len() > 1 {
+        return None;
+    }
     let latest = with.iter().map(|(r, _)| r.date).max()?;
     let mut that_day = with.iter().filter(|(r, _)| r.date == latest);
-    let found = if newest_first { that_day.next() } else { that_day.next_back() };
+    let found = if order.is_gt() { that_day.next() } else { that_day.next_back() };
     found.map(|(r, balance)| (r.date, *balance))
 }
 
@@ -530,6 +535,10 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
         assert_eq!(of("02.11.2026;-2,00;7,00\n02.11.2026;-1,00;9,00\n"), Some(700));
         assert_eq!(of("02.11.2026;-1,00;9,00\n02.11.2026;-2,00;7,00\n"), Some(700));
         assert_eq!(of("02.11.2026;-1,00;\n"), None);
+        // A payment and its refund fit both ways; only a further row tells them apart.
+        assert_eq!(of("02.11.2026;50,00;60,00\n02.11.2026;-50,00;10,00\n"), None);
+        assert_eq!(of("02.11.2026;50,00;60,00\n02.11.2026;-50,00;10,00\n02.11.2026;1,00;11,00\n"), Some(1100));
+        assert_eq!(of("02.11.2026;1,00;11,00\n02.11.2026;-50,00;10,00\n02.11.2026;50,00;60,00\n"), Some(1100));
     }
 
     #[test]

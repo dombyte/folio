@@ -234,8 +234,9 @@ async fn settings(app: &App, dir: &Path) {
         wf::Reason::AccountDelete,
         wf::Reason::Restore,
         wf::Reason::Migration,
+        wf::Reason::CategoryDelete,
     ];
-    assert_eq!(reasons.map(crate::shell::settings::reason_code), [0, 1, 2, 3, 4, 5, 6, 7]);
+    assert_eq!(reasons.map(crate::shell::settings::reason_code), [0, 1, 2, 3, 4, 5, 6, 7, 8]);
 
     ui.invoke_ask_zip();
     let zip = dir.join("all.zip");
@@ -309,6 +310,13 @@ async fn rules(shell: &Shell, app: &App, dir: &Path) {
     until("accounts", || ui.get_accounts().row_count() > 0).await;
     ui.invoke_pick_tab(1);
     ui.invoke_new_profile();
+    let broken = dir.join("broken.csv");
+    std::fs::write(&broken, "Date;Amount;Text\n01.12.2026;-1,00;a\n02.12.2026;-1,00;\"b\n03.12.2026;-1,00;c\n").unwrap();
+    pick(&broken);
+    ui.invoke_choose_sample();
+    until("broken sample", || ui.get_has_sample()).await;
+    turn().await;
+    assert!(shows(app, "Line 3: a quote is never closed, so the lines after it are lost: “b”"));
     let sample = dir.join("sample.csv");
     std::fs::write(&sample, "Date;Amount;Text;Reference;Balance\n01.12.2026;-1,00;a;r;5,00\n").unwrap();
     pick(&sample);

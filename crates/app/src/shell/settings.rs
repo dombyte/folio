@@ -133,6 +133,7 @@ pub(super) fn reason_code(reason: wf::Reason) -> i32 {
         wf::Reason::AccountDelete => 5,
         wf::Reason::Restore => 6,
         wf::Reason::Migration => 7,
+        wf::Reason::CategoryDelete => 8,
     }
 }
 
