@@ -138,7 +138,7 @@ fn publish(state: &State, app: &App) {
     let german = german(app);
     let page = figures(data, german);
     publish_month(app, data.month);
-    ui.set_currency(data.currency.to_string().into());
+    ui.set_currency(format::symbol(&data.currency).into());
     ui.set_total(format::balance(page.total, data.currency, german).into());
     ui.set_spent(format::balance(page.spent, data.currency, german).into());
     ui.set_rest(format::balance(page.total.saturating_sub(page.spent).saturating_abs(), data.currency, german).into());

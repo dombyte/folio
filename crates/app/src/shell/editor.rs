@@ -197,8 +197,7 @@ fn show(draft: &Draft, app: &App) {
     ui.set_to_account_leads(rows::account_leads(targets.iter().map(|a| a.kind)));
     ui.set_to_account(position(&targets, draft.to));
     let currency = draft.currency(draft.account);
-    let symbol = currency.map(|c| if c == Currency::EUR { "€".into() } else { SharedString::from(c.as_str()) });
-    ui.set_currency(symbol.unwrap_or_default());
+    ui.set_currency(currency.map(|c| SharedString::from(format::symbol(&c))).unwrap_or_default());
     ui.set_categories(ModelRc::new(VecModel::from(
         draft.categories.iter().map(|(_, n)| SharedString::from(n.as_str())).collect::<Vec<_>>(),
     )));

@@ -422,7 +422,7 @@ fn publish_form(state: &State, app: &App) {
     ui.set_category_leads(rows::category_leads(data.categories.iter(), draft.categories.iter().map(|(c, _)| *c)));
     ui.set_account(number(draft.account));
     let currency = draft.accounts.get(draft.account).map_or(Currency::EUR, |(.., c)| *c);
-    ui.set_currency(if currency == Currency::EUR { "€".into() } else { currency.as_str().into() });
+    ui.set_currency(format::symbol(&currency).into());
     ui.set_categories(names(draft.categories.iter().map(|(_, n)| n.as_str()).collect()));
     ui.set_category(draft.category.and_then(|id| draft.categories.iter().position(|(c, _)| *c == id)).map_or(0, |i| number(i + 1)));
     ui.set_interval(interval_code(draft.interval));

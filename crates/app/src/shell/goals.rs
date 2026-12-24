@@ -146,7 +146,7 @@ fn publish_form(state: &State, app: &App) {
     ui.set_category(i32::try_from(draft.category).unwrap_or(0));
     ui.set_by(i32::from(draft.by_category));
     let account = draft.accounts.get(draft.account).filter(|_| !draft.by_category).map(|(.., c)| *c);
-    ui.set_currency(account.unwrap_or_else(|| main_currency(&state.goals.data)).to_string().into());
+    ui.set_currency(format::symbol(&account.unwrap_or_else(|| main_currency(&state.goals.data))).into());
     ui.set_date(draft.date.map(|d| format::date(d).into()).unwrap_or_default());
     ui.set_month(dates::month_of(draft.month));
     ui.set_today(dates::key(dates::today()));
