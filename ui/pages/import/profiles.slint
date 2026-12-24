@@ -274,7 +274,7 @@ component Rule inherits RuleBox {
             text: Importer.has-sample ? @tr("matches {n} row" | "matches {n} rows" % root.rule.matches) : "";
             vertical-alignment: center;
         }
-        Button { width: Theme.control; icon: Icons.to-top; label: @tr("Move rule {} up", root.index + 1); kind: ghost; enabled: root.index > 0; clicked => { Importer.move-rule(root.index, -1); } }
+        Button { width: Theme.control; icon: Icons.chev-up; label: @tr("Move rule {} up", root.index + 1); kind: ghost; enabled: root.index > 0; clicked => { Importer.move-rule(root.index, -1); } }
         Button { width: Theme.control; icon: Icons.chev; label: @tr("Move rule {} down", root.index + 1); kind: ghost; enabled: root.index < Importer.rules.length - 1; clicked => { Importer.move-rule(root.index, 1); } }
         Button { width: Theme.control; icon: Icons.trash; label: @tr("Delete rule {}", root.index + 1); kind: ghost; clicked => { Importer.delete-rule(root.index); } }
     }

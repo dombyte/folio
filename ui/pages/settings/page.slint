@@ -205,7 +205,7 @@ component Export inherits VerticalLayout {
             narrow: root.stacked;
             title: @tr("Export everything");
             hint: @tr("All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it.");
-            Button { icon: Icons.download; text: @tr("Export everything as ZIP …"); kind: secondary; clicked => { Settings.ask-zip(); } }
+            Button { icon: Icons.upload; text: @tr("Export everything as ZIP …"); kind: secondary; clicked => { Settings.ask-zip(); } }
         }
     }
     Rectangle { height: Theme.space-s; }
@@ -291,7 +291,7 @@ export component SettingsPage inherits VerticalLayout {
         { section: SettingsSection.appearance, icon: Icons.paint, text: @tr("Appearance") },
         { section: SettingsSection.workspace, icon: Icons.workspace, text: @tr("Workspace") },
         { section: SettingsSection.backups, icon: Icons.undo, text: @tr("Versions and backups") },
-        { section: SettingsSection.export, icon: Icons.download, text: @tr("Export and app profile") },
+        { section: SettingsSection.export, icon: Icons.upload, text: @tr("Export and app profile") },
         { section: SettingsSection.shortcuts, icon: Icons.keyboard, text: @tr("Keyboard shortcuts") },
         { section: SettingsSection.about, icon: Icons.info, text: @tr("About Folio") },
     ];

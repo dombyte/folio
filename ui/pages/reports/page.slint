@@ -37,7 +37,7 @@ export component ReportControls inherits HorizontalLayout {
         picked(index) => { Reports.pick-currency(index); }
     }
     Button { width: Theme.control; icon: Icons.printer; label: @tr("Print as PDF"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.print; } }
-    Button { width: Theme.control; icon: Icons.doc; label: @tr("Export CSV"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.csv; } }
+    Button { width: Theme.control; icon: Icons.upload; label: @tr("Export CSV"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.csv; } }
 }
 
 component Months inherits Card {

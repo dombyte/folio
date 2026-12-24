@@ -241,7 +241,7 @@ component Content inherits Rectangle {
                         clicked => { Transactions.asked = PlainExport.print; }
                     }
                     if Main.page == Page.transactions: Button {
-                        icon: Icons.download;
+                        icon: Icons.upload;
                         text: root.narrow ? "" : @tr("Export");
                         label: @tr("Export");
                         kind: secondary;
