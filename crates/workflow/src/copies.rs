@@ -113,7 +113,7 @@ pub fn roll_back_to_version(workspace: &mut Workspace, chosen: &Path) -> Result<
     // A database too damaged to copy is kept as it is instead.
     let saved = db.save_version_unrotated(&workspace.layout, Reason::Restore).is_ok();
     // Backed up like every version, but nothing is rotated away: `chosen` may be the oldest backup.
-    if backup_settings(workspace)?.frequency == BackupFrequency::EveryVersion
+    if backup_settings(workspace).is_ok_and(|s| s.frequency == BackupFrequency::EveryVersion)
         && let Ok(Some(folder)) = reachable_folder(workspace)
     {
         let _ = db.back_up(&workspace.layout, &folder, Reason::Restore, usize::MAX);
