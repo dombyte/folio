@@ -5,7 +5,7 @@
 //! only: a due date becomes an entry when the user records it, or is ticked
 //! off when it came in by import.
 
-use folio_core::ports::{Ledger, RecurringRepository, UnitOfWork};
+use folio_core::ports::{Ledger, RecurringRepository, SettingRepository, UnitOfWork};
 use folio_core::recurring::{ContractStatus, contract_status};
 use folio_core::subscription::Candidate;
 use folio_core::{Currency, DomainError, Entry, EntryDraft, EntryKind, Recurring};
@@ -23,18 +23,24 @@ const RESERVE_KEY: &str = "reserve_accounts";
 
 /// The account that holds what is put aside for bills paid less often than monthly, per currency.
 pub fn reserve_accounts(workspace: &Workspace) -> Result<Vec<(Currency, Uuid)>> {
-    let value = workspace.db.as_ref().ok_or(Error::Closed)?.setting(RESERVE_KEY)?.unwrap_or_default();
-    Ok(value.lines().filter_map(|l| l.split_once('=')).filter_map(|(c, id)| Some((c.parse().ok()?, id.parse().ok()?))).collect())
+    Ok(reserves(workspace.db.as_ref().ok_or(Error::Closed)?.setting(RESERVE_KEY)?))
+}
+
+fn reserves(value: Option<String>) -> Vec<(Currency, Uuid)> {
+    let value = value.unwrap_or_default();
+    value.lines().filter_map(|l| l.split_once('=')).filter_map(|(c, id)| Some((c.parse().ok()?, id.parse().ok()?))).collect()
 }
 
 /// Names the reserve account of a currency, or none. It records nothing.
 pub fn set_reserve_account(workspace: &mut Workspace, currency: Currency, account: Option<Uuid>) -> Result<Vec<(Currency, Uuid)>> {
-    let mut all = reserve_accounts(workspace)?;
-    all.retain(|(c, _)| *c != currency);
-    all.extend(account.map(|id| (currency, id)));
-    let lines: Vec<String> = all.iter().map(|(c, id)| format!("{}={id}", c.as_str())).collect();
-    workspace.db.as_ref().ok_or(Error::Closed)?.set_setting(RESERVE_KEY, Some(&lines.join("\n")))?;
-    Ok(all)
+    workspace.transaction(|tx| {
+        let mut all = reserves(tx.read_setting(RESERVE_KEY)?);
+        all.retain(|(c, _)| *c != currency);
+        all.extend(account.map(|id| (currency, id)));
+        let lines: Vec<String> = all.iter().map(|(c, id)| format!("{}={id}", c.as_str())).collect();
+        tx.write_setting(RESERVE_KEY, &lines.join("\n"))?;
+        Ok(all)
+    })
 }
 
 /// Workspace setting with the due dates ticked off, oldest first, one per line: item, due date, how far the item

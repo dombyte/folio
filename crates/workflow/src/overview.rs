@@ -3,6 +3,7 @@
 
 //! How the overview is arranged. Kept in the workspace: cards name its accounts and categories.
 
+use folio_core::ports::{SettingRepository, UnitOfWork};
 use folio_export::cards::{self, Card};
 
 use crate::{Error, Result, Workspace};
@@ -17,6 +18,6 @@ pub fn overview_cards(workspace: &Workspace) -> Result<Vec<Card>> {
 
 pub fn set_overview_cards(workspace: &mut Workspace, all: &[Card]) -> Result<Vec<Card>> {
     let text = cards::encode(all).map_err(Error::Export)?;
-    workspace.db.as_ref().ok_or(Error::Closed)?.set_setting(KEY, Some(&text))?;
+    workspace.transaction(|tx| Ok::<_, Error>(tx.write_setting(KEY, &text)?))?;
     Ok(cards::decode(&text))
 }

@@ -184,6 +184,7 @@ pub trait SettingRepository {
     fn settings(&mut self) -> RepoResult<Vec<(String, String)>>;
     fn read_setting(&mut self, key: &str) -> RepoResult<Option<String>>;
     fn write_setting(&mut self, key: &str, value: &str) -> RepoResult<()>;
+    fn delete_setting(&mut self, key: &str) -> RepoResult<()>;
 }
 
 /// Everything a use case may touch inside one transaction.

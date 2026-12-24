@@ -435,6 +435,10 @@ pub(crate) mod tests {
             self.settings.insert(key.to_owned(), value.to_owned());
             Ok(())
         }
+        fn delete_setting(&mut self, key: &str) -> RepoResult<()> {
+            self.settings.remove(key);
+            Ok(())
+        }
     }
 
     impl RecurringRepository for Mem {
