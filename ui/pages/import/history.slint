@@ -3,7 +3,7 @@ import { Importer } from "state.slint";
 
 export component HistoryList inherits VerticalLayout {
     if Importer.runs.length == 0: RowList {
-        EmptyState { icon: Icons.doc; title: @tr("No imports yet"); text: @tr("Imported files show up here, and you can roll them back."); }
+        EmptyState { icon: Icons.doc; title: @tr("No imports yet"); text: @tr("Imported files show up here, and you can undo them."); }
     }
     if Importer.runs.length > 0: RowList {
         for run[index] in Importer.runs: ListRow {

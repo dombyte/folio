@@ -102,7 +102,7 @@ component Backups inherits VerticalLayout {
     spacing: Theme.space-s;
     function reason(code: int) -> string {
         return code == 0 ? @tr("automatic") : code == 1 ? @tr("saved manually") : code == 2 ? @tr("before an import")
-            : code == 3 ? @tr("before an import rollback") : code == 4 ? @tr("before merging categories")
+            : code == 3 ? @tr("before undoing an import") : code == 4 ? @tr("before merging categories")
             : code == 5 ? @tr("before deleting an account") : code == 6 ? @tr("before going back to a version")
             : code == 8 ? @tr("before deleting a category") : @tr("before an update");
     }

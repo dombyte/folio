@@ -21,7 +21,7 @@ component Problem inherits VerticalLayout {
             : Importer.failure == ImportFailure.unreadable ? @tr("The file could not be read.")
             : @tr("Folio can’t read this file with this profile.");
         text: Importer.failure == ImportFailure.too-large ? @tr("A bank statement may have up to 32 MB.")
-            : Importer.failure == ImportFailure.already-imported ? @tr("Roll the earlier import back to import it again.")
+            : Importer.failure == ImportFailure.already-imported ? @tr("Undo the earlier import to import it again.")
             : Importer.failure == ImportFailure.parse ? @tr("Check that it is a CSV file and that the profile’s encoding and separator fit.")
             : Importer.failure-detail;
     }
@@ -151,7 +151,7 @@ component DoneStep inherits VerticalLayout {
         EmptyState {
             icon: Icons.check;
             title: @tr("{n} transaction imported" | "{n} transactions imported" % Importer.imported);
-            text: @tr("Imported into {}. You can roll the import back from History at any time.", Importer.account-name);
+            text: @tr("Imported into {}. You can undo the import from History at any time.", Importer.account-name);
             Button { text: @tr("Show transactions"); clicked => { Importer.show-imported(); } }
             Button { text: @tr("Import another file"); kind: secondary; clicked => { Importer.again(); } }
         }
