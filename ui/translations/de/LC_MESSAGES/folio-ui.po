@@ -2415,6 +2415,9 @@ msgstr "Beispieldatei"
 msgid "Load a CSV file from your bank to set the profile up against its real columns."
 msgstr "Lade eine CSV-Datei deiner Bank, um das Profil an ihren echten Spalten einzurichten."
 
+msgid "Load a CSV file from your bank to see how many rows each rule matches."
+msgstr "Lade eine CSV-Datei deiner Bank, um zu sehen, wie viele Zeilen jede Regel trifft."
+
 msgid "Choose another file …"
 msgstr "Andere Datei wählen …"
 
