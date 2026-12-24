@@ -539,6 +539,8 @@ async fn versions(shell: &Shell, app: &App, dir: &Path) {
     ui.invoke_ask_backup(0);
     turn().await;
     assert!(ui.get_dialog() == SettingsDialog::RestoreBackup && shows(app, "Restore"));
+    // The question names the date the list shows, not the file.
+    assert_eq!(ui.get_target(), ui.get_backups().row_data(0).unwrap().name);
     app.global::<Main>().set_toast(Default::default());
     ui.invoke_restore_version();
     until("back at the backup", || {
