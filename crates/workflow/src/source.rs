@@ -258,7 +258,7 @@ pub fn import_workspace(source: &Path, root: &Path) -> Result<Imported> {
     let staging;
     let (mut data, mut content, older_backup): Read<'_> = if kind == SourceKind::Plain {
         checked = archive::read_export(source, MAX_ATTACHMENT_BYTES).map_err(export_error)?;
-        let data = checked.data.clone();
+        let data = std::mem::take(&mut checked.data);
         (data, Box::new(|r: &Attachment| checked.attachment(r).ok().flatten()), false)
     } else {
         staging = Temp::new(root, ".source")?;

@@ -147,7 +147,7 @@ pub fn subscription_hints(workspace: &mut Workspace, today: Date) -> Result<Hint
     let since = folio_core::recurring::add_months(today, -HINT_MONTHS).unwrap_or(Date::MIN);
     workspace.transaction(|tx| {
         let hidden = dismissed(tx)?;
-        let all = tx.payments_since(since)?.candidates(&tx.recurring()?, &[], today);
+        let all = tx.payments_since(since)?.candidates(&tx.recurring()?, today);
         let (dismissed, open) = all.into_iter().partition(|c| hidden.contains(&c.key));
         Ok(Hints { open, dismissed })
     })
