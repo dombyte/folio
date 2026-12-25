@@ -58,6 +58,9 @@ flowchart TD
   in one transaction and sets `replaces`. `entry.cancels` is UNIQUE. All versions and reversals share a
   `thread` (the first version's id). Deleting removes a thread with its attachments, or a reversal alone;
   accounts delete with their entries (one an edit moved to another account stays, without its history), categories unassign theirs. The UI lists only the latest version.
+- A budget is a change row per category and month that holds until a later one; removing it drops the later
+  ones. A parent's limit is its own amount or the sum of its sub-categories' budgets, whichever is more, worked
+  out on read (`core::budget`).
 - Queries cover a fixed or free period and page; there is no "All" period. Only balances read the whole
   history. A savings goal on a category counts from its start date.
 - Actions that change or read data are ready for a later server: one named function and one transaction

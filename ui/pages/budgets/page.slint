@@ -11,6 +11,12 @@ export component BudgetMonth inherits MonthStepper {
 
 component Row inherits BudgetRow {
     in property <BudgetItem> item;
+    in property <string> subs;
+    property <string> note: item.note == 1 ? @tr("{} not assigned", item.note-amount)
+        : item.note == 2 ? @tr("raised from {}", item.note-amount)
+        : item.note == 3 ? @tr("sum of their budgets") : "";
+    // The note says more than the count of the rows below, and there is room for one of them.
+    meta: root.note == "" ? root.subs : root.note;
     title: item.name;
     sub: item.sub;
     icon: item.icon > 0 ? CategoryIcons.all[item.icon - 1] : Icons.tag;
@@ -37,7 +43,7 @@ component Group inherits VerticalLayout {
         item: root.group.head;
         narrow: root.narrow;
         bar-column: root.bar-column;
-        meta: root.group.subs.length == 0 ? "" : @tr("{n} sub-category" | "{n} sub-categories" % root.group.subs.length);
+        subs: root.group.subs.length == 0 ? "" : @tr("{n} sub-category" | "{n} sub-categories" % root.group.subs.length);
         foldable: root.group.subs.length > 0;
         open: root.group.open;
         fold-label: root.group.open ? @tr("Collapse {}", root.group.head.name) : @tr("Expand {}", root.group.head.name);
@@ -107,6 +113,12 @@ export component BudgetForm inherits FormDialog {
         edited => { Budgets.typed(); }
         accepted => { root.submit(); }
         autofocus: true;
+    }
+    if Budgets.later-year != 0: Caption {
+        property <string> when: Dates.month-year(Budgets.later-month, Budgets.later-year);
+        text: Budgets.later-amount == "" ? @tr("It ends in {}.", self.when) : @tr("From {0} on, {1} is already set.", self.when, Budgets.later-amount);
+        wrap: word-wrap;
+        min-width: 0;
     }
     if Budgets.suggestion != "": VerticalLayout {
         spacing: Theme.space-xs;

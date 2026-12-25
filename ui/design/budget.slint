@@ -220,11 +220,11 @@ export component BudgetRow inherits HorizontalLayout {
                 preferred-width: 0;
                 alignment: center;
                 Body { text: root.name; font-weight: root.name-weight; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
-                if root.meta != "": HorizontalLayout {
+                if root.meta != "": Caption { text: root.meta; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                // On its own line, so it takes no room from the second line.
+                if root.warning != "": HorizontalLayout {
                     alignment: start;
-                    spacing: Theme.space-s;
-                    Caption { text: root.meta; vertical-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
-                    if root.warning != "": Chip { text: root.warning; ink: Theme.neg; }
+                    Chip { text: root.warning; ink: Theme.neg; }
                 }
             }
             if root.narrow: VerticalLayout {
@@ -242,6 +242,7 @@ export component BudgetRow inherits HorizontalLayout {
                     Caption { horizontal-stretch: 1; text: root.detail; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
                     if root.percent != "": Caption { text: root.percent; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
                 }
+                if root.meta != "": Caption { text: root.meta; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
                 // On its own line, so it takes no room from the amounts.
                 if root.warning != "": HorizontalLayout {
                     alignment: start;

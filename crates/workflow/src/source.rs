@@ -376,7 +376,7 @@ mod tests {
             description: "Spar".into(),
         };
         create_transfer(&mut v, transfer).unwrap();
-        crate::run_command(&mut v, &crate::Command::Budget { category_id: food, month: date!(2026 - 11 - 01), amount_cents: Some(40_000) })
+        crate::run_command(&mut v, &crate::Command::Budget { category_id: food, month: date!(2026 - 11 - 01), amount_cents: 40_000 })
             .unwrap();
         let goal = folio_core::SavingsGoal::new(
             uuid::Uuid::now_v7(),

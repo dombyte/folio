@@ -383,7 +383,9 @@ fn budgets(d: &Data, main: Currency, german: bool) -> OverviewBudgets {
     let (mut count, mut over) = (0usize, 0usize);
     let mut worst: Option<(i64, &str)> = None;
     for c in d.categories.iter().filter(|c| !c.archived) {
-        let Some(limit) = budget::budget_in(&d.budgets, c.id, d.today) else { continue };
+        // A parent that only adds up its sub-categories' budgets is not one more.
+        let found = budget::limit_in(&d.budgets, &d.categories, c.id, d.today).filter(|l| l.own.is_some());
+        let Some(limit) = found.map(budget::Limit::total) else { continue };
         count += 1;
         let spent = sum_within(&d.month_spending, &d.categories, c.id, main).saturating_neg();
         if budget::status(spent, limit) == budget::Status::Over {
@@ -1160,6 +1162,13 @@ mod tests {
         assert_eq!(found.iter().map(|g| g.fraction).collect::<Vec<_>>(), [0.25, 0.4, 1.0]);
         let b = budgets(&d, Currency::EUR, false);
         assert_eq!((b.count, b.over, b.worst.as_str(), b.excess.as_str()), (2, 1, "Food", "+3.00 €"));
+        // A parent counts at least its parts; one that only adds them up is not a budget of its own.
+        let part = Budget::new(bakery.id, today, 800).unwrap();
+        let raised = Data { budgets: d.budgets.iter().cloned().chain([part.clone()]).collect(), ..d.clone() };
+        let b = budgets(&raised, Currency::EUR, false);
+        assert_eq!((b.count, b.over, b.worst.as_str()), (3, 0, ""));
+        let only = Data { budgets: vec![part], ..d.clone() };
+        assert_eq!(budgets(&only, Currency::EUR, false).count, 1);
         // Subcategories count with their parent.
         let rows = spending(&d, &wf::Card::default(), Currency::EUR, false).rows;
         let rows: Vec<(String, f32)> = slint::Model::iter(&rows).map(|r| (r.name.into(), r.fraction)).collect();
