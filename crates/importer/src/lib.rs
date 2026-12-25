@@ -99,7 +99,7 @@ pub fn account_in_file<'a>(bytes: &[u8], numbers: impl IntoIterator<Item = (Uuid
 
 /// Reads the data rows with `rules` applied and duplicates still unmarked.
 pub fn parse(bytes: &[u8], profile: &BankProfile, rules: &[ImportRule]) -> Result<(Vec<ImportRow>, Vec<SkippedRow>), Error> {
-    let (mut rows, mut skipped) = (Vec::new(), Vec::new());
+    let (mut rows, mut skipped, mut zero) = (Vec::new(), Vec::new(), Vec::new());
     let header = usize::try_from(profile.header_lines).unwrap_or(usize::MAX);
     for (i, record) in records(bytes, profile)?.into_iter().enumerate().skip(header) {
         if record.iter().all(String::is_empty) {
@@ -110,12 +110,22 @@ pub fn parse(bytes: &[u8], profile: &BankProfile, rules: &[ImportRule]) -> Resul
             continue;
         }
         match row(&record, profile, i + 1) {
+            // A closing line with 0,00 has nothing to record: left out like an empty row.
+            Ok(r) if r.amount_cents == 0 => {
+                let value = record.get(profile.columns.amount).cloned().unwrap_or_default();
+                zero.push(SkippedRow { line: r.line, field: SkippedField::Amount, value });
+            }
             Ok(mut r) => {
                 apply_rules(&mut r, rules);
                 rows.push(r);
             }
             Err((field, value)) => skipped.push(SkippedRow { line: i + 1, field, value }),
         }
+    }
+    // Nothing but zeros points to the wrong amount column, so those lines are named after all.
+    if rows.is_empty() {
+        skipped.append(&mut zero);
+        skipped.sort_by_key(|s| s.line);
     }
     Ok((rows, skipped))
 }
@@ -142,9 +152,8 @@ fn row(record: &[String], profile: &BankProfile, line: usize) -> Result<ImportRo
     let c = &profile.columns;
     let field = |i: usize| record.get(i).map_or("", String::as_str);
     let date = parse_date(field(c.date), &profile.date_format).ok_or_else(|| (SkippedField::Date, field(c.date).to_owned()))?;
-    let amount_cents = parse_amount(field(c.amount), profile.decimal_separator)
-        .filter(|a| *a != 0)
-        .ok_or_else(|| (SkippedField::Amount, field(c.amount).to_owned()))?;
+    let amount_cents =
+        parse_amount(field(c.amount), profile.decimal_separator).ok_or_else(|| (SkippedField::Amount, field(c.amount).to_owned()))?;
     let description = c.description.iter().map(|i| field(*i)).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
     let counterparty = c.counterparty.iter().map(|i| field(*i)).find(|s| !s.is_empty()).map(str::to_owned);
     let counterparty_iban = c.counterparty_iban.iter().map(|i| normalize_number(field(*i))).find(|s| !s.is_empty());
@@ -444,6 +453,23 @@ mod tests {
             "blank records are ignored, broken ones listed"
         );
         assert!(records(b"a", &BankProfile { encoding: "klingon".into(), ..bank1() }).is_err());
+    }
+
+    #[test]
+    fn a_zero_amount_is_left_out_without_a_warning() {
+        let file = format!("{BANK1}30.10.2026;30.10.2026;Abschluss;SALDO;0,00;EUR;DE00;;;;\n");
+        let (rows, skipped) = parse(file.as_bytes(), &bank1(), &[]).unwrap();
+        assert_eq!((rows.len(), skipped.len()), (3, 1), "as without the row");
+
+        let file = format!("{BANK1}someday;30.10.2026;Abschluss;SALDO;0,00;EUR;DE00;;;;\n");
+        let (_, skipped) = parse(file.as_bytes(), &bank1(), &[]).unwrap();
+        assert_eq!(skipped.last().map(|s| s.field), Some(SkippedField::Date), "a bad date is still reported");
+
+        let header: String = BANK1.lines().take(bank1().header_lines as usize).map(|l| format!("{l}\n")).collect();
+        let file = format!("{header}30.10.2026;30.10.2026;Abschluss;SALDO;0,00;EUR;DE00;;;;\n");
+        let (rows, skipped) = parse(file.as_bytes(), &bank1(), &[]).unwrap();
+        assert!(rows.is_empty());
+        assert_eq!(skipped.iter().map(|s| (s.field, s.value.as_str())).collect::<Vec<_>>(), [(SkippedField::Amount, "0,00")]);
     }
 
     #[test]

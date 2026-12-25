@@ -2,6 +2,7 @@ import {
     Theme, Icons, Body, Caption, Title, Button, ButtonKind, Card, Callout, Tone, Field, SelectMenu, MenuButton, Labelled, RowList, ListRow,
     EmptyState, SampleTable, PreviewRow, RuleBox, StatusChip, FormDialog, ConfirmDialog, FileRow, Switch,
 } from "../../design/index.slint";
+import { Words } from "../shared/words.slint";
 import { Importer, ProfileEditor, ProfileChoice, RuleRow } from "state.slint";
 
 // A profile's second line: how many rules, the delimiter and the encoding.
@@ -175,9 +176,7 @@ component Columns inherits Panel {
             positive: line.positive;
         }
         for line in Importer.unread: Caption {
-            text: line.quote ? @tr("Line {0}: a quote is never closed, so the lines after it are lost: “{1}”", line.line, line.value)
-                : line.amount ? @tr("Line {0}: can’t read the amount “{1}”", line.line, line.value)
-                : @tr("Line {0}: can’t read the date “{1}”", line.line, line.value);
+            text: Words.skipped-line(line.line, line.quote, line.amount, line.value);
             color: Theme.warn;
             wrap: word-wrap;
             min-width: 0;
@@ -274,7 +273,7 @@ component Rule inherits RuleBox {
             text: Importer.has-sample ? @tr("matches {n} row" | "matches {n} rows" % root.rule.matches) : "";
             vertical-alignment: center;
         }
-        Button { width: Theme.control; icon: Icons.to-top; label: @tr("Move rule {} up", root.index + 1); kind: ghost; enabled: root.index > 0; clicked => { Importer.move-rule(root.index, -1); } }
+        Button { width: Theme.control; icon: Icons.chev-up; label: @tr("Move rule {} up", root.index + 1); kind: ghost; enabled: root.index > 0; clicked => { Importer.move-rule(root.index, -1); } }
         Button { width: Theme.control; icon: Icons.chev; label: @tr("Move rule {} down", root.index + 1); kind: ghost; enabled: root.index < Importer.rules.length - 1; clicked => { Importer.move-rule(root.index, 1); } }
         Button { width: Theme.control; icon: Icons.trash; label: @tr("Delete rule {}", root.index + 1); kind: ghost; clicked => { Importer.delete-rule(root.index); } }
     }
@@ -321,8 +320,11 @@ component Rules inherits Panel {
 }
 
 component Example inherits Panel {
+    // Else the global rules', which only count what matches.
+    in property <bool> profile;
     title: @tr("Example file");
-    text: Importer.has-sample ? "" : @tr("Load a CSV file from your bank to set the profile up against its real columns.");
+    text: Importer.has-sample ? "" : root.profile ? @tr("Load a CSV file from your bank to set the profile up against its real columns.")
+        : @tr("Load a CSV file from your bank to see how many rows each rule matches.");
     if Importer.has-sample: FileRow {
         icon: Icons.doc;
         name: Importer.sample-name;
@@ -360,7 +362,7 @@ export component ProfileEditorPage inherits VerticalLayout {
         Button { text: @tr("Cancel"); kind: secondary; clicked => { Importer.close-editor(); } }
         Button { text: @tr("Save"); enabled: !Importer.saving && (!root.profile || Importer.ready); clicked => { Importer.save-editor(); } }
     }
-    Example { }
+    Example { profile: root.profile; }
     if root.profile: FileFormat { narrow: root.narrow; }
     if root.profile: Columns { narrow: root.narrow; }
     Rules { narrow: root.narrow; profile: root.profile; }

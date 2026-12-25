@@ -96,8 +96,13 @@ pub fn money(cents: i64, currency: Currency, german: bool) -> String {
     };
     let abs = cents.unsigned_abs();
     let whole = count(usize::try_from(abs / 100).unwrap_or(usize::MAX), german);
-    let symbol = if currency == Currency::EUR { "€" } else { currency.as_str() };
+    let symbol = symbol(&currency);
     format!("{sign}{whole}{}{:02} {symbol}", if german { ',' } else { '.' }, abs % 100)
+}
+
+/// "€" for the euro; other currencies keep their code.
+pub fn symbol(currency: &Currency) -> &str {
+    if *currency == Currency::EUR { "€" } else { currency.as_str() }
 }
 
 /// [`money`] without the plus: for balances, limits and totals, which are not a movement.

@@ -15,9 +15,10 @@ component Menu inherits VerticalLayout {
         icons: root.top ? [Icons.edit, Icons.plus, Icons.merge, Icons.archive, Icons.trash]
             : [Icons.edit, Icons.merge, Icons.archive, Icons.trash];
         danger: root.top ? 4 : 3;
+        // What each entry does: 0 edit, 1 add sub-category, 2 merge, 3 archive, 4 delete. A sub-category has no 1.
+        property <[int]> acts: root.top ? [0, 1, 2, 3, 4] : [0, 2, 3, 4];
         picked(index) => {
-            // A sub-category has no "Add sub-category".
-            let act = (root.top || index == 0) ? index : index + 1;
+            let act = self.acts[index];
             if act == 0 {
                 Categories.edit(root.id);
             } else if act == 1 {

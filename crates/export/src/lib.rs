@@ -34,7 +34,6 @@ impl fmt::Display for Error {
 
 impl std::error::Error for Error {}
 
-/// Renames a finished and synced file to its name.
 /// A new file only its owner can read (0600 on Unix); whatever had the name before goes.
 fn create_private(path: &std::path::Path) -> Result<std::fs::File, Error> {
     match std::fs::remove_file(path) {
@@ -48,6 +47,7 @@ fn create_private(path: &std::path::Path) -> Result<std::fs::File, Error> {
     options.open(path).map_err(Error::Io)
 }
 
+/// Renames a finished and synced file to its name.
 fn put_in_place(part: &std::path::Path, path: &std::path::Path) -> Result<(), Error> {
     std::fs::rename(part, path).map_err(Error::Io)?;
     if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {

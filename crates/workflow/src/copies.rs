@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use folio_core::ports::{SettingRepository, UnitOfWork};
 use folio_storage::version::{self, Reason};
 use folio_storage::{Db, backup};
 use time::OffsetDateTime;
@@ -76,16 +77,22 @@ pub(crate) fn kept_settings(workspace: &Workspace) -> Option<Vec<Option<String>>
 
 /// Writes `kept` into the database that took its place. A notice if there was nothing to read and
 /// the new one names no backup folder.
-pub(crate) fn keep_settings(workspace: &Workspace, kept: Option<Vec<Option<String>>>) -> Result<Vec<Notice>> {
-    let db = workspace.db.as_ref().ok_or(Error::Closed)?;
+pub(crate) fn keep_settings(workspace: &mut Workspace, kept: Option<Vec<Option<String>>>) -> Result<Vec<Notice>> {
     let Some(kept) = kept else {
-        return Ok(db.setting(MIRROR_KEY)?.is_none().then_some(Notice::BackupSettingsLost).into_iter().collect());
+        let lost = backup_mirror(workspace)?.is_none();
+        return Ok(lost.then_some(Notice::BackupSettingsLost).into_iter().collect());
     };
-    for (key, value) in KEPT_KEYS.iter().zip(kept) {
-        if db.setting(key)? != value {
-            db.set_setting(key, value.as_deref())?;
+    workspace.transaction(|tx| {
+        for (key, value) in KEPT_KEYS.iter().zip(kept) {
+            if tx.read_setting(key)? != value {
+                match value {
+                    Some(value) => tx.write_setting(key, &value)?,
+                    None => tx.delete_setting(key)?,
+                }
+            }
         }
-    }
+        Ok::<_, Error>(())
+    })?;
     Ok(Vec::new())
 }
 
@@ -113,7 +120,7 @@ pub fn roll_back_to_version(workspace: &mut Workspace, chosen: &Path) -> Result<
     // A database too damaged to copy is kept as it is instead.
     let saved = db.save_version_unrotated(&workspace.layout, Reason::Restore).is_ok();
     // Backed up like every version, but nothing is rotated away: `chosen` may be the oldest backup.
-    if backup_settings(workspace)?.frequency == BackupFrequency::EveryVersion
+    if backup_settings(workspace).is_ok_and(|s| s.frequency == BackupFrequency::EveryVersion)
         && let Ok(Some(folder)) = reachable_folder(workspace)
     {
         let _ = db.back_up(&workspace.layout, &folder, Reason::Restore, usize::MAX);
@@ -192,10 +199,11 @@ pub fn backup_settings(workspace: &Workspace) -> Result<BackupSettings> {
 
 /// Stores the backup settings; `keep` below 1 counts as 1. Fewer kept takes effect with the next backup.
 pub fn set_backup_settings(workspace: &mut Workspace, settings: BackupSettings) -> Result<BackupSettings> {
-    let db = workspace.db.as_ref().ok_or(Error::Closed)?;
-    db.set_setting(FREQUENCY_KEY, Some(settings.frequency.as_str()))?;
     let keep = settings.keep.max(1);
-    db.set_setting(KEEP_KEY, Some(&keep.to_string()))?;
+    workspace.transaction(|tx| {
+        tx.write_setting(FREQUENCY_KEY, settings.frequency.as_str())?;
+        Ok::<_, Error>(tx.write_setting(KEEP_KEY, &keep.to_string())?)
+    })?;
     Ok(BackupSettings { keep, ..settings })
 }
 
@@ -353,6 +361,7 @@ mod tests {
         let count = version_list(&v).unwrap().len();
         roll_back_to_version(&mut v, &old).unwrap();
         assert!(!v.is_closed());
+        assert_eq!(backup_mirror(&v).unwrap(), None, "the version still named the folder; it stays cleared");
         let after = version_list(&v).unwrap();
         assert_eq!(after.len(), count + 1, "state before the restore kept");
         assert_eq!(after[0].reason, Reason::Restore);

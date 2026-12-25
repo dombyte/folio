@@ -117,15 +117,12 @@ impl Index {
     }
 
     /// Steady expense runs that are still going on `today` and that neither a recurring entry in
-    /// `known` (same account and interval with a similar amount, or the same name) nor a key in
-    /// `dismissed` covers. Each group is walked back only as far as its latest run reaches.
-    pub fn candidates(&self, known: &[Recurring], dismissed: &[String], today: Date) -> Vec<Candidate> {
+    /// `known` (same account and interval with a similar amount, or the same name) covers. Each group
+    /// is walked back only as far as its latest run reaches.
+    pub fn candidates(&self, known: &[Recurring], today: Date) -> Vec<Candidate> {
         let mut out = Vec::new();
         for ((account_id, name_key), list) in &self.groups {
             let key = format!("{account_id}:{name_key}");
-            if dismissed.contains(&key) {
-                continue;
-            }
             let found = Interval::ALL.into_iter().find_map(|interval| {
                 let r = run(list.iter().rev().map(|((d, _), p)| (*d, p)), interval)?;
                 let due = add_months(r.2, i64::from(interval.months()))?;
@@ -188,13 +185,13 @@ mod tests {
     }
 
     /// The index over `entries`, as storage fills it: without cancellations and what they cancel.
-    fn detect(entries: &[Posting], known: &[Recurring], dismissed: &[String], today: Date) -> Vec<Candidate> {
+    fn detect(entries: &[Posting], known: &[Recurring], today: Date) -> Vec<Candidate> {
         let cancelled: HashSet<Uuid> = entries.iter().filter_map(|e| e.cancels).collect();
         let mut index = Index::default();
         for e in entries.iter().filter(|e| !cancelled.contains(&e.id)) {
             index.add(e);
         }
-        index.candidates(known, dismissed, today)
+        index.candidates(known, today)
     }
 
     #[test]
@@ -219,14 +216,13 @@ mod tests {
             pay("Shop", -5600, date!(2026 - 10 - 05)),
             pay("Shop", -300, date!(2026 - 11 - 05)),
         ];
-        let found = detect(&list, &[], &[], today);
+        let found = detect(&list, &[], today);
         let names: Vec<(&str, Interval, usize)> = found.iter().map(|c| (c.name.as_str(), c.interval, c.count)).collect();
         assert_eq!(names, [("streamco", Interval::Monthly, 4), ("Insurer", Interval::Yearly, 2)]);
         let stream = &found[0];
         assert_eq!((stream.first, stream.last, stream.amount_cents), (date!(2026 - 08 - 03), date!(2026 - 11 - 03), -1099));
 
-        // Dismissed, or covered by a recurring entry, it is gone.
-        assert_eq!(detect(&list, &[], std::slice::from_ref(&stream.key), today).len(), 1);
+        // Covered by a recurring entry, it is gone.
         let known = Recurring {
             payee: None,
             note: String::new(),
@@ -241,13 +237,13 @@ mod tests {
             settled_until: None,
             contract: None,
         };
-        assert_eq!(detect(&list, std::slice::from_ref(&known), &[], today).len(), 1);
+        assert_eq!(detect(&list, std::slice::from_ref(&known), today).len(), 1);
 
         // A cancelled payment breaks the run: October's cancellation leaves a gap.
         let oct = list[3].id;
         let mut reversal = pay("StreamCo", 1099, date!(2026 - 10 - 05));
         reversal.cancels = Some(oct);
         list.push(reversal);
-        assert!(detect(&list, &[known], &[], today).is_empty());
+        assert!(detect(&list, &[known], today).is_empty());
     }
 }

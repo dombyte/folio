@@ -167,13 +167,10 @@ pub fn preview_import<U: UnitOfWork>(uow: &mut U, account_id: Uuid, profile_id: 
         if tx.file_imported(&file_hash)? {
             return Err(Error::AlreadyImported);
         }
-        tx.account(account_id)?.ok_or(Error::NotFound(account_id))?;
+        let account = tx.account(account_id)?.ok_or(Error::NotFound(account_id))?;
         let profile = tx.bank_profiles()?.into_iter().find(|p| p.id == profile_id).ok_or(Error::NotFound(profile_id))?;
         let rules = rules_for(tx, &profile)?;
         let (mut rows, skipped) = folio_importer::parse(bytes, &profile, &rules).map_err(Error::Import)?;
-        // A transfer rule pointing to this very account, or to one that cannot take it, records
-        // the row by its sign instead of failing the whole import.
-        let account = tx.account(account_id)?.ok_or(Error::NotFound(account_id))?;
         // A payment to or from the IBAN of another own account is a transfer, unless a rule
         // already made it one.
         let own: Vec<(Uuid, String)> = tx
@@ -189,6 +186,8 @@ pub fn preview_import<U: UnitOfWork>(uow: &mut U, account_id: Uuid, profile_id: 
             }
         }
         let categories = tx.categories()?;
+        // A transfer rule pointing to this very account, or to one that cannot take it, records
+        // the row by its sign instead of failing the whole import.
         for row in &mut rows {
             // A rule may still name an archived category; it takes no new entries.
             row.category_id = row.category_id.filter(|id| categories.iter().any(|c| c.id == *id && !c.archived));

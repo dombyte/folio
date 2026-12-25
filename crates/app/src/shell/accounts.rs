@@ -10,10 +10,10 @@ use super::showing;
 use folio_core::{Account, AccountKind, Currency};
 use folio_ui::{AccountDialog, AccountRow, Accounts, AccountsState, App, Main, Page, ToastKind};
 use folio_workflow as wf;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use uuid::Uuid;
 
-use super::{Shared, detail, lock, main_window, transactions};
+use super::{Shared, detail, figures, lock, main_window, transactions};
 use crate::format;
 
 /// The currencies a new account can have, in the order of the form's list; more with exchange rates.
@@ -51,10 +51,7 @@ fn totals(rows: &[(Account, i64)], main: Currency) -> (i64, i64, i64, Vec<(Curre
     let mut others: Vec<(Currency, i64)> = Vec::new();
     for (a, b) in rows.iter().filter(|(a, _)| !a.archived) {
         if a.currency != main {
-            match others.iter_mut().find(|(c, _)| *c == a.currency) {
-                Some((_, sum)) => *sum = sum.saturating_add(*b),
-                None => others.push((a.currency, *b)),
-            }
+            figures::add(&mut others, a.currency, *b);
         } else if *b > 0 {
             assets = assets.saturating_add(*b);
         } else {
@@ -84,7 +81,7 @@ fn publish(shared: &Shared, app: &App) {
     ui.set_cards(of(false, &KINDS[..2]));
     ui.set_savings(of(false, &KINDS[2..]));
     ui.set_archived(of(true, &KINDS));
-    let main = super::figures::currencies(rows).first().copied().unwrap_or(Currency::EUR);
+    let main = figures::main_currency(rows);
     let (assets, debts, net, others) = totals(rows, main);
     ui.set_main_currency(main.to_string().into());
     ui.set_assets(format::balance(assets, main, german).into());
@@ -182,7 +179,7 @@ fn open_form(shared: &Shared, app: &App, account: Option<Account>) {
     let others: Vec<SharedString> = (!NAMED.contains(&own.as_str())).then(|| own.as_str().into()).into_iter().collect();
     let index = NAMED.iter().position(|c| *c == own).unwrap_or(NAMED.len());
     ui.set_currency(i32::try_from(index).unwrap_or(0));
-    ui.set_other_currencies(ModelRc::new(VecModel::from(others)));
+    ui.set_other_currencies(model(others));
     ui.set_editing(account.is_some());
     ui.set_kind(account.as_ref().map_or(0, |a| kind_code(a.kind)));
     ui.set_name(account.as_ref().map(|a| a.name.as_str()).unwrap_or_default().into());

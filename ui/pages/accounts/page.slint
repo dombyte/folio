@@ -5,7 +5,7 @@ import { Accounts, AccountsState, AccountRow } from "state.slint";
 component Row inherits ListRow {
     in property <AccountRow> account;
     in property <bool> archived;
-    icon: root.account.kind == 0 ? Icons.bank : root.account.kind == 1 ? Icons.accounts : root.account.kind == 2 ? Icons.goals : Icons.wallet;
+    icon: Icons.account-kind(root.account.kind);
     title: root.account.name;
     meta: Words.account-kind(root.account.kind) + " · " + root.account.currency + (root.account.tail == "" ? "" : " · •••• " + root.account.tail);
     value: root.account.balance;
@@ -21,17 +21,20 @@ component Row inherits ListRow {
                 : [@tr("Edit"), @tr("Show transactions"), @tr("Archive"), @tr("Delete")];
             icons: root.archived ? [Icons.undo, Icons.entries, Icons.trash] : [Icons.edit, Icons.entries, Icons.archive, Icons.trash];
             danger: root.archived ? 2 : 3;
+            // What each entry does: 0 edit or restore, 1 show transactions, 2 archive, 3 delete.
+            property <[int]> acts: root.archived ? [0, 1, 3] : [0, 1, 2, 3];
             picked(index) => {
-                if index == 1 {
+                let act = self.acts[index];
+                if act == 1 {
                     Accounts.show-transactions(root.account.id);
-                } else if index == self.danger {
+                } else if act == 2 {
+                    Accounts.ask-archive(root.account.id);
+                } else if act == 3 {
                     Accounts.ask-delete(root.account.id);
                 } else if root.archived {
                     Accounts.restore(root.account.id);
-                } else if index == 0 {
-                    Accounts.edit(root.account.id);
                 } else {
-                    Accounts.ask-archive(root.account.id);
+                    Accounts.edit(root.account.id);
                 }
             }
         }

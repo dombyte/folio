@@ -459,6 +459,10 @@ impl SettingRepository for Tx<'_> {
         let sql_text = "INSERT INTO setting (key, value) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET value = ?2";
         self.exec(sql_text, [key, value]).map(drop)
     }
+
+    fn delete_setting(&mut self, key: &str) -> RepoResult<()> {
+        self.exec("DELETE FROM setting WHERE key = ?1", [key]).map(drop)
+    }
 }
 
 impl RecurringRepository for Tx<'_> {

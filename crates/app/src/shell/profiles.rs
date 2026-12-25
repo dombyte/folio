@@ -408,7 +408,7 @@ pub fn reset_models(ui: &Importer) {
 /// Reads a picked file as the open editor's example. A new profile whose columns nobody set yet takes them from
 /// the file's names, as one made during an import does.
 pub(super) fn take_sample(shared: &Shared, app: &App, path: PathBuf) {
-    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let name = super::name_of(&path);
     detail::run(
         shared,
         app,

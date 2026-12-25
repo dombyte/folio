@@ -12,10 +12,11 @@ use folio_ui::{
 };
 use folio_workflow as wf;
 use folio_workflow::jobs::Priority;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, SharedString};
 use time::OffsetDateTime;
 use uuid::Uuid;
 
+use super::chart::model;
 use super::dates;
 use super::with_picked;
 use super::{Shared, State, back, lock, main_window, open_private, transactions};
@@ -174,11 +175,11 @@ fn data(app: &App, bad: &HashMap<Uuid, bool>, found: &wf::Detail) -> Option<TxDe
         reversed_on: found.row.cancelled_by.map(made_on).unwrap_or_default(),
         edited_on: e.replaces.map(|_| made_on(e.id)).unwrap_or_default(),
         date: dates::parts(e.date),
-        parts: ModelRc::new(VecModel::from(parts)),
+        parts: model(parts),
         payee: if transfer { Default::default() } else { e.counterparty.as_deref().unwrap_or_default().into() },
         description: e.description.as_str().into(),
         iban: grouped(e.counterparty_iban.as_deref().unwrap_or_default()).into(),
-        files: ModelRc::new(VecModel::from(files)),
+        files: model(files),
     })
 }
 
@@ -257,12 +258,6 @@ pub fn refresh(shared: &Shared, app: &App) {
     );
 }
 
-/// After the workspace changed: the list and the details are read again.
-fn changed(shared: &Shared, app: &App) {
-    main_window::changed(shared, app);
-    refresh(shared, app);
-}
-
 fn shown_id(state: &State) -> Option<Uuid> {
     state.acted.shown.as_ref().map(|(id, _)| *id)
 }
@@ -285,7 +280,7 @@ fn acted(shared: &Shared, app: &App, kind: ToastKind, outcome: wf::Result<wf::Co
         Ok(inverse) => {
             remember(shared, inverse);
             toast(app, kind, 0, true, "");
-            changed(shared, app);
+            main_window::changed(shared, app);
         }
         Err(e) => failed(app, &e),
     }
@@ -343,7 +338,7 @@ fn replay(shared: &Shared, app: &App, redo: bool) {
                 if let Some(kind) = kind {
                     toast(app, kind, 0, false, "");
                 }
-                changed(shared, app);
+                main_window::changed(shared, app);
             }
             Err(e) => failed(app, &e),
         },
@@ -448,7 +443,7 @@ fn delete_file(shared: &Shared, app: &App) {
         |shared, app, outcome| match outcome {
             Ok(()) => {
                 toast(app, ToastKind::AttachmentDeleted, 0, false, "");
-                changed(shared, app);
+                main_window::changed(shared, app);
             }
             Err(e) => failed(app, &e),
         },

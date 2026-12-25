@@ -129,7 +129,6 @@ pub trait ImportRepository {
     fn save_bank_profile(&mut self, profile: &BankProfile) -> RepoResult<()>;
     /// Removes the profile with its rules; accounts and import runs forget it.
     fn delete_bank_profile(&mut self, id: Uuid) -> RepoResult<()>;
-    /// Rules of one profile, ordered by position.
     /// The rules of a profile by position; `None` gives the global rules.
     fn import_rules(&mut self, profile_id: Option<Uuid>) -> RepoResult<Vec<ImportRule>>;
     /// Replaces all rules of one profile.
@@ -184,6 +183,7 @@ pub trait SettingRepository {
     fn settings(&mut self) -> RepoResult<Vec<(String, String)>>;
     fn read_setting(&mut self, key: &str) -> RepoResult<Option<String>>;
     fn write_setting(&mut self, key: &str, value: &str) -> RepoResult<()>;
+    fn delete_setting(&mut self, key: &str) -> RepoResult<()>;
 }
 
 /// Everything a use case may touch inside one transaction.

@@ -5,6 +5,7 @@
 //! saving are here.
 
 use super::chart::index;
+use super::chart::model;
 use super::german;
 use super::with_picked;
 use std::path::PathBuf;
@@ -12,7 +13,7 @@ use std::path::PathBuf;
 use folio_core::{Account, Attachment, Category, Currency, EntryDraft, EntryKind, Posting, Recurring, Split, TransferDraft};
 use folio_ui::{App, Detail, Editor, EditorFile, EditorPart, SplitHint, ToastKind};
 use folio_workflow as wf;
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, ModelRc, SharedString};
 use time::Date;
 use uuid::Uuid;
 
@@ -149,7 +150,7 @@ impl Draft {
 }
 
 fn names(accounts: &[&Account]) -> ModelRc<SharedString> {
-    ModelRc::new(VecModel::from(accounts.iter().map(|a| SharedString::from(a.name.as_str())).collect::<Vec<_>>()))
+    model(accounts.iter().map(|a| SharedString::from(a.name.as_str())).collect::<Vec<_>>())
 }
 
 fn position(accounts: &[&Account], id: Option<Uuid>) -> i32 {
@@ -197,11 +198,8 @@ fn show(draft: &Draft, app: &App) {
     ui.set_to_account_leads(rows::account_leads(targets.iter().map(|a| a.kind)));
     ui.set_to_account(position(&targets, draft.to));
     let currency = draft.currency(draft.account);
-    let symbol = currency.map(|c| if c == Currency::EUR { "€".into() } else { SharedString::from(c.as_str()) });
-    ui.set_currency(symbol.unwrap_or_default());
-    ui.set_categories(ModelRc::new(VecModel::from(
-        draft.categories.iter().map(|(_, n)| SharedString::from(n.as_str())).collect::<Vec<_>>(),
-    )));
+    ui.set_currency(currency.map(|c| SharedString::from(format::symbol(&c))).unwrap_or_default());
+    ui.set_categories(model(draft.categories.iter().map(|(_, n)| SharedString::from(n.as_str())).collect::<Vec<_>>()));
     let all = draft.categories.iter().map(|(c, _)| c);
     ui.set_category_leads(rows::category_leads(all, draft.categories.iter().map(|(c, _)| c.id)));
     ui.set_category(draft.category_index(draft.category));
@@ -211,20 +209,20 @@ fn show(draft: &Draft, app: &App) {
     ui.set_month(dates::month_of(draft.month));
     ui.set_split(!draft.parts.is_empty());
     let parts = draft.parts.iter().map(|p| EditorPart { category: draft.category_index(p.category), amount: p.amount.as_str().into() });
-    ui.set_parts(ModelRc::new(VecModel::from(parts.collect::<Vec<_>>())));
+    ui.set_parts(model(parts.collect::<Vec<_>>()));
     let files = draft.files.iter().map(|f| EditorFile {
         name: f.file_name().map_or_else(SharedString::default, |n| n.to_string_lossy().as_ref().into()),
         image: !f.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")),
         dropped: false,
     });
-    ui.set_files(ModelRc::new(VecModel::from(files.collect::<Vec<_>>())));
+    ui.set_files(model(files.collect::<Vec<_>>()));
     ui.set_bad_file(draft.bad_file);
     let kept = draft.kept.iter().map(|(f, dropped)| EditorFile {
         name: f.file_name.as_str().into(),
         image: !f.file_name.to_lowercase().ends_with(".pdf"),
         dropped: *dropped,
     });
-    ui.set_kept(ModelRc::new(VecModel::from(kept.collect::<Vec<_>>())));
+    ui.set_kept(model(kept.collect::<Vec<_>>()));
     ui.set_dropping(i32::try_from(draft.kept.iter().filter(|k| k.1).count()).unwrap_or(i32::MAX));
     judge(draft, app);
 }

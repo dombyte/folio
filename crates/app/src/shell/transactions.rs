@@ -3,6 +3,7 @@
 
 //! The transaction list: what the filters ask for, and a model that loads the rows in view page by page.
 
+use super::chart::model;
 use super::german;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashSet, VecDeque};
@@ -15,13 +16,13 @@ use folio_core::{Account, Category, Currency};
 use folio_ui::{App, Gate, ListState, RangePick, RowKind, Screen, Transactions, TxRow};
 use folio_workflow as wf;
 use folio_workflow::jobs::Priority;
-use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, Timer, TimerMode, VecModel};
+use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, Timer, TimerMode};
 use time::Date;
 use uuid::Uuid;
 
 use super::dates::{Period, day, key, today};
 use super::figures;
-use super::rows::{account_leads, category, category_leads, category_names, entry_row};
+use super::rows::{account_leads, category, category_filter, category_leads, category_names, category_place, entry_row};
 use super::{Shared, back, detail, lock};
 use crate::format;
 
@@ -297,10 +298,10 @@ impl ListModel {
         ui.set_count(format::count(self.totals.count, german).into());
         ui.set_total(i32::try_from(self.totals.count).unwrap_or(i32::MAX));
         let accounts: Vec<SharedString> = self.accounts.iter().map(|a| a.name.as_str().into()).collect();
-        ui.set_accounts(ModelRc::new(VecModel::from(accounts)));
+        ui.set_accounts(model(accounts));
         ui.set_account_leads(account_leads(self.accounts.iter().map(|a| a.kind)));
         let categories: Vec<SharedString> = self.menu_categories().map(|(_, name)| name.as_str().into()).collect();
-        ui.set_categories(ModelRc::new(VecModel::from(categories)));
+        ui.set_categories(model(categories));
         let all = self.categories.iter().map(|(c, _)| c);
         ui.set_category_leads(category_leads(all, self.menu_categories().map(|(c, _)| c.id)));
     }
@@ -429,11 +430,7 @@ fn show(shared: &Shared, app: &App, query: u64, filter: wf::ListFilter, today: D
     let position = |at: Option<usize>, offset: usize| at.and_then(|i| i32::try_from(i + offset).ok()).unwrap_or(0);
     let picked = lock(shared).picked.clone();
     ui.set_account(position(model.accounts.iter().position(|a| Some(a.id) == picked.account), 1));
-    ui.set_category(match picked.category {
-        wf::CategoryFilter::Any => 0,
-        wf::CategoryFilter::None => 1,
-        wf::CategoryFilter::Only(id) => position(model.menu_categories().position(|(c, _)| c.id == id), 2),
-    });
+    ui.set_category(category_place(picked.category, model.menu_categories().map(|(c, _)| c.id)));
     ui.set_rows(ModelRc::from(Rc::new(model)));
     ui.set_state(state);
 }
@@ -560,13 +557,9 @@ pub fn wire(shared: &Shared, app: &App) {
     });
     let t = Rc::clone(&typing);
     on!(on_pick_category, |s, app, index| {
-        let at = usize::try_from(index - 2).ok();
-        let id = with_list(&app, |list| at.and_then(|i| list.menu_categories().nth(i)).map(|(c, _)| c.id)).flatten();
-        let category = match (index, id) {
-            (1, _) => wf::CategoryFilter::None,
-            (_, Some(id)) => wf::CategoryFilter::Only(id),
-            _ => wf::CategoryFilter::Any,
-        };
+        let listed = with_list(&app, |list| category_filter(index, list.menu_categories().map(|(c, _)| c.id)));
+        // Before the first list there are only the two fixed places.
+        let category = listed.unwrap_or_else(|| category_filter(index, []));
         pick(s, &app, &t, |p| p.category = category);
     });
     let t = Rc::clone(&typing);

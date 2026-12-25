@@ -258,7 +258,7 @@ component Entry inherits Pressable {
     in property <TxRow> tx;
     property <string> kind: Words.entry-kind(tx.entry-kind);
     property <string> title: tx.title != "" ? tx.title : self.kind;
-    property <string> state: tx.reversed ? " · " + @tr("reversed") : tx.reversal ? " · " + @tr("reversal") : "";
+    property <string> state: tx.reversed || tx.reversal ? " · " + Words.reversal-state(tx.reversed, tx.reversal) : "";
     property <string> about: (tx.entry-kind == 2 ? @tr("{0} → {1}", tx.account, tx.other)
         : (tx.parts > 0 ? @tr("{n} part" | "{n} parts" % tx.parts) : tx.categorised ? tx.category : @tr("No category")) + " · " + tx.account)
         + " · " + Dates.day-month(tx.day, tx.month) + self.state;

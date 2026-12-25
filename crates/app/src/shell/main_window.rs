@@ -10,12 +10,12 @@ use std::time::Duration;
 use folio_ui::{App, FullCheckState, Gate, Main, MenuSearch, Notice, NoticeKind, Screen};
 use folio_workflow as wf;
 use folio_workflow::jobs::{FullCheckRun, Priority};
-use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode, VecModel};
-use time::OffsetDateTime;
+use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode};
 
+use super::chart::model;
 use super::{
-    Shared, accounts, back, budgets, calendar, categories, contracts, detail, editor, export, goals, import, lock, overview, profiles,
-    reports, save_prefs, settings, transactions,
+    Shared, accounts, back, budgets, calendar, categories, contracts, dates, detail, editor, export, goals, import, lock, overview,
+    profiles, reports, save_prefs, settings, transactions,
 };
 use crate::format;
 
@@ -57,8 +57,7 @@ pub fn after_open(
     workspace: &mut wf::Workspace,
     mut notices: Vec<wf::Notice>,
 ) -> (Vec<wf::Notice>, Option<FullCheckRun>) {
-    // shortcut: "today" is the UTC date, like every default date; use the local one once `time` can read the offset safely.
-    match wf::contract_reminders(workspace, OffsetDateTime::now_utc().date()) {
+    match wf::contract_reminders(workspace, dates::today()) {
         Ok(due) => notices.extend(due),
         Err(e) => eprintln!("folio: contract reminders: {e}"),
     }
@@ -128,7 +127,7 @@ fn checked(shared: &Shared, app: &App, result: wf::Result<Option<String>>) {
 fn add(app: &App, more: impl IntoIterator<Item = Notice>) {
     let main = app.global::<Main>();
     let all: Vec<Notice> = main.get_notices().iter().chain(more).collect();
-    main.set_notices(ModelRc::new(VecModel::from(all)));
+    main.set_notices(model(all));
 }
 
 /// Shows findings, attachments counted together.
@@ -181,7 +180,7 @@ pub fn keep_reminders(app: &App, due: &[wf::Notice]) {
     };
     let kept: Vec<Notice> = main.get_notices().iter().filter(|n| n.kind != NoticeKind::ContractDeadline || holds(n)).collect();
     if kept.len() != main.get_notices().row_count() {
-        main.set_notices(ModelRc::new(VecModel::from(kept)));
+        main.set_notices(model(kept));
     }
 }
 
@@ -248,7 +247,7 @@ pub fn wire(shared: &Shared, app: &App) -> Rc<Timer> {
         let main = app.global::<Main>();
         let rest: Vec<Notice> =
             main.get_notices().iter().enumerate().filter(|(i, _)| i32::try_from(*i) != Ok(index)).map(|(_, n)| n).collect();
-        main.set_notices(ModelRc::new(VecModel::from(rest)));
+        main.set_notices(model(rest));
     });
     app.global::<MenuSearch>().on_matches(|item, query| item.to_lowercase().contains(&query.trim().to_lowercase()));
     transactions::wire(shared, app);

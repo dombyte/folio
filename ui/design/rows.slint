@@ -262,7 +262,7 @@ export component Swatches inherits Rectangle {
     }
 }
 
-component IconTile inherits Rectangle {
+component IconOption inherits Rectangle {
     in property <image> icon;
     in property <string> label;
     in property <bool> on;
@@ -299,8 +299,8 @@ export component IconChoice inherits Rectangle {
     min-width: Theme.control;
     preferred-width: 0;
     horizontal-stretch: 1;
-    IconTile { x: 0; y: 0; icon: root.none; label: @tr("No icon"); on: root.current == 0; clicked => { root.picked(0); } }
-    for icon[index] in CategoryIcons.all: IconTile {
+    IconOption { x: 0; y: 0; icon: root.none; label: @tr("No icon"); on: root.current == 0; clicked => { root.picked(0); } }
+    for icon[index] in CategoryIcons.all: IconOption {
         x: mod(index + 1, root.across) * root.step;
         y: floor((index + 1) / root.across) * root.step;
         icon: icon;

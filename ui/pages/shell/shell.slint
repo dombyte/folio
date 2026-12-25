@@ -241,7 +241,7 @@ component Content inherits Rectangle {
                         clicked => { Transactions.asked = PlainExport.print; }
                     }
                     if Main.page == Page.transactions: Button {
-                        icon: Icons.download;
+                        icon: Icons.upload;
                         text: root.narrow ? "" : @tr("Export");
                         label: @tr("Export");
                         kind: secondary;
@@ -559,8 +559,8 @@ export component MainWindow inherits TouchArea {
         if Importer.rolling != "": RollBackQuestion { }
         if Budgets.open: BudgetForm { }
         // From 8 on the cards are the user's own.
-        if Overview.configuring >= 0 && Overview.configuring < 8: CardSettings { }
-        if Overview.configuring >= 8: CustomCardDialog { }
+        if Overview.configuring >= 0 && Overview.configuring < Overview.own-cards: CardSettings { }
+        if Overview.configuring >= Overview.own-cards && Overview.configuring >= 0: CustomCardDialog { }
         if Goals.dialog == GoalDialog.form: GoalForm { }
         if Goals.dialog == GoalDialog.delete: GoalQuestion { }
         if Contracts.dialog == ContractDialog.form: ContractForm { }

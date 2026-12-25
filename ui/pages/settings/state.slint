@@ -8,8 +8,8 @@ export enum SettingsDialog { none, licenses, restore-version, restore-backup, ex
 
 export enum BackupsState { loading, ready, failed }
 
-// `reason`: 0 automatic, 1 by hand, 2 before an import, 3 before an import rollback, 4 before merging categories,
-// 5 before deleting an account, 6 before going back to a version, 7 before an update.
+// `reason`: 0 automatic, 1 by hand, 2 before an import, 3 before undoing an import, 4 before merging categories,
+// 5 before deleting an account, 6 before going back to a version, 7 before an update, 8 before deleting a category.
 export struct VersionRow { when: string, reason: int, size: string }
 
 export struct BackupRow { name: string, size: string }

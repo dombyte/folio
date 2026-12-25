@@ -15,11 +15,11 @@ use folio_core::{Budget, Category, Currency};
 use folio_ui::{App, BudgetItem, Budgets, BudgetsState, Page, ToastKind};
 use folio_workflow as wf;
 use slint::{ComponentHandle, ModelRc, SharedString};
-use time::{Date, OffsetDateTime};
+use time::Date;
 use uuid::Uuid;
 
 use super::{Shared, State, detail, lock};
-use super::{figures, rows};
+use super::{dates, figures, rows};
 use crate::format;
 
 #[derive(Debug, Default)]
@@ -45,7 +45,7 @@ struct Data {
 
 fn this_month() -> Date {
     // shortcut: "today" is the UTC date, like every default date; use the local one once `time` can read the offset safely.
-    let today = OffsetDateTime::now_utc().date();
+    let today = dates::today();
     today.replace_day(1).unwrap_or(today)
 }
 
@@ -53,7 +53,7 @@ fn load(workspace: &mut wf::Workspace, month: Date) -> wf::Result<Data> {
     let last = month.replace_day(month.month().length(month.year())).unwrap_or(month);
     let accounts = wf::account_balances(workspace)?;
     // shortcut: budgets count the main currency only, as the overview does; a currency per budget if several are really used.
-    let currency = figures::currencies(&accounts).first().copied().unwrap_or(Currency::EUR);
+    let currency = figures::main_currency(&accounts);
     Ok(Data {
         month,
         currency,
@@ -138,7 +138,7 @@ fn publish(state: &State, app: &App) {
     let german = german(app);
     let page = figures(data, german);
     publish_month(app, data.month);
-    ui.set_currency(data.currency.to_string().into());
+    ui.set_currency(format::symbol(&data.currency).into());
     ui.set_total(format::balance(page.total, data.currency, german).into());
     ui.set_spent(format::balance(page.spent, data.currency, german).into());
     ui.set_rest(format::balance(page.total.saturating_sub(page.spent).saturating_abs(), data.currency, german).into());

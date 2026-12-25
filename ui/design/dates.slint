@@ -5,6 +5,9 @@ export global Dates {
             : m == 5 ? @tr("May") : m == 6 ? @tr("June") : m == 7 ? @tr("July") : m == 8 ? @tr("August")
             : m == 9 ? @tr("September") : m == 10 ? @tr("October") : m == 11 ? @tr("November") : @tr("December");
     }
+    public pure function month-year(m: int, year: int) -> string {
+        return @tr("month" => "{0} {1}", self.month(m), year);
+    }
     public pure function short-month(m: int) -> string {
         return m == 1 ? @tr("Jan") : m == 2 ? @tr("Feb") : m == 3 ? @tr("Mar") : m == 4 ? @tr("Apr")
             : m == 5 ? @tr("May") : m == 6 ? @tr("Jun") : m == 7 ? @tr("Jul") : m == 8 ? @tr("Aug")

@@ -6,22 +6,42 @@
 use folio_core::{Account, AccountKind, Category, EntryKind};
 use folio_ui::{Lead, RowKind, TxRow};
 use folio_workflow as wf;
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ModelRc, SharedString};
 use uuid::Uuid;
 
+use super::chart::model;
 use crate::format;
 
-/// `Parent › Child`, ordered so that children follow their parent.
+/// "Parent › Child" for a sub-category, the plain name otherwise.
+pub(super) fn qualified(c: &Category, all: &[Category]) -> String {
+    let parent = c.parent_id.and_then(|id| all.iter().find(|p| p.id == id));
+    parent.map_or_else(|| c.name.clone(), |p| format!("{} › {}", p.name, c.name))
+}
+
+/// The qualified names, ordered so that children follow their parent.
 pub(super) fn category_names(all: &[Category]) -> Vec<(Category, String)> {
-    let mut named: Vec<(Category, String)> = all
-        .iter()
-        .map(|c| {
-            let parent = c.parent_id.and_then(|id| all.iter().find(|p| p.id == id));
-            (c.clone(), parent.map_or_else(|| c.name.clone(), |p| format!("{} › {}", p.name, c.name)))
-        })
-        .collect();
+    let mut named: Vec<(Category, String)> = all.iter().map(|c| (c.clone(), qualified(c, all))).collect();
     named.sort_by_key(|(_, name)| name.to_lowercase());
     named
+}
+
+/// The filter for a place in a category menu: 0 every category, 1 none, then the `offered` ones.
+pub(super) fn category_filter(place: i32, offered: impl IntoIterator<Item = Uuid>) -> wf::CategoryFilter {
+    let offered = usize::try_from(place - 2).ok().and_then(|i| offered.into_iter().nth(i));
+    match (place, offered) {
+        (1, _) => wf::CategoryFilter::None,
+        (_, Some(id)) => wf::CategoryFilter::Only(id),
+        _ => wf::CategoryFilter::Any,
+    }
+}
+
+/// The place of a filter in that menu; one that is not offered shows as every category.
+pub(super) fn category_place(filter: wf::CategoryFilter, offered: impl IntoIterator<Item = Uuid>) -> i32 {
+    match filter {
+        wf::CategoryFilter::Any => 0,
+        wf::CategoryFilter::None => 1,
+        wf::CategoryFilter::Only(id) => offered.into_iter().position(|o| o == id).and_then(|i| i32::try_from(i + 2).ok()).unwrap_or(0),
+    }
 }
 
 /// `Parent › Child` and the colour of the top category.
@@ -66,13 +86,13 @@ pub(super) fn category_leads<'a>(all: impl Iterator<Item = &'a Category> + Clone
             under: if own.id == look.id { SharedString::new() } else { own.name.as_str().into() },
         }
     };
-    ModelRc::new(VecModel::from(ids.map(lead).collect::<Vec<_>>()))
+    model(ids.map(lead).collect::<Vec<_>>())
 }
 
 /// What leads each account in a list: the icon of its kind.
 pub(super) fn account_leads(kinds: impl Iterator<Item = AccountKind>) -> ModelRc<Lead> {
     let lead = |kind| Lead { account: super::accounts::kind_code(kind) + 1, ..Lead::default() };
-    ModelRc::new(VecModel::from(kinds.map(lead).collect::<Vec<_>>()))
+    model(kinds.map(lead).collect::<Vec<_>>())
 }
 
 pub(super) fn rgb(c: folio_core::Color) -> slint::Color {

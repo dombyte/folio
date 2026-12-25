@@ -1,5 +1,7 @@
 // The periods every page offers, as Rust numbers them.
 export global PeriodNames {
+    // The period a page starts with and "Clear" returns to: `Period::default` in Rust.
+    out property <int> standard: 2;
     out property <[string]> all: [
         @tr("This month"), @tr("Last month"), @tr("This quarter"), @tr("Last 3 months"), @tr("This year"), @tr("Last year"),
         @tr("Last 2 years"), @tr("Last 5 years"),

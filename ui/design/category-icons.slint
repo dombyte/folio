@@ -59,7 +59,7 @@ export component LeadMark inherits Rectangle {
     in property <Lead> lead;
     width: Theme.icon;
     if root.lead.account > 0: Icon {
-        source: root.lead.account == 1 ? Icons.bank : root.lead.account == 2 ? Icons.accounts : root.lead.account == 3 ? Icons.goals : Icons.wallet;
+        source: Icons.account-kind(root.lead.account - 1);
         colorize: Theme.mut;
     }
     if root.lead.category && root.lead.icon > 0: Icon {

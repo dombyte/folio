@@ -1,10 +1,10 @@
-import { RangePick } from "../shared/range.slint";
+import { AccountFilter, CategoryFilter, PeriodPicker } from "../shared/filters.slint";
 import { Words } from "../shared/words.slint";
 import { RowKind, TxRow } from "../shared/types.slint";
 import { PeriodNames } from "../shared/periods.slint";
 import {
-    Theme, Icons, Body, Button, ButtonKind, Card, LinkButton, Spinner, MenuButton, Badge, Tone, ListView, SearchField, Totals,
-    DayHead, TxLine, TxNote, SkeletonLine, FloatingButton, Dates, PeriodButton, CategoryIcons, LoadFailed, } from "../../design/index.slint";
+    Theme, Icons, Body, Button, ButtonKind, Card, LinkButton, Spinner, Badge, Tone, ListView, SearchField, Totals,
+    DayHead, TxLine, TxNote, SkeletonLine, FloatingButton, Dates, CategoryIcons, LoadFailed, } from "../../design/index.slint";
 import { Main, ToastKind, Page } from "../shell/state.slint";
 import { Transactions, ListState, Detail } from "state.slint";
 import { DetailView } from "detail.slint";
@@ -23,10 +23,9 @@ component Line inherits TxLine {
     property <string> category: tx.parts > 0 ? @tr("{n} part" | "{n} parts" % tx.parts)
         : tx.categorised ? tx.category : @tr("No category");
     property <string> where: tx.entry-kind == 2 ? @tr("{0} → {1}", tx.account, tx.other) : tx.account;
-    property <string> state: tx.reversed ? @tr("reversed") : tx.reversal ? @tr("reversal") : "";
+    property <string> state: Words.reversal-state(tx.reversed, tx.reversal);
     property <bool> marked: tx.entry-kind != 2 && tx.parts == 0 && tx.icon > 0;
-    icon: tx.entry-kind == 2 ? Icons.transfer : tx.parts > 0 ? Icons.split : self.marked ? CategoryIcons.all[tx.icon - 1]
-        : tx.entry-kind == 1 ? Icons.down : Icons.receipt;
+    icon: self.marked ? CategoryIcons.all[tx.icon - 1] : Icons.entry(tx.entry-kind, tx.parts);
     tinted: self.marked && tx.coloured;
     tint: tx.category-color;
     transfer: tx.entry-kind == 2;
@@ -74,7 +73,6 @@ component Empty inherits VerticalLayout {
 }
 
 component Filters inherits HorizontalLayout {
-    in property <[string]> periods;
     in property <bool> clearable;
     in property <length> name-limit;
     in property <bool> two-months;
@@ -82,46 +80,27 @@ component Filters inherits HorizontalLayout {
     in property <length> edge;
     alignment: start;
     spacing: Theme.space-s;
-    MenuButton {
-        kind: secondary;
-        chevron: true;
+    AccountFilter {
         text-limit: root.name-limit;
-        label: @tr("Account");
-        text: Transactions.account == 0 ? @tr("All accounts") : Transactions.accounts[Transactions.account - 1];
-        fixed: [@tr("All accounts")];
         items: Transactions.accounts;
         leads: Transactions.account-leads;
         current: Transactions.account;
         picked(index) => { Transactions.pick-account(index); }
     }
-    MenuButton {
-        kind: secondary;
-        chevron: true;
+    CategoryFilter {
         text-limit: root.name-limit;
-        label: @tr("Category");
-        text: Transactions.category == 0 ? @tr("All categories")
-            : Transactions.category == 1 ? @tr("No category") : Transactions.categories[Transactions.category - 2];
-        fixed: [@tr("All categories"), @tr("No category")];
         items: Transactions.categories;
         leads: Transactions.category-leads;
         current: Transactions.category;
         picked(index) => { Transactions.pick-category(index); }
     }
-    PeriodButton {
-        periods: root.periods;
+    PeriodPicker {
         period: Transactions.period;
         custom-from: Transactions.custom-from;
         custom-to: Transactions.custom-to;
         two-months: root.two-months;
         edge: root.edge;
-        months: RangePick.months;
-        today: RangePick.today;
-        from: RangePick.from;
-        to: RangePick.to;
         picked(index) => { Transactions.pick-period(index); }
-        open-range(two) => { RangePick.open(two, Transactions.custom-from, Transactions.custom-to); }
-        page-range(by) => { RangePick.page(by); }
-        pick-day(day) => { RangePick.pick-day(day); }
         apply => { Transactions.apply-range(); }
     }
     // An icon only: the row must have room for it whatever is picked.
@@ -138,9 +117,8 @@ export component TransactionsPage inherits VerticalLayout {
     // Decided by the width alone, so picking a filter never moves the list.
     property <bool> stacked: root.available < Theme.break-toolbar;
     property <length> beside: root.stacked ? 0 : Theme.search-min + Theme.space-s;
-    property <bool> set: Transactions.account != 0 || Transactions.category != 0 || Transactions.period != 2 || Transactions.search != ""
+    property <bool> set: Transactions.account != 0 || Transactions.category != 0 || Transactions.period != PeriodNames.standard || Transactions.search != ""
         || Transactions.import != "";
-    property <[string]> periods: PeriodNames.all;
     padding-left: root.gutter;
     padding-right: root.gutter;
     spacing: Theme.space-s;
@@ -178,7 +156,6 @@ export component TransactionsPage inherits VerticalLayout {
             height: Theme.control;
             content-width: max(self.width, filters.preferred-width);
             filters := Filters {
-                periods: root.periods;
                 clearable: root.set;
                 two-months: root.available >= Theme.break-range;
                 edge: root.absolute-position.x + root.gutter + root.available;

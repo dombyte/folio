@@ -5,6 +5,7 @@ import { Stat,
     SearchField, Totals, DayHead, TxLine, TxNote, SkeletonLine, FloatingButton, ScrollList,
     Dialog, ConfirmDialog, Eyebrow, LoadFailed, ShowAll, Tip, Checkbox, ToastBar, DetailRow, FileRow, BigAmount, Selectable, RangePanel,
     FormDialog, Segmented, AmountField, Switch, Chip, Labelled, SelectMenu, DateField, TrendChart, PairChart, Meter, Grip, Corner, DragGhost, RowList, ListRow, EmptyState, ChoiceTiles, Disclosure, Swatches, IconChoice,
+    Heading, LabelledMenu, GateLayout, GateCard, NavTip, NavTipBubble, HintLayer,
     SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, ReaderDialog, MonthStepper, BudgetRow, GoalCard, ActionLine, DayCell, Donut, TableLine, PeriodButton, Stepper, FilePick, RadioRow, ReviewLine, SampleTable, PreviewRow, RuleBox,
 } from "index.slint";
 
@@ -16,7 +17,7 @@ component Row inherits HorizontalLayout {
 export component Gallery inherits Window {
     title: "Folio components";
     preferred-width: 640px;
-    preferred-height: 2400px;
+    preferred-height: 2700px;
     background: Theme.bg;
 
     VerticalLayout {
@@ -30,6 +31,7 @@ export component Gallery inherits Window {
         Card {
             Display { text: "1.234,56 €"; }
             Title { text: "Title"; }
+            Heading { text: "Heading"; }
             Body { text: "Body text"; }
             Caption { text: "Caption"; }
         }
@@ -74,10 +76,12 @@ export component Gallery inherits Window {
             Icon { source: Icons.trash; }
             Icon { source: Icons.receipt; }
             Icon { source: Icons.chev; }
+            Icon { source: Icons.chev-up; }
             Icon { source: Icons.split; }
             Icon { source: Icons.doc; }
             Icon { source: Icons.image; }
             Icon { source: Icons.download; }
+            Icon { source: Icons.upload; }
             Icon { source: Icons.bank; }
             Icon { source: Icons.wallet; }
             Icon { source: Icons.archive; }
@@ -114,6 +118,14 @@ export component Gallery inherits Window {
         StepLine { text: "Running"; state: running; }
         StepLine { text: "Waiting"; state: waiting; }
         GateHead { icon: Icons.folder; title: "Head"; text: "Under the title"; tone: warn; }
+        GateLayout {
+            height: 300px;
+            tagline: "Personal finance manager";
+            points: [{ icon: Icons.lock, title: "A point", text: "What it means." }];
+            GateCard {
+                GateHead { icon: Icons.folder; title: "A start card"; text: "Under the title"; }
+            }
+        }
         for mini in [false, true]: Row {
             NavBrand { mini: mini; }
             NavGroup { text: "Group"; mini: mini; width: Theme.nav-mini; }
@@ -202,6 +214,7 @@ export component Gallery inherits Window {
             spacing: Theme.space-s;
             Labelled { label: "Account"; SelectMenu { label: "Account"; items: ["Giro", "Cash"]; current: 0; } }
             Labelled { label: "Date"; DateField { label: "Date"; text: "3 December 2026"; month: { year: 2026, month: 12, lead: 1, days: 31 }; today: 1037699; selected: 1037699; } }
+            LabelledMenu { label: "Category"; items: ["Eating out"]; current: 0; }
         }
         FormDialog { height: 260px; title: "A form"; hint: "What saving does."; extra-text: "Save and add another"; Field { label: "Name"; } }
         BigAmount { text: "−1.234.567.890.123.456,78 USD"; }
@@ -305,4 +318,8 @@ export component Gallery inherits Window {
             }
         }
     }
+
+    // The overlays a window draws itself; hover the collapsed sidebar entry or a button with a hint.
+    if NavTip.text != "": NavTipBubble { x: Theme.nav-mini + Theme.space-xs; }
+    HintLayer { x: 0; y: 0; width: parent.width; height: parent.height; }
 }

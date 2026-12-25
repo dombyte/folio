@@ -50,11 +50,12 @@ mod transactions;
 use folio_ui::{App, Check, Failure, Gate, Main, Page, RecentWorkspace, Screen, Source, ToastKind};
 use folio_workflow as wf;
 use folio_workflow::jobs::{FullCheckRun, JobRunner, Priority};
-use slint::{ComponentHandle, ModelRc, SharedString, VecModel, Weak};
+use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::files;
 use crate::format;
 use crate::prefs::{self, Prefs};
+use chart::model;
 
 struct Session {
     path: PathBuf,
@@ -225,8 +226,9 @@ fn with_picked<T: Choice>(
     }
 }
 
-fn name_of(path: &Path) -> SharedString {
-    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned()).into()
+/// The file's name, or the whole path if it has none.
+fn name_of(path: &Path) -> String {
+    path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned())
 }
 
 fn show_recent(state: &State, app: &App) {
@@ -235,12 +237,12 @@ fn show_recent(state: &State, app: &App) {
         .recent
         .iter()
         .map(|r| RecentWorkspace {
-            name: name_of(&r.path),
+            name: name_of(&r.path).into(),
             path: r.path.display().to_string().into(),
             days: i32::try_from(prefs::now().saturating_sub(r.used) / 86_400).unwrap_or(i32::MAX),
         })
         .collect();
-    app.global::<Gate>().set_recent(ModelRc::new(VecModel::from(rows)));
+    app.global::<Gate>().set_recent(model(rows));
 }
 
 fn save_prefs(state: &State) {
@@ -286,7 +288,7 @@ fn begin(shared: &Shared, app: &App, path: PathBuf, workspace: wf::Workspace) ->
     save_prefs(&state);
     show_recent(&state, app);
     let gate = app.global::<Gate>();
-    gate.set_workspace_name(name_of(&path));
+    gate.set_workspace_name(name_of(&path).into());
     gate.set_workspace_path(path.display().to_string().into());
     state.session = Some(Session { path, runner });
     true
@@ -403,7 +405,7 @@ fn check_restore(shared: &Shared, app: &App, source: PathBuf) {
         (state.generation, state.pick)
     };
     let gate = app.global::<Gate>();
-    gate.set_restore_file(name_of(&source));
+    gate.set_restore_file(name_of(&source).into());
     gate.set_restore_check(Check::Checking);
     let (shared, weak) = (Arc::clone(shared), app.as_weak());
     std::thread::spawn(move || {

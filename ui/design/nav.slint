@@ -5,7 +5,7 @@ import { Icons } from "icons.slint";
 import { Body, Caption } from "text.slint";
 import { Icon } from "icon.slint";
 import { Button, ButtonKind, Tip } from "button.slint";
-import { Mark, Tone } from "status.slint";
+import { Mark, Tone, Tones } from "status.slint";
 
 /// The name of the collapsed entry under the pointer. The window shows it: the sidebar's scroll area would cut it off.
 export global NavTip {
@@ -111,7 +111,7 @@ export component NoticeBar inherits Rectangle {
     in property <string> dismiss-label;
     callback act();
     callback dismiss();
-    property <color> ink: tone == Tone.warn ? Theme.warn : tone == Tone.neg ? Theme.neg : tone == Tone.pos ? Theme.pos : Theme.accent;
+    property <color> ink: Tones.colour(root.tone);
 
     height: layout.preferred-height;
     border-radius: Theme.radius-card;

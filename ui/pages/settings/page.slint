@@ -1,4 +1,5 @@
 import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll, LoadFailed } from "../../design/index.slint";
+import { Words } from "../shared/words.slint";
 import { Gate } from "../gate/state.slint";
 import { Main } from "../shell/state.slint";
 import { Settings, SettingsSection, SettingsDialog, DataCheck, BackupsState } from "state.slint";
@@ -102,7 +103,7 @@ component Backups inherits VerticalLayout {
     spacing: Theme.space-s;
     function reason(code: int) -> string {
         return code == 0 ? @tr("automatic") : code == 1 ? @tr("saved manually") : code == 2 ? @tr("before an import")
-            : code == 3 ? @tr("before an import rollback") : code == 4 ? @tr("before merging categories")
+            : code == 3 ? @tr("before undoing an import") : code == 4 ? @tr("before merging categories")
             : code == 5 ? @tr("before deleting an account") : code == 6 ? @tr("before going back to a version")
             : code == 8 ? @tr("before deleting a category") : @tr("before an update");
     }
@@ -204,8 +205,8 @@ component Export inherits VerticalLayout {
             first: true;
             narrow: root.stacked;
             title: @tr("Export everything");
-            hint: @tr("All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it.");
-            Button { icon: Icons.download; text: @tr("Export everything as ZIP …"); kind: secondary; clicked => { Settings.ask-zip(); } }
+            hint: Words.zip-holds;
+            Button { icon: Icons.upload; text: @tr("Export everything as ZIP …"); kind: secondary; clicked => { Settings.ask-zip(); } }
         }
     }
     Rectangle { height: Theme.space-s; }
@@ -286,12 +287,12 @@ export component SettingsPage inherits VerticalLayout {
     in property <length> available;
     property <bool> beside: root.available >= Theme.break-settings;
     property <length> content: min(Theme.settings-width, root.beside ? root.available - Theme.settings-nav - Theme.space-xl : root.available);
-    property <bool> narrow: root.available < Theme.break-setting-row;
+    property <bool> narrow: root.content < Theme.break-setting-row;
     property <[{section: SettingsSection, icon: image, text: string}]> sections: [
         { section: SettingsSection.appearance, icon: Icons.paint, text: @tr("Appearance") },
         { section: SettingsSection.workspace, icon: Icons.workspace, text: @tr("Workspace") },
         { section: SettingsSection.backups, icon: Icons.undo, text: @tr("Versions and backups") },
-        { section: SettingsSection.export, icon: Icons.download, text: @tr("Export and app profile") },
+        { section: SettingsSection.export, icon: Icons.upload, text: @tr("Export and app profile") },
         { section: SettingsSection.shortcuts, icon: Icons.keyboard, text: @tr("Keyboard shortcuts") },
         { section: SettingsSection.about, icon: Icons.info, text: @tr("About Folio") },
     ];

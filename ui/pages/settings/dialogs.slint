@@ -24,7 +24,7 @@ export component RemoveMirrorQuestion inherits ConfirmDialog {
 
 export component ExportZipDialog inherits FormDialog {
     title: @tr("Export everything as ZIP");
-    hint: @tr("All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it.");
+    hint: Words.zip-holds;
     save-text: @tr("Export");
     dismissed => { Settings.cancel(); }
     save => {

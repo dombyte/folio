@@ -1,5 +1,6 @@
 import { TxRow, DateParts, PlainExport } from "../shared/types.slint";
 import { Lead } from "../../design/index.slint";
+import { PeriodNames } from "../shared/periods.slint";
 
 // The transaction list; `crates/app` fills it in. Rust passes values, codes and formatted numbers, never texts.
 
@@ -78,7 +79,7 @@ export global Transactions {
     in property <int> account;
     in property <int> category;
     // As `PeriodNames` numbers them, then a picked range.
-    in property <int> period: 2;
+    in property <int> period: PeriodNames.standard;
     // Days as one number, year * 512 + month * 32 + day.
     in property <int> custom-from;
     in property <int> custom-to;

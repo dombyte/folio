@@ -1406,7 +1406,7 @@ msgstr "automatisch"
 msgid "before an import"
 msgstr "vor einem Import"
 
-msgid "before an import rollback"
+msgid "before undoing an import"
 msgstr "vor dem Rückgängigmachen eines Imports"
 
 msgid "before merging categories"
@@ -1583,7 +1583,7 @@ msgstr "Mit diesem Profil kann Folio die Datei nicht lesen."
 msgid "A bank statement may have up to 32 MB."
 msgstr "Ein Kontoauszug darf bis zu 32 MB groß sein."
 
-msgid "Roll the earlier import back to import it again."
+msgid "Undo the earlier import to import it again."
 msgstr "Mache den früheren Import rückgängig, um die Datei erneut zu importieren."
 
 msgid "Pick the account and your bank’s CSV export for it."
@@ -1619,7 +1619,7 @@ msgstr "Tabulator"
 msgid "“{}”"
 msgstr "„{}“"
 
-msgid "Imported into {}. You can roll the import back from History at any time."
+msgid "Imported into {}. You can undo the import from History at any time."
 msgstr "In {} importiert. Im Verlauf kannst du den Import jederzeit rückgängig machen."
 
 msgid "Import another file"
@@ -1905,7 +1905,7 @@ msgstr "Verlauf"
 msgid "No imports yet"
 msgstr "Noch keine Importe"
 
-msgid "Imported files show up here, and you can roll them back."
+msgid "Imported files show up here, and you can undo them."
 msgstr "Importierte Dateien erscheinen hier und lassen sich rückgängig machen."
 
 msgid "Deleted profile"
@@ -2414,6 +2414,9 @@ msgstr "Beispieldatei"
 
 msgid "Load a CSV file from your bank to set the profile up against its real columns."
 msgstr "Lade eine CSV-Datei deiner Bank, um das Profil an ihren echten Spalten einzurichten."
+
+msgid "Load a CSV file from your bank to see how many rows each rule matches."
+msgstr "Lade eine CSV-Datei deiner Bank, um zu sehen, wie viele Zeilen jede Regel trifft."
 
 msgid "Choose another file …"
 msgstr "Andere Datei wählen …"

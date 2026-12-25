@@ -11,7 +11,7 @@ use super::german;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use folio_core::{Account, Budget, Category, Currency, GoalSource, SavingsGoal, budget};
+use folio_core::{Account, Budget, Category, Currency, SavingsGoal, budget};
 use folio_ui::{
     App, ChoiceCheck, Gate, Main, Overview, OverviewBudgets, OverviewCard, OverviewFlow, OverviewGoal, OverviewHidden, OverviewKpi,
     OverviewRate, OverviewSettings, OverviewShare, OverviewSpending, OverviewState, OverviewTile, OverviewWorth, Page, Slice, TxRow,
@@ -26,7 +26,7 @@ use super::accounts::kind_code;
 use super::chart::scale;
 use super::chart::{BOX, Value, int, model, plot, worth_plot};
 use super::dates::{Period, month_from, today};
-use super::figures::{SHARES, change, currencies, flow, fraction, shares, standing, sum_within, tenths, tone};
+use super::figures::{SHARES, change, currencies, flow, fraction, saved, shares, standing, sum_within, tenths, tone};
 use super::rows;
 use super::{Shared, State, back, detail, lock, save_prefs, transactions};
 use crate::format;
@@ -363,11 +363,7 @@ fn ring(c: Currency, as_ring: bool, rows: Vec<(OverviewShare, i64)>, german: boo
 }
 
 fn goals(d: &Data, main: Currency, german: bool) -> Vec<OverviewGoal> {
-    let saved = |g: &SavingsGoal| match g.source {
-        GoalSource::Account(id) => d.accounts.iter().find(|(a, _)| a.id == id).map_or((0, main), |(a, b)| (*b, a.currency)),
-        GoalSource::Category(id) => (d.saved.get(&g.id).map_or(0, |s| sum_within(s, &d.categories, id, main)), main),
-    };
-    let mut goals: Vec<_> = d.goals.iter().map(|g| (g, saved(g))).collect();
+    let mut goals: Vec<_> = d.goals.iter().map(|g| (g, saved(g, &d.accounts, &d.categories, &d.saved, main))).collect();
     // Open ones first, like the Goals page.
     goals.sort_by_key(|(g, (saved, _))| *saved >= g.target_cents);
     goals
@@ -560,6 +556,7 @@ fn publish(shared: &Shared, app: &App) {
     drop(state);
     let german = german(app);
     let ui = app.global::<Overview>();
+    ui.set_own_cards(i32::from(board::COUNT));
     let all = currencies(&d.accounts);
     let main = all.first().copied().unwrap_or(Currency::EUR);
     // A card as set up, the currencies it shows and the period it counts.
@@ -1085,7 +1082,7 @@ pub fn wire(shared: &Shared, app: &App) {
 
 #[cfg(test)]
 mod tests {
-    use folio_core::AccountKind;
+    use folio_core::{AccountKind, GoalSource};
     use time::macros::date;
 
     use super::*;

@@ -8,9 +8,10 @@ use std::collections::HashSet;
 use folio_core::{Category, Color};
 use folio_ui::{App, ArchivedCategory, Categories, CategoriesState, CategoryDialog, CategoryGroup, Main, Page, SubCategory, ToastKind};
 use folio_workflow as wf;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use uuid::Uuid;
 
+use super::chart::model;
 use super::rows;
 use super::showing;
 use super::{Shared, detail, lock, main_window, transactions};
@@ -70,14 +71,6 @@ impl Kept {
         all
     }
 
-    /// "Parent › Child" for sub-categories, the plain name otherwise.
-    fn qualified(&self, c: &Category) -> String {
-        match c.parent_id.and_then(|id| self.find(id)) {
-            Some(parent) => format!("{} › {}", parent.name, c.name),
-            None => c.name.clone(),
-        }
-    }
-
     /// The colour a category shows: its top category's.
     fn colour(&self, c: &Category) -> (slint::Color, bool) {
         let colour = c.parent_id.and_then(|id| self.find(id)).map_or(c.color, |p| p.color);
@@ -99,7 +92,7 @@ impl Kept {
             .iter()
             .filter(|c| !c.archived && c.id != from && c.parent_id != Some(from) && !(has_subs && c.parent_id.is_some()))
             .collect();
-        targets.sort_by_key(|c| self.qualified(c).to_lowercase());
+        targets.sort_by_key(|c| rows::qualified(c, &self.all).to_lowercase());
         targets
     }
 
@@ -130,7 +123,7 @@ impl Kept {
                     coloured,
                     icon: self.icon(top),
                     open: !self.folded.contains(&top.id),
-                    subs: ModelRc::new(VecModel::from(subs)),
+                    subs: model(subs),
                 }
             })
             .collect()
@@ -143,7 +136,13 @@ impl Kept {
             .filter(|c| c.archived)
             .map(|c| {
                 let (colour, coloured) = self.colour(c);
-                ArchivedCategory { id: c.id.to_string().into(), name: self.qualified(c).into(), colour, coloured, icon: self.icon(c) }
+                ArchivedCategory {
+                    id: c.id.to_string().into(),
+                    name: rows::qualified(c, &self.all).into(),
+                    colour,
+                    coloured,
+                    icon: self.icon(c),
+                }
             })
             .collect();
         all.sort_by_key(|c| c.name.to_lowercase());
@@ -158,8 +157,8 @@ fn publish(shared: &Shared, app: &App) {
     };
     let ui = app.global::<Categories>();
     ui.set_folding(groups.iter().any(|g| g.subs.row_count() > 0));
-    ui.set_groups(ModelRc::new(VecModel::from(groups)));
-    ui.set_archived(ModelRc::new(VecModel::from(archived)));
+    ui.set_groups(model(groups));
+    ui.set_archived(model(archived));
     ui.set_state(CategoriesState::Ready);
 }
 
@@ -269,9 +268,9 @@ fn open_form(shared: &Shared, app: &App, edited: Option<Uuid>, parent: Option<Uu
     ui.set_editing(edited.is_some());
     ui.set_child(edited.as_ref().is_some_and(|c| c.parent_id.is_some()));
     ui.set_name(edited.as_ref().map(|c| c.name.as_str()).unwrap_or_default().into());
-    ui.set_parents(ModelRc::new(VecModel::from(tops.into_iter().map(|(_, name)| name).collect::<Vec<_>>())));
+    ui.set_parents(model(tops.into_iter().map(|(_, name)| name).collect::<Vec<_>>()));
     ui.set_parent(i32::try_from(parent_index).unwrap_or(0));
-    ui.set_colours(ModelRc::new(VecModel::from(colours.into_iter().map(rows::rgb).collect::<Vec<_>>())));
+    ui.set_colours(model(colours.into_iter().map(rows::rgb).collect::<Vec<_>>()));
     ui.set_colour(picked.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1));
     ui.set_icon(rows::icon_number(edited.as_ref().and_then(|c| c.icon.as_deref())));
     ui.set_parent_leads(parent_leads);
@@ -293,7 +292,8 @@ fn ask(shared: &Shared, app: &App, id: Uuid, dialog: CategoryDialog) {
     // A merge moves what names the category itself; deleting takes its sub-categories along.
     let (own, with_subs) = kept.count(id);
     let doomed = if dialog == CategoryDialog::Merge { own } else { with_subs };
-    let targets: Vec<(Uuid, SharedString)> = kept.merge_targets(id).into_iter().map(|c| (c.id, kept.qualified(c).into())).collect();
+    let targets: Vec<(Uuid, SharedString)> =
+        kept.merge_targets(id).into_iter().map(|c| (c.id, rows::qualified(c, &kept.all).into())).collect();
     kept.targets = targets.iter().map(|(id, _)| *id).collect();
     kept.target = Some(id);
     let name = c.name;
@@ -303,7 +303,7 @@ fn ask(shared: &Shared, app: &App, id: Uuid, dialog: CategoryDialog) {
     ui.set_doomed_subs(i32::try_from(subs).unwrap_or(i32::MAX));
     let all = lock(shared).categories.all.clone();
     ui.set_target_leads(rows::category_leads(all.iter(), targets.iter().map(|(id, _)| *id)));
-    ui.set_targets(ModelRc::new(VecModel::from(targets.into_iter().map(|(_, name)| name).collect::<Vec<_>>())));
+    ui.set_targets(model(targets.into_iter().map(|(_, name)| name).collect::<Vec<_>>()));
     ui.set_into(0);
     ui.set_saving(false);
     ui.set_dialog(dialog);
@@ -477,7 +477,7 @@ mod tests {
         let other = Category::new("Home", None, None).unwrap();
         let under = Category::new("Rent", Some(&other), None).unwrap();
         let kept = Kept { all: vec![top.clone(), sub.clone(), other.clone(), under], ..Kept::default() };
-        let names = |from| kept.merge_targets(from).into_iter().map(|c| kept.qualified(c)).collect::<Vec<_>>();
+        let names = |from| kept.merge_targets(from).into_iter().map(|c| rows::qualified(c, &kept.all)).collect::<Vec<_>>();
         assert_eq!(names(top.id), ["Home"]);
         assert_eq!(names(sub.id), ["Food", "Home", "Home › Rent"]);
         assert_eq!(names(other.id), ["Food"]);

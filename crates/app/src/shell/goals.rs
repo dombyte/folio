@@ -77,26 +77,15 @@ fn load(workspace: &mut wf::Workspace) -> wf::Result<Data> {
     })
 }
 
-fn main_currency(data: &Data) -> Currency {
-    // shortcut: a category goal counts the main currency only, like the budgets; a currency per goal if several are really used.
-    figures::currencies(&data.accounts).first().copied().unwrap_or(Currency::EUR)
-}
-
 /// Saved so far, its currency, and the source's name.
 fn progress(data: &Data, goal: &SavingsGoal) -> (i64, Currency, String) {
-    let main = main_currency(data);
-    match goal.source {
-        GoalSource::Account(id) => data
-            .accounts
-            .iter()
-            .find(|(a, _)| a.id == id)
-            .map_or_else(|| (0, main, String::new()), |(a, balance)| (*balance, a.currency, a.name.clone())),
-        GoalSource::Category(id) => {
-            let names = rows::category_names(&data.categories);
-            let name = names.into_iter().find(|(c, _)| c.id == id).map(|(_, name)| name).unwrap_or_default();
-            (data.saved.get(&goal.id).map_or(0, |s| figures::sum_within(s, &data.categories, id, main)), main, name)
-        }
-    }
+    let main = figures::main_currency(&data.accounts);
+    let (saved, currency) = figures::saved(goal, &data.accounts, &data.categories, &data.saved, main);
+    let source = match goal.source {
+        GoalSource::Account(id) => data.accounts.iter().find(|(a, _)| a.id == id).map(|(a, _)| a.name.clone()),
+        GoalSource::Category(id) => rows::category_names(&data.categories).into_iter().find(|(c, _)| c.id == id).map(|(_, name)| name),
+    };
+    (saved, currency, source.unwrap_or_default())
 }
 
 fn card(data: &Data, g: &SavingsGoal, today: Date, german: bool) -> Goal {
@@ -146,7 +135,7 @@ fn publish_form(state: &State, app: &App) {
     ui.set_category(i32::try_from(draft.category).unwrap_or(0));
     ui.set_by(i32::from(draft.by_category));
     let account = draft.accounts.get(draft.account).filter(|_| !draft.by_category).map(|(.., c)| *c);
-    ui.set_currency(account.unwrap_or_else(|| main_currency(&state.goals.data)).to_string().into());
+    ui.set_currency(format::symbol(&account.unwrap_or_else(|| figures::main_currency(&state.goals.data.accounts))).into());
     ui.set_date(draft.date.map(|d| format::date(d).into()).unwrap_or_default());
     ui.set_month(dates::month_of(draft.month));
     ui.set_today(dates::key(dates::today()));
