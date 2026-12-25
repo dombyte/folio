@@ -1,7 +1,7 @@
-import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, Spinner, Totals, RowList, BudgetRow, EmptyState, FormDialog, AmountField, MonthStepper, Dates, LoadFailed } from "../../design/index.slint";
+import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, Spinner, Totals, RowList, BudgetRow, EmptyState, FormDialog, AmountField, MonthStepper, Dates, LoadFailed, CategoryIcons } from "../../design/index.slint";
 import { Main, Page } from "../shell/state.slint";
 import { Categories } from "../categories/state.slint";
-import { Budgets, BudgetsState, BudgetItem } from "state.slint";
+import { Budgets, BudgetsState, BudgetItem, BudgetGroup } from "state.slint";
 
 export component BudgetMonth inherits MonthStepper {
     month: Budgets.month;
@@ -13,18 +13,46 @@ component Row inherits BudgetRow {
     in property <BudgetItem> item;
     title: item.name;
     sub: item.sub;
+    icon: item.icon > 0 ? CategoryIcons.all[item.icon - 1] : Icons.tag;
     coloured: item.coloured;
     tint: item.colour;
+    warning: item.overs > 0 ? @tr("{} over", item.overs) : "";
     budgeted: item.budgeted;
-    value: !item.budgeted ? @tr("No budget") : item.state == 2 ? @tr("{} over", item.rest) : @tr("{} left", item.rest);
+    value: !item.budgeted ? @tr("Set budget") : item.state == 2 ? @tr("{} over", item.rest) : @tr("{} left", item.rest);
     state: item.state;
     fraction: item.fraction;
-    start: item.budgeted ? @tr("{0} of {1}", item.spent, item.limit) : @tr("{} spent", item.spent);
-    end: item.budgeted ? @tr("{} %", item.percent) : @tr("Set budget");
+    detail: item.budgeted ? @tr("{0} of {1}", item.spent, item.limit) : @tr("{} spent", item.spent);
+    percent: item.budgeted ? @tr("{} %", item.percent) : "";
+    folding: Budgets.folding;
     clicked(x, y) => { Budgets.edit(item.id, x, y); }
 }
 
+component Group inherits VerticalLayout {
+    in property <length> bar-column;
+    in property <BudgetGroup> group;
+    in property <int> index;
+    in property <bool> narrow;
+    if root.index > 0: Rectangle { height: Theme.stroke; background: Theme.line; }
+    Row {
+        item: root.group.head;
+        narrow: root.narrow;
+        bar-column: root.bar-column;
+        meta: root.group.subs.length == 0 ? "" : @tr("{n} sub-category" | "{n} sub-categories" % root.group.subs.length);
+        foldable: root.group.subs.length > 0;
+        open: root.group.open;
+        fold-label: root.group.open ? @tr("Collapse {}", root.group.head.name) : @tr("Expand {}", root.group.head.name);
+        fold => { Budgets.toggle(root.group.head.id); }
+    }
+    if root.group.open && root.group.subs.length > 0: VerticalLayout {
+        for sub in root.group.subs: Row { item: sub; narrow: root.narrow; bar-column: root.bar-column; }
+    }
+}
+
 export component BudgetsPage inherits VerticalLayout {
+    // Too little room for a row's name, bar and amounts side by side.
+    in property <bool> stacked;
+    // The width the shell gives the page; taken from there, as the page's own depends on its rows.
+    in property <length> across;
     in property <bool> narrow;
     property <bool> empty: Budgets.rows.length == 0 && Budgets.unbudgeted.length == 0;
     spacing: Theme.space-m;
@@ -51,11 +79,11 @@ export component BudgetsPage inherits VerticalLayout {
             ];
         }
         if Budgets.rows.length > 0: RowList {
-            for item in Budgets.rows: Row { item: item; }
+            for group[index] in Budgets.rows: Group { group: group; index: index; narrow: root.stacked; bar-column: root.across * Theme.bar-share; }
         }
         if Budgets.unbudgeted.length > 0: Caption { text: @tr("No budget").to-uppercase(); font-weight: Theme.semibold; }
         if Budgets.unbudgeted.length > 0: RowList {
-            for item in Budgets.unbudgeted: Row { item: item; }
+            for group[index] in Budgets.unbudgeted: Group { group: group; index: index; narrow: root.stacked; bar-column: root.across * Theme.bar-share; }
         }
     }
 }

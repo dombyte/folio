@@ -10,6 +10,10 @@ export struct BudgetItem {
     sub: string,
     colour: color,
     coloured: bool,
+    // Its top category's: 0 none, else one past its place in `CategoryIcons.all`.
+    icon: int,
+    // Sub-categories over their budget, on a top category's row.
+    overs: int,
     budgeted: bool,
     rest: string,
     state: int,
@@ -19,14 +23,20 @@ export struct BudgetItem {
     percent: int,
 }
 
+// A top category with its sub-categories.
+export struct BudgetGroup { head: BudgetItem, open: bool, subs: [BudgetItem] }
+
 export global Budgets {
     in property <BudgetsState> state;
     in property <string> error;
     // The month on screen.
     in property <int> month;
     in property <int> year;
-    in property <[BudgetItem]> rows;
-    in property <[BudgetItem]> unbudgeted;
+    // Families with a budget in them, and those without one.
+    in property <[BudgetGroup]> rows;
+    in property <[BudgetGroup]> unbudgeted;
+    // Some category has sub-categories, so rows leave room for the fold buttons.
+    in property <bool> folding;
     in property <string> total;
     in property <string> spent;
     in property <string> rest;
@@ -46,6 +56,7 @@ export global Budgets {
 
     callback shown();
     callback step(int);
+    callback toggle(string);
     callback edit(string, length, length);
     callback typed();
     callback use-suggestion();

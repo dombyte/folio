@@ -1426,7 +1426,7 @@ async fn budgets(app: &App) {
     press(app, "Budgets");
     until("budgets", || page.get_state() == BudgetsState::Ready && page.get_unbudgeted().row_count() > 0).await;
     assert_eq!(page.get_rows().row_count(), 0);
-    let name = page.get_unbudgeted().row_data(0).unwrap().name;
+    let name = page.get_unbudgeted().row_data(0).unwrap().head.name;
     turn().await;
     press(app, &name);
     turn().await;
@@ -1440,7 +1440,7 @@ async fn budgets(app: &App) {
     turn().await;
     activate_last(app, "Save");
     until("budget set", || page.get_rows().row_count() == 1).await;
-    let row = page.get_rows().row_data(0).unwrap();
+    let row = page.get_rows().row_data(0).unwrap().head;
     assert_eq!((row.name.clone(), row.limit.as_str()), (name.clone(), "50.00 €"));
     assert!(app.global::<Main>().get_toast().undo);
 
@@ -1465,6 +1465,28 @@ async fn budgets(app: &App) {
     until("picked", || (page.get_year(), page.get_month()) == (year - 1, 1)).await;
     page.invoke_step((year - page.get_year()) * 12 + month - 1);
     until("picked back", || (page.get_year(), page.get_month()) == (year, month) && page.get_rows().row_count() == 1).await;
+
+    // A family folds away and back.
+    let parent = page.get_rows().row_data(0).unwrap().head;
+    let categories = app.global::<Categories>();
+    categories.invoke_add_sub(parent.id.clone());
+    categories.set_name("Sub".into());
+    categories.invoke_typed();
+    categories.invoke_save();
+    let open = || page.get_rows().row_data(0).filter(|g| g.subs.row_count() == 1).map(|g| g.open);
+    until("a sub-category", || open() == Some(true)).await;
+    turn().await;
+    press(app, &format!("Collapse {}", parent.name));
+    assert_eq!(open(), Some(false));
+    // Still folded after the page was read again.
+    page.invoke_step(-1);
+    until("folded, the month before", || page.get_rows().row_count() == 0).await;
+    page.invoke_step(1);
+    until("folded, back", || page.get_rows().row_count() == 1).await;
+    assert_eq!(open(), Some(false));
+    turn().await;
+    press(app, &format!("Expand {}", parent.name));
+    assert_eq!(open(), Some(true));
 
     turn().await;
     press(app, &name);
