@@ -213,7 +213,7 @@ pub(super) fn wire(app: &App) {
     });
 }
 
-// shortcut: "today" is the UTC date, like every default date.
+// shortcut: "today" is the UTC date, like every default date; use the local one once `time` can read the offset safely.
 pub(super) fn today() -> Date {
     OffsetDateTime::now_utc().date()
 }
