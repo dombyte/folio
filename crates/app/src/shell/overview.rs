@@ -85,7 +85,7 @@ impl Period {
     }
 }
 
-/// The page's period as the preferences keep it; anything else is the quarter.
+/// The page's period as the preferences keep it; anything else is this year.
 fn page_period(code: u8) -> Period {
     Period::from_code(code).unwrap_or_default()
 }
@@ -1109,7 +1109,7 @@ mod tests {
         assert_eq!(Period::Last2Years.buckets(today).len(), 24);
         let years = Period::Last5Years.buckets(today);
         assert_eq!((years.len(), years[0], years[5].1), (6, (date!(2021 - 12 - 01), date!(2021 - 12 - 31)), today));
-        assert_eq!(page_period(4), Period::ThisQuarter, "a period that is gone");
+        assert_eq!(page_period(4), Period::ThisYear, "a period that is gone");
     }
 
     #[test]

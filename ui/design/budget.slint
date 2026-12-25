@@ -1,5 +1,5 @@
 // A month to step through and a category with what it spent of its budget.
-import { Dot } from "surface.slint";
+import { Dot, Shadowed } from "surface.slint";
 import { Press } from "press.slint";
 import { Theme } from "tokens.slint";
 import { Icons } from "icons.slint";
@@ -7,10 +7,67 @@ import { Icon, IconTile } from "icon.slint";
 import { Body, Caption } from "text.slint";
 import { Button, ButtonKind } from "button.slint";
 import { Meter } from "chart.slint";
+import { Chip } from "form.slint";
+import { Dates } from "dates.slint";
+import { KeyReturn } from "menu.slint";
 
-export component MonthStepper inherits Rectangle {
+// The month's name in a stepper, and one month in its picker.
+component MonthButton inherits Rectangle {
     in property <string> text;
+    in property <string> label;
+    in property <string> description;
+    in property <image> trailing;
+    in property <bool> on;
+    in property <bool> checkable;
+    callback clicked();
+    height: Theme.day-height;
+    border-radius: Theme.radius-small;
+    background: root.on ? Theme.accent : touch.has-hover ? Theme.nav-hover : transparent;
+    border-width: focus.has-focus ? Theme.focus : 0;
+    border-color: Theme.fg;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.description;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        alignment: center;
+        spacing: Theme.space-xs;
+        Body {
+            text: root.text;
+            color: root.on ? Theme.on-accent : Theme.fg;
+            font-weight: Theme.semibold;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+        if root.trailing.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.trailing; colorize: Theme.mut; width: Theme.icon-chip + Theme.space-xs / 2; height: self.width; }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
+
+/// A month, stepped through with the arrows or picked from a year's twelve behind its name.
+export component MonthStepper inherits Rectangle {
+    // 1 to 12; `year` 0 while nothing is shown.
+    in property <int> month;
+    in property <int> year;
     callback step(int);
+    // The year the picker is on.
+    property <int> shown;
+    property <string> name: root.year == 0 ? "" : Dates.month-year(root.month, root.year);
+    property <bool> open: popup.is-open;
+    changed open => {
+        if !self.open { KeyReturn.wanted += 1; }
+    }
     height: Theme.control;
     border-width: Theme.stroke;
     border-color: Theme.line;
@@ -18,93 +75,195 @@ export component MonthStepper inherits Rectangle {
     background: Theme.card;
     HorizontalLayout {
         Button { width: Theme.control; icon: Icons.chev-left; label: @tr("Previous month"); kind: ghost; clicked => { root.step(-1); } }
-        Body {
-            min-width: Theme.month-label;
-            text: root.text;
-            font-weight: Theme.semibold;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            wrap: no-wrap;
+        VerticalLayout {
+            alignment: center;
+            MonthButton {
+                min-width: Theme.month-label;
+                text: root.name;
+                label: @tr("Pick a month");
+                description: root.name;
+                trailing: Icons.chev;
+                clicked => {
+                    root.shown = root.year;
+                    popup.show();
+                }
+            }
         }
         Button { width: Theme.control; icon: Icons.chev-right; label: @tr("Next month"); kind: ghost; clicked => { root.step(1); } }
     }
+    popup := PopupWindow {
+        // Ends where the stepper ends, unless that would start left of the window.
+        x: root.absolute-position.x + root.width < Theme.month-picker ? 0 : root.width - Theme.month-picker;
+        y: root.height + Theme.space-xs;
+        width: Theme.month-picker;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Shadowed {
+            background: Theme.pop;
+            border-color: Theme.line;
+            border-width: Theme.stroke;
+            border-radius: Theme.radius-card;
+            VerticalLayout {
+                padding: Theme.space-m;
+                spacing: Theme.space-xs;
+                HorizontalLayout {
+                    Button { width: Theme.control; icon: Icons.chev-left; label: @tr("Previous year"); kind: ghost; clicked => { root.shown -= 1; } }
+                    Body { horizontal-stretch: 1; text: root.shown; font-weight: Theme.semibold; horizontal-alignment: center; vertical-alignment: center; }
+                    Button { width: Theme.control; icon: Icons.chev-right; label: @tr("Next year"); kind: ghost; clicked => { root.shown += 1; } }
+                }
+                for row in 4: HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    for column in 3: MonthButton {
+                        property <int> number: row * 3 + column + 1;
+                        // Set, not stretched: a stretched cell is as wide as its name and a share of the rest.
+                        width: (Theme.month-picker - 2 * Theme.space-m - 2 * Theme.space-xs) / 3;
+                        height: Theme.control;
+                        text: Dates.short-month(self.number);
+                        label: Dates.month-year(self.number, root.shown);
+                        checkable: true;
+                        on: self.number == root.month && root.shown == root.year;
+                        clicked => {
+                            // Before the popup goes away, and this button with it.
+                            if !self.on { root.step((root.shown - root.year) * 12 + self.number - root.month); }
+                            popup.close();
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
-/// `state`: 0 within the budget, 1 close to it, 2 over. Without a budget there is no bar and `end` is a link.
-export component BudgetRow inherits Rectangle {
+/// A category with what it spent of its budget. `state`: 0 within the budget, 1 close to it, 2 over. Without a
+/// budget there is no bar and `value` is a link.
+export component BudgetRow inherits HorizontalLayout {
     in property <string> title;
     // A row under its parent's: shown indented under this name, with a dot instead of the tile.
     in property <string> sub;
+    in property <image> icon;
     in property <bool> coloured;
     in property <color> tint;
+    // The second line of the name, and what asks for attention after it.
+    in property <string> meta;
+    in property <string> warning;
     in property <bool> budgeted;
     in property <string> value;
     in property <int> state;
     in property <float> fraction;
-    in property <string> start;
-    in property <string> end;
+    in property <string> detail;
+    in property <string> percent;
+    // The bar and its percentage beside the name: the same for every row, so a family's bars line up.
+    in property <length> bar-column: Theme.bar-column;
+    // Name, bar and amounts stacked instead of side by side.
+    in property <bool> narrow;
+    // The rows of this list can be folded: room for the button, which is there when `foldable`.
+    in property <bool> folding;
+    in property <bool> foldable;
+    in property <bool> open;
+    in property <string> fold-label;
+    callback fold();
     // The row's lower right corner in the window, for the popover.
     callback clicked(length, length);
-    function press() { root.clicked(self.absolute-position.x + self.width, self.absolute-position.y + self.height); }
+    property <string> name: root.sub == "" ? root.title : root.sub;
+    property <int> name-weight: root.sub == "" ? Theme.semibold : Theme.medium;
+    property <color> value-ink: !root.budgeted ? Theme.accent : root.state == 2 ? Theme.neg : Theme.fg;
+    property <color> meter-ink: root.state == 2 ? Theme.neg : root.state == 1 ? Theme.warn : Theme.accent;
     min-width: 0;
-    border-radius: Theme.radius;
-    background: touch.has-hover ? Theme.nav-hover : transparent;
-    border-width: focus.has-focus ? Theme.focus : 0;
-    border-color: Theme.accent;
-    forward-focus: focus;
-    accessible-role: button;
-    accessible-label: root.title;
-    accessible-description: root.value + ", " + root.start + ", " + root.end;
-    accessible-action-default => { root.press(); }
-    touch := TouchArea {
-        mouse-cursor: pointer;
-        clicked => { root.press(); }
+    spacing: Theme.space-xs;
+    padding-right: Theme.space-s;
+    if root.folding: VerticalLayout {
+        width: Theme.control;
+        alignment: center;
+        if root.foldable: Button {
+            icon: root.open ? Icons.chev : Icons.chev-right;
+            label: root.fold-label;
+            kind: ghost;
+            clicked => { root.fold(); }
+        }
     }
-    focus := Press { press => { root.press(); } }
-    HorizontalLayout {
-        padding: Theme.space-s + Theme.space-xs;
-        padding-left: Theme.space-s + Theme.space-xs + (root.sub == "" ? 0 : Theme.sub-indent);
-        spacing: Theme.space-m - Theme.space-xs;
-        if root.sub != "": VerticalLayout {
-            alignment: center;
-            Dot {
-                width: Theme.row-dot;
-                background: root.coloured ? Theme.category(root.tint) : Theme.faint;
-            }
+    body := Rectangle {
+        function press() { root.clicked(self.absolute-position.x + self.width, self.absolute-position.y + self.height); }
+        horizontal-stretch: 1;
+        min-width: 0;
+        min-height: max(root.sub == "" ? Theme.row : Theme.row-sub, content.min-height);
+        border-radius: Theme.radius;
+        background: touch.has-hover ? Theme.nav-hover : transparent;
+        border-width: focus.has-focus ? Theme.focus : 0;
+        border-color: Theme.accent;
+        forward-focus: focus;
+        accessible-role: button;
+        accessible-label: root.title;
+        accessible-description: root.value + ", " + root.detail + (root.percent == "" ? "" : ", " + root.percent)
+            + (root.meta == "" ? "" : ", " + root.meta) + (root.warning == "" ? "" : ", " + root.warning);
+        accessible-action-default => { self.press(); }
+        touch := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { body.press(); }
         }
-        if root.sub == "": VerticalLayout {
-            alignment: center;
-            IconTile { icon: Icons.tag; coloured: root.coloured; tint: root.tint; }
-        }
-        VerticalLayout {
-            horizontal-stretch: 1;
-            alignment: center;
-            spacing: Theme.space-s;
-            HorizontalLayout {
-                spacing: Theme.space-s;
-                Body { horizontal-stretch: 1; text: root.sub == "" ? root.title : root.sub; font-weight: root.sub == "" ? Theme.semibold : Theme.medium; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
-                Body {
-                    text: root.value;
-                    color: !root.budgeted ? Theme.mut : root.state == 2 ? Theme.neg : Theme.fg;
-                    font-weight: root.budgeted ? Theme.semibold : Theme.regular;
-                    wrap: no-wrap;
-                    accessible-role: none;
+        focus := Press { press => { body.press(); } }
+        content := HorizontalLayout {
+            padding: Theme.space-s;
+            padding-left: Theme.space-s + Theme.space-xs + (root.sub == "" ? 0 : Theme.sub-indent);
+            spacing: Theme.space-m - Theme.space-xs;
+            if root.sub != "": VerticalLayout {
+                alignment: center;
+                Dot {
+                    width: Theme.row-dot;
+                    background: root.coloured ? Theme.category(root.tint) : Theme.faint;
                 }
             }
-            if root.budgeted: Meter {
-                fraction: root.fraction;
-                ink: root.state == 2 ? Theme.neg : root.state == 1 ? Theme.warn : Theme.accent;
+            if root.sub == "": VerticalLayout {
+                alignment: center;
+                IconTile { icon: root.icon; coloured: root.coloured; tint: root.tint; }
             }
-            HorizontalLayout {
-                spacing: Theme.space-s;
-                Caption { horizontal-stretch: 1; text: root.start; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
-                Caption {
-                    text: root.end;
-                    color: root.budgeted ? Theme.mut : Theme.accent;
-                    font-weight: root.budgeted ? Theme.regular : Theme.semibold;
-                    wrap: no-wrap;
-                    accessible-role: none;
+            if !root.narrow: VerticalLayout {
+                horizontal-stretch: 1;
+                preferred-width: 0;
+                alignment: center;
+                Body { text: root.name; font-weight: root.name-weight; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                if root.meta != "": HorizontalLayout {
+                    alignment: start;
+                    spacing: Theme.space-s;
+                    Caption { text: root.meta; vertical-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                    if root.warning != "": Chip { text: root.warning; ink: Theme.neg; }
                 }
+            }
+            if root.narrow: VerticalLayout {
+                horizontal-stretch: 1;
+                alignment: center;
+                spacing: Theme.space-xs;
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Body { horizontal-stretch: 1; text: root.name; font-weight: root.name-weight; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                    Body { text: root.value; color: root.value-ink; font-weight: Theme.semibold; wrap: no-wrap; accessible-role: none; }
+                }
+                if root.budgeted: Meter { fraction: root.fraction; ink: root.meter-ink; }
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Caption { horizontal-stretch: 1; text: root.detail; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+                    if root.percent != "": Caption { text: root.percent; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+                }
+                // On its own line, so it takes no room from the amounts.
+                if root.warning != "": HorizontalLayout {
+                    alignment: start;
+                    Chip { text: root.warning; ink: Theme.neg; }
+                }
+            }
+            if !root.narrow: HorizontalLayout {
+                width: root.bar-column;
+                spacing: Theme.space-m - Theme.space-xs;
+                if root.budgeted: VerticalLayout {
+                    horizontal-stretch: 1;
+                    alignment: center;
+                    Meter { fraction: root.fraction; ink: root.meter-ink; }
+                }
+                if root.budgeted: Caption { min-width: Theme.percent-column; text: root.percent; horizontal-alignment: right; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+            }
+            if !root.narrow: VerticalLayout {
+                // Money is never cut off: a longer amount takes the room it needs.
+                min-width: Theme.budget-amount;
+                alignment: center;
+                Body { text: root.value; color: root.value-ink; font-weight: Theme.semibold; horizontal-alignment: right; wrap: no-wrap; accessible-role: none; }
+                Caption { text: root.detail; horizontal-alignment: right; wrap: no-wrap; accessible-role: none; }
             }
         }
     }

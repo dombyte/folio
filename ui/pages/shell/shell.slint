@@ -319,7 +319,7 @@ component Content inherits Rectangle {
                 }
                 if Main.page == Page.accounts: AccountsPage { narrow: root.list-width < Theme.break-list; }
                 if Main.page == Page.categories: CategoriesPage { }
-                if Main.page == Page.budgets: BudgetsPage { narrow: root.narrow; }
+                if Main.page == Page.budgets: BudgetsPage { narrow: root.narrow; stacked: root.list-width < Theme.break-list; across: root.list-width; }
                 if Main.page == Page.goals: GoalsPage { available: root.list-width - 2 * root.gutter; }
                 if Main.page == Page.contracts: ContractsPage { narrow: root.list-width < Theme.break-list; }
                 if Main.page == Page.reports: ReportsPage { available: root.list-width - 2 * root.gutter; narrow: root.narrow; edge: root.width; }

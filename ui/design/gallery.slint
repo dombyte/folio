@@ -286,11 +286,13 @@ export component Gallery inherits Window {
         }
         PreviewRow { date: "30.11.2026"; title: "SUPERMARKET"; detail: "Card payment"; amount: "−64.20 €"; }
         RuleBox { number: 1; Field { label: "Search text"; text: "SUPERMARKET"; } }
-        MonthStepper { text: "December 2026"; }
-        BudgetRow { title: "Groceries"; budgeted: true; value: "108.00 € left"; fraction: 0.8; state: 1; start: "412.00 € of 520.00 €"; end: "80 %"; }
-        BudgetRow { title: "Eating out"; budgeted: true; value: "36.00 € over"; fraction: 1.2; state: 2; start: "186.00 € of 150.00 €"; end: "124 %"; }
-        BudgetRow { title: "Groceries › Organic"; sub: "Organic"; budgeted: true; value: "20.00 € left"; fraction: 0.6; start: "30.00 € of 50.00 €"; end: "60 %"; }
-        BudgetRow { title: "Health"; value: "No budget"; start: "63.00 € spent"; end: "Set budget"; }
+        MonthStepper { month: 12; year: 2026; }
+        for narrow in [false, true]: VerticalLayout {
+            BudgetRow { narrow: narrow; folding: true; foldable: true; open: true; icon: Icons.tag; title: "Groceries"; meta: "2 sub-categories"; warning: "1 over"; budgeted: true; value: "108.00 € left"; fraction: 0.8; state: 1; detail: "412.00 € of 520.00 €"; percent: "80 %"; }
+            BudgetRow { narrow: narrow; folding: true; title: "Eating out"; icon: Icons.tag; budgeted: true; value: "36.00 € over"; fraction: 1.2; state: 2; detail: "186.00 € of 150.00 €"; percent: "124 %"; }
+            BudgetRow { narrow: narrow; folding: true; title: "Groceries › Organic"; sub: "Organic"; budgeted: true; value: "20.00 € left"; fraction: 0.6; detail: "30.00 € of 50.00 €"; percent: "60 %"; }
+            BudgetRow { narrow: narrow; folding: true; title: "Health"; icon: Icons.tag; value: "Set budget"; detail: "63.00 € spent"; }
+        }
         GoalCard { title: "New car"; source: "Savings"; source-icon: Icons.goals; saved: "7,200.00 €"; of: "of 20,000.00 €"; note: "1,067.00 € a month to reach it"; fraction: 0.36; percent: "36 %"; menu-label: "More"; menu: ["Edit", "Delete"]; }
         GoalCard { title: "Holiday"; source: "Holiday"; source-icon: Icons.tag; saved: "3,000.00 €"; of: "of 3,000.00 €"; note: "Reached"; done: true; fraction: 1; percent: "100 %"; menu-label: "More"; menu: ["Edit", "Delete"]; }
         ActionLine { icon: Icons.repeat; title: "Internet"; meta: "3 days overdue · 01.12.2026"; tone: 2; amount: "−39.95 €"; quiet: "Already recorded"; main: "Record"; strong: true; }

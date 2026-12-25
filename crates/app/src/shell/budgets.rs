@@ -4,6 +4,8 @@
 //! The budgets page: a monthly limit per category in the main currency, what was spent of it in the month on
 //! screen, and the popover that sets one. A change holds from that month on and can be undone.
 
+use std::collections::HashSet;
+
 use super::chart::model;
 use super::dates::month_from;
 use super::figures::sum_within;
@@ -12,9 +14,9 @@ use super::showing;
 
 use folio_core::budget::{self, Status};
 use folio_core::{Budget, Category, Currency};
-use folio_ui::{App, BudgetItem, Budgets, BudgetsState, Page, ToastKind};
+use folio_ui::{App, BudgetGroup, BudgetItem, Budgets, BudgetsState, Page, ToastKind};
 use folio_workflow as wf;
-use slint::{ComponentHandle, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use time::Date;
 use uuid::Uuid;
 
@@ -27,6 +29,8 @@ pub struct Kept {
     /// The first of the month on screen; none is the current one.
     month: Option<Date>,
     data: Option<Data>,
+    /// The top categories whose sub-categories are folded away.
+    folded: HashSet<Uuid>,
     /// The category of the open popover.
     target: Option<Uuid>,
     suggestion: Option<i64>,
@@ -64,14 +68,22 @@ fn load(workspace: &mut wf::Workspace, month: Date) -> wf::Result<Data> {
 }
 
 struct Figures {
-    rows: Vec<BudgetItem>,
-    unbudgeted: Vec<BudgetItem>,
+    /// Families with a budget in them, and those without one.
+    rows: Vec<Family>,
+    unbudgeted: Vec<Family>,
     /// The sums over the budgets, a sub-category's not counted again under a budgeted parent.
     total: i64,
     spent: i64,
 }
 
+/// A top category and its sub-categories.
+struct Family {
+    head: BudgetItem,
+    subs: Vec<BudgetItem>,
+}
+
 fn figures(data: &Data, german: bool) -> Figures {
+    let mut families: Vec<Family> = Vec::new();
     let mut page = Figures { rows: Vec::new(), unbudgeted: Vec::new(), total: 0, spent: 0 };
     let limit = |id| budget::budget_in(&data.budgets, id, data.month);
     let mut named = rows::category_names(&data.categories);
@@ -92,37 +104,44 @@ fn figures(data: &Data, german: bool) -> Figures {
             name: name.into(),
             colour: colour.map(rows::rgb).unwrap_or_default(),
             coloured: colour.is_some(),
+            icon: rows::icon_number(top.map_or(c.icon.as_deref(), |p| p.icon.as_deref())),
             spent: format::balance(used, data.currency, german).into(),
             ..BudgetItem::default()
         };
-        // Indented only where the parent is listed in the same part of the page.
-        if top.is_some_and(|p| !p.archived && limit(p.id).is_some() == limit(c.id).is_some()) {
+        // Under its parent's row; the sort puts that one right before.
+        let under = top.is_some_and(|p| !p.archived);
+        if under {
             item.sub = c.name.as_str().into();
         }
-        let Some(limit_cents) = limit(c.id) else {
-            page.unbudgeted.push(item);
-            continue;
-        };
-        item.budgeted = true;
-        item.limit = format::balance(limit_cents, data.currency, german).into();
-        item.rest = format::balance(limit_cents.saturating_sub(used).saturating_abs(), data.currency, german).into();
-        item.state = match budget::status(used, limit_cents) {
-            Status::Ok => 0,
-            Status::Warning => 1,
-            Status::Over => 2,
-        };
-        let percent = i128::from(used.max(0)) * 100 / i128::from(limit_cents);
-        item.percent = i32::try_from(percent).unwrap_or(i32::MAX);
-        #[allow(clippy::cast_precision_loss)] // a bar width, not money
-        let fraction = item.percent as f32 / 100.0;
-        item.fraction = fraction;
-        // A parent's budget already holds what its sub-categories may spend.
-        if !top.is_some_and(|p| !p.archived && limit(p.id).is_some()) {
-            page.total = page.total.saturating_add(limit_cents);
-            page.spent = page.spent.saturating_add(used);
+        if let Some(limit_cents) = limit(c.id) {
+            item.budgeted = true;
+            item.limit = format::balance(limit_cents, data.currency, german).into();
+            item.rest = format::balance(limit_cents.saturating_sub(used).saturating_abs(), data.currency, german).into();
+            item.state = match budget::status(used, limit_cents) {
+                Status::Ok => 0,
+                Status::Warning => 1,
+                Status::Over => 2,
+            };
+            let percent = i128::from(used.max(0)) * 100 / i128::from(limit_cents);
+            item.percent = i32::try_from(percent).unwrap_or(i32::MAX);
+            #[allow(clippy::cast_precision_loss)] // a bar width, not money
+            let fraction = item.percent as f32 / 100.0;
+            item.fraction = fraction;
+            // A parent's budget already holds what its sub-categories may spend.
+            if !top.is_some_and(|p| !p.archived && limit(p.id).is_some()) {
+                page.total = page.total.saturating_add(limit_cents);
+                page.spent = page.spent.saturating_add(used);
+            }
         }
-        page.rows.push(item);
+        match families.last_mut() {
+            Some(family) if under => {
+                family.head.overs += i32::from(item.budgeted && item.state == 2);
+                family.subs.push(item);
+            }
+            _ => families.push(Family { head: item, subs: Vec::new() }),
+        }
     }
+    (page.rows, page.unbudgeted) = families.into_iter().partition(|f| f.head.budgeted || f.subs.iter().any(|s| s.budgeted));
     page
 }
 
@@ -143,8 +162,16 @@ fn publish(state: &State, app: &App) {
     ui.set_spent(format::balance(page.spent, data.currency, german).into());
     ui.set_rest(format::balance(page.total.saturating_sub(page.spent).saturating_abs(), data.currency, german).into());
     ui.set_over(page.spent > page.total);
-    ui.set_rows(model(page.rows));
-    ui.set_unbudgeted(model(page.unbudgeted));
+    ui.set_folding(page.rows.iter().chain(&page.unbudgeted).any(|f| !f.subs.is_empty()));
+    let groups = |families: Vec<Family>| {
+        let group = |f: Family| {
+            let open = !f.head.id.parse().is_ok_and(|id| state.budgets.folded.contains(&id));
+            BudgetGroup { head: f.head, open, subs: model(f.subs) }
+        };
+        model(families.into_iter().map(group).collect())
+    };
+    ui.set_rows(groups(page.rows));
+    ui.set_unbudgeted(groups(page.unbudgeted));
     ui.set_suggestion(state.budgets.suggestion.map(|c| format::balance(c, data.currency, german).into()).unwrap_or_default());
     ui.set_state(BudgetsState::Ready);
 }
@@ -218,6 +245,10 @@ fn edit(shared: &Shared, app: &App, id: &str, x: f32, y: f32) {
         let mut state = lock(shared);
         let kept = &mut state.budgets;
         let Some(data) = &kept.data else { return };
+        // The month stepped to is still being read: these rows are of another one.
+        if kept.month.is_some_and(|m| m != data.month) {
+            return;
+        }
         let names = rows::category_names(&data.categories);
         let Some((_, name)) = names.iter().find(|(c, _)| c.id == id) else { return };
         let limit = budget::budget_in(&data.budgets, id, data.month);
@@ -267,6 +298,25 @@ fn change(shared: &Shared, app: &App, amount_cents: i64, said: ToastKind) {
     detail::command(shared, app, command, said);
 }
 
+/// Folds a family's sub-categories away or back, changing its row in place so that the keyboard stays on
+/// the button.
+fn toggle(shared: &Shared, app: &App, id: &str) {
+    let ui = app.global::<Budgets>();
+    for groups in [ui.get_rows(), ui.get_unbudgeted()] {
+        let Some((index, mut group)) = groups.iter().enumerate().find(|(_, g)| g.head.id == id) else { continue };
+        group.open = !group.open;
+        if let Ok(id) = id.parse::<Uuid>() {
+            let folded = &mut lock(shared).budgets.folded;
+            if group.open {
+                folded.remove(&id);
+            } else {
+                folded.insert(id);
+            }
+        }
+        groups.set_row_data(index, group);
+    }
+}
+
 pub fn wire(shared: &Shared, app: &App) {
     let ui = app.global::<Budgets>();
     callbacks!($ ui, shared, app);
@@ -279,6 +329,7 @@ pub fn wire(shared: &Shared, app: &App) {
         }
         reload(s, &app);
     });
+    on!(on_toggle, |s, app, id| toggle(s, &app, &id));
     on!(on_edit, |s, app, id, x, y| edit(s, &app, &id, x, y));
     on!(on_typed, |_s, app| typed(&app));
     on!(on_use_suggestion, |s, app| {
@@ -319,18 +370,22 @@ mod tests {
             categories: vec![food, bread, rent],
         };
         let page = figures(&data, false);
-        let rows: Vec<_> = page.rows.iter().map(|r| (r.name.to_string(), r.state, r.percent)).collect();
-        assert_eq!(rows, [("Food".to_owned(), 1, 85), ("Food › Bread".to_owned(), 2, 150)]);
+        let family = |f: &Family| {
+            let subs = f.subs.iter().map(|r| (r.sub.to_string(), r.state, r.percent)).collect::<Vec<_>>();
+            (f.head.name.to_string(), f.head.overs, subs)
+        };
+        assert_eq!(page.rows.iter().map(family).collect::<Vec<_>>(), [("Food".to_owned(), 1, vec![("Bread".to_owned(), 2, 150)])]);
         assert_eq!((page.total, page.spent, page.unbudgeted.len()), (1_000, 850, 1));
-        assert_eq!(page.rows.iter().map(|r| r.sub.as_str()).collect::<Vec<_>>(), ["", "Bread"]);
 
-        // A name that sorts between a parent and its children stays outside; alone in its part a child keeps both names.
+        // A name that sorts between a parent and its children stays outside, and one budget keeps a family whole.
         let court = Category::new("Food Court", None, None).unwrap();
         let mut data = Data { categories: data.categories.into_iter().chain([court.clone()]).collect(), ..data };
         data.budgets.push(set(&court, 100));
-        let names = |p: &Figures| p.rows.iter().map(|r| r.name.to_string()).collect::<Vec<_>>();
-        assert_eq!(names(&figures(&data, false)), ["Food", "Food › Bread", "Food Court"]);
+        let names = |p: &Figures| p.rows.iter().map(|f| (f.head.name.to_string(), f.subs.len())).collect::<Vec<_>>();
+        assert_eq!(names(&figures(&data, false)), [("Food".to_owned(), 1), ("Food Court".to_owned(), 0)]);
         data.budgets.remove(0);
-        assert_eq!(figures(&data, false).rows[0].sub.as_str(), "");
+        let page = figures(&data, false);
+        assert_eq!(names(&page), [("Food".to_owned(), 1), ("Food Court".to_owned(), 0)]);
+        assert!(!page.rows[0].head.budgeted);
     }
 }

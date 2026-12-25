@@ -214,7 +214,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     open(&shell.0, app, workspace_with_history(dir));
     until("open", || app.global::<Gate>().get_screen() == Screen::Open).await;
     press(app, "Transactions");
-    until("this quarter", || ready() && count() == "250").await;
+    until("this year", || ready() && count() == "250").await;
     assert_eq!(list.get_rows().row_count(), 251, "one day head");
     assert!(list.get_expenses().starts_with('−'));
 
@@ -293,7 +293,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     turn().await;
     assert!(!shows(app, "Previous month") && list.get_period() == 8);
     press(app, "Clear");
-    until("the quarter again", || ready() && count() == "250" && list.get_period() == 2).await;
+    until("the year again", || ready() && count() == "250" && list.get_period() == 4).await;
 
     // A long menu is searched; what is picked is what was seen, not its place in the short list.
     turn().await;
@@ -321,11 +321,11 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     reopen(shell, app).await;
     press(app, "Transactions");
     until("unfiltered again", || ready() && count() == "250").await;
-    assert!(list.get_category() == 0 && list.get_period() == 2, "closing forgets the filters");
+    assert!(list.get_category() == 0 && list.get_period() == 4, "closing forgets the filters");
 
     // A search covers the period; all history is one link away.
     fill(app, SEARCH, "Antique");
-    until("not in this quarter", || list.get_state() == ListState::NothingFound).await;
+    until("not in this year", || list.get_state() == ListState::NothingFound).await;
     press(app, "Search all history");
     until("found", || ready() && count() == "1").await;
     details(app).await;
@@ -1426,7 +1426,7 @@ async fn budgets(app: &App) {
     press(app, "Budgets");
     until("budgets", || page.get_state() == BudgetsState::Ready && page.get_unbudgeted().row_count() > 0).await;
     assert_eq!(page.get_rows().row_count(), 0);
-    let name = page.get_unbudgeted().row_data(0).unwrap().name;
+    let name = page.get_unbudgeted().row_data(0).unwrap().head.name;
     turn().await;
     press(app, &name);
     turn().await;
@@ -1440,16 +1440,53 @@ async fn budgets(app: &App) {
     turn().await;
     activate_last(app, "Save");
     until("budget set", || page.get_rows().row_count() == 1).await;
-    let row = page.get_rows().row_data(0).unwrap();
+    let row = page.get_rows().row_data(0).unwrap().head;
     assert_eq!((row.name.clone(), row.limit.as_str()), (name.clone(), "50.00 €"));
     assert!(app.global::<Main>().get_toast().undo);
 
     // The month before has none yet: a budget holds from its month on.
     let month = page.get_month();
     page.invoke_step(-1);
+    // Not loaded yet: the old month's row opens nothing.
+    page.invoke_edit(row.id.clone(), 0., 0.);
+    assert!(!page.get_open());
     until("the month before", || page.get_month() != month && page.get_rows().row_count() == 0).await;
     page.invoke_step(1);
     until("back", || page.get_rows().row_count() == 1).await;
+
+    // The month's name opens a year's twelve; one pick goes there.
+    turn().await;
+    let (year, month) = (page.get_year(), page.get_month());
+    press(app, "Pick a month");
+    turn().await;
+    press(app, "Previous year");
+    turn().await;
+    press(app, &format!("January {}", year - 1));
+    until("picked", || (page.get_year(), page.get_month()) == (year - 1, 1)).await;
+    page.invoke_step((year - page.get_year()) * 12 + month - 1);
+    until("picked back", || (page.get_year(), page.get_month()) == (year, month) && page.get_rows().row_count() == 1).await;
+
+    // A family folds away and back.
+    let parent = page.get_rows().row_data(0).unwrap().head;
+    let categories = app.global::<Categories>();
+    categories.invoke_add_sub(parent.id.clone());
+    categories.set_name("Sub".into());
+    categories.invoke_typed();
+    categories.invoke_save();
+    let open = || page.get_rows().row_data(0).filter(|g| g.subs.row_count() == 1).map(|g| g.open);
+    until("a sub-category", || open() == Some(true)).await;
+    turn().await;
+    press(app, &format!("Collapse {}", parent.name));
+    assert_eq!(open(), Some(false));
+    // Still folded after the page was read again.
+    page.invoke_step(-1);
+    until("folded, the month before", || page.get_rows().row_count() == 0).await;
+    page.invoke_step(1);
+    until("folded, back", || page.get_rows().row_count() == 1).await;
+    assert_eq!(open(), Some(false));
+    turn().await;
+    press(app, &format!("Expand {}", parent.name));
+    assert_eq!(open(), Some(true));
 
     turn().await;
     press(app, &name);

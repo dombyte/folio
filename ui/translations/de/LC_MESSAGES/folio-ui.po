@@ -647,6 +647,15 @@ msgstr "Voriger Monat"
 msgid "Next month"
 msgstr "Nächster Monat"
 
+msgid "Pick a month"
+msgstr "Monat wählen"
+
+msgid "Previous year"
+msgstr "Voriges Jahr"
+
+msgid "Next year"
+msgstr "Nächstes Jahr"
+
 msgid "Start"
 msgstr "Beginn"
 

@@ -186,13 +186,18 @@ fn cell(data: &Data, date: Date, month: Date, selected: Date, german: bool) -> C
     }
 }
 
+fn publish_month(app: &App, month: Date) {
+    let ui = app.global::<Agenda>();
+    ui.set_month(u8::from(month.month()).into());
+    ui.set_year(month.year());
+}
+
 fn publish(state: &State, app: &App) {
     let ui = app.global::<Agenda>();
     let kept = &state.calendar;
     let (data, month, selected) = (&kept.data, kept.month(), kept.selected());
     let german = german(app);
-    ui.set_month(u8::from(month.month()).into());
-    ui.set_year(month.year());
+    publish_month(app, month);
     publish_filters(kept, app);
     publish_due(kept, app, german);
     let Some((from, to)) = data.days else { return };
@@ -278,6 +283,7 @@ pub fn reload(shared: &Shared, app: &App) {
         let state = lock(shared);
         (state.calendar.month(), state.calendar.account, state.calendar.category)
     };
+    publish_month(app, month);
     detail::latest(
         shared,
         app,
