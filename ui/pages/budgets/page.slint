@@ -4,7 +4,7 @@ import { Categories } from "../categories/state.slint";
 import { Budgets, BudgetsState, BudgetItem } from "state.slint";
 
 export component BudgetMonth inherits MonthStepper {
-    text: Budgets.year == 0 ? "" : @tr("month" => "{0} {1}", Dates.month(Budgets.month), Budgets.year);
+    text: Budgets.year == 0 ? "" : Dates.month-year(Budgets.month, Budgets.year);
     step(by) => { Budgets.step(by); }
 }
 
@@ -61,7 +61,7 @@ export component BudgetsPage inherits VerticalLayout {
 
 export component BudgetForm inherits FormDialog {
     title: Budgets.target;
-    hint: @tr("Monthly budget, applies from {} on", @tr("month" => "{0} {1}", Dates.month(Budgets.month), Budgets.year));
+    hint: @tr("Monthly budget, applies from {} on", Dates.month-year(Budgets.month, Budgets.year));
     across: Theme.popover;
     anchored: true;
     anchor-x: Budgets.anchor-x;

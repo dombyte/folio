@@ -6,12 +6,18 @@ import { Theme } from "tokens.slint";
 
 export enum Tone { accent, warn, neg, pos }
 
+export global Tones {
+    public pure function colour(tone: Tone) -> color {
+        return tone == Tone.warn ? Theme.warn : tone == Tone.neg ? Theme.neg : tone == Tone.pos ? Theme.pos : Theme.accent;
+    }
+}
+
 /// A square with an icon, tinted by tone.
 export component Badge inherits Rectangle {
     in property <image> icon;
     in property <Tone> tone;
     in property <length> size: Theme.mark-small;
-    property <color> ink: tone == Tone.warn ? Theme.warn : tone == Tone.neg ? Theme.neg : tone == Tone.pos ? Theme.pos : Theme.accent;
+    property <color> ink: Tones.colour(root.tone);
     width: self.size;
     height: self.size;
     border-radius: Theme.radius;
@@ -91,7 +97,7 @@ export component Callout inherits Rectangle {
     in property <string> title;
     in property <string> text;
     in property <Tone> tone;
-    property <color> ink: tone == Tone.warn ? Theme.warn : tone == Tone.neg ? Theme.neg : tone == Tone.pos ? Theme.pos : Theme.accent;
+    property <color> ink: Tones.colour(root.tone);
     background: ink.with-alpha(0.13);
     border-radius: Theme.radius;
     HorizontalLayout {

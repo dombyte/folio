@@ -13,10 +13,10 @@ export component AccountForm inherits FormDialog {
         label: @tr("Type");
         ChoiceTiles {
             tiles: [
-                { icon: Icons.bank, text: @tr("Checking") },
-                { icon: Icons.accounts, text: @tr("Credit card") },
-                { icon: Icons.goals, text: @tr("Savings") },
-                { icon: Icons.wallet, text: @tr("Cash") },
+                { icon: Icons.account-kind(0), text: Words.account-kind(0) },
+                { icon: Icons.account-kind(1), text: Words.account-kind(1) },
+                { icon: Icons.account-kind(2), text: Words.account-kind(2) },
+                { icon: Icons.account-kind(3), text: Words.account-kind(3) },
             ];
             current: Accounts.kind;
             picked(index) => { Accounts.pick-kind(index); }
@@ -69,7 +69,7 @@ export component AccountForm inherits FormDialog {
         RowList {
             ListRow {
                 inert: true;
-                icon: Accounts.kind == 0 ? Icons.bank : Accounts.kind == 1 ? Icons.accounts : Accounts.kind == 2 ? Icons.goals : Icons.wallet;
+                icon: Icons.account-kind(Accounts.kind);
                 title: Accounts.name;
                 meta: Words.account-kind(Accounts.kind) + " · " + Accounts.currency-code;
                 value: Accounts.preview-balance;

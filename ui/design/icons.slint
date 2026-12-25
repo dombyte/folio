@@ -56,4 +56,13 @@ export global Icons {
     out property <image> globe: @image-url("../assets/icons/globe.svg");
     out property <image> edit: @image-url("../assets/icons/edit.svg");
     out property <image> eye: @image-url("../assets/icons/eye.svg");
+
+    // An account's kind: 0 checking, 1 credit card, 2 savings, 3 cash.
+    public pure function account-kind(kind: int) -> image {
+        return kind == 0 ? self.bank : kind == 1 ? self.accounts : kind == 2 ? self.goals : self.wallet;
+    }
+    // A transaction's kind (2 is a transfer, 1 income) and the number of categories it is split into.
+    public pure function entry(kind: int, parts: int) -> image {
+        return kind == 2 ? self.transfer : parts > 0 ? self.split : kind == 1 ? self.down : self.receipt;
+    }
 }

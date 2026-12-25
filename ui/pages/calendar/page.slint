@@ -1,5 +1,6 @@
 import { Words } from "../shared/words.slint";
-import { Theme, Icons, Body, Caption, Title, Button, ButtonKind, Card, Spinner, Callout, Tone, ListRow, LinkButton, ActionLine, DayCell, DayDot, MonthStepper, ScrollList, Dates, Dialog, MenuButton, RowList, Eyebrow, ShowAll, LoadFailed } from "../../design/index.slint";
+import { AccountFilter, CategoryFilter } from "../shared/filters.slint";
+import { Theme, Icons, Body, Caption, Title, Button, ButtonKind, Card, Spinner, Callout, Tone, ListRow, LinkButton, ActionLine, DayCell, DayDot, MonthStepper, ScrollList, Dates, Dialog, RowList, Eyebrow, ShowAll, LoadFailed } from "../../design/index.slint";
 import { Main, Page } from "../shell/state.slint";
 import { Terms, DueLine } from "../contracts/page.slint";
 import { Agenda, CalendarState, CalendarCell, CalendarWeek, PlannedItem, Deadline } from "state.slint";
@@ -7,7 +8,7 @@ import { Agenda, CalendarState, CalendarCell, CalendarWeek, PlannedItem, Deadlin
 export component CalendarMonth inherits HorizontalLayout {
     spacing: Theme.space-s;
     MonthStepper {
-        text: Agenda.year == 0 ? "" : @tr("month" => "{0} {1}", Dates.month(Agenda.month), Agenda.year);
+        text: Agenda.year == 0 ? "" : Dates.month-year(Agenda.month, Agenda.year);
         step(by) => { Agenda.step(by); }
     }
     Button { text: @tr("Today"); kind: secondary; clicked => { Agenda.go-today(); } }
@@ -118,10 +119,10 @@ component Day inherits Card {
             if Agenda.recorded.length > 0: Eyebrow { name: @tr("Recorded"); }
             if Agenda.recorded.length > 0: VerticalLayout {
                 for tx in Agenda.recorded: ListRow {
-                    icon: tx.entry-kind == 2 ? Icons.transfer : tx.parts > 0 ? Icons.split : tx.entry-kind == 1 ? Icons.down : Icons.receipt;
+                    icon: Icons.entry(tx.entry-kind, tx.parts);
                     title: tx.title != "" ? tx.title : tx.account;
                     meta: (tx.entry-kind == 2 ? @tr("{0} → {1}", tx.account, tx.other) : tx.account)
-                        + (tx.reversed ? " · " + @tr("reversed") : tx.reversal ? " · " + @tr("reversal") : "");
+                        + (tx.reversed || tx.reversal ? " · " + Words.reversal-state(tx.reversed, tx.reversal) : "");
                     value: tx.amount;
                     dim: tx.reversed || tx.reversal;
                     clicked => { Agenda.open(tx.id); }
@@ -174,25 +175,15 @@ export component DayDialog inherits Dialog {
 component Filters inherits HorizontalLayout {
     alignment: start;
     spacing: Theme.space-s;
-    MenuButton {
-        kind: secondary;
-        chevron: true;
+    AccountFilter {
         text-limit: Theme.filter-text-max;
-        label: @tr("Account");
-        text: Agenda.account == 0 ? @tr("All accounts") : Agenda.accounts[Agenda.account - 1];
-        fixed: [@tr("All accounts")];
         items: Agenda.accounts;
         leads: Agenda.account-leads;
         current: Agenda.account;
         picked(index) => { Agenda.pick-account(index); }
     }
-    MenuButton {
-        kind: secondary;
-        chevron: true;
+    CategoryFilter {
         text-limit: Theme.filter-text-max;
-        label: @tr("Category");
-        text: Agenda.category == 0 ? @tr("All categories") : Agenda.category == 1 ? @tr("No category") : Agenda.categories[Agenda.category - 2];
-        fixed: [@tr("All categories"), @tr("No category")];
         items: Agenda.categories;
         leads: Agenda.category-leads;
         current: Agenda.category;

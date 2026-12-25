@@ -560,6 +560,7 @@ fn publish(shared: &Shared, app: &App) {
     drop(state);
     let german = german(app);
     let ui = app.global::<Overview>();
+    ui.set_own_cards(i32::from(board::COUNT));
     let all = currencies(&d.accounts);
     let main = all.first().copied().unwrap_or(Currency::EUR);
     // A card as set up, the currencies it shows and the period it counts.

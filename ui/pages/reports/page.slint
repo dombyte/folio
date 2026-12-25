@@ -1,30 +1,20 @@
-import { RangePick } from "../shared/range.slint";
 import { PlainExport } from "../shared/types.slint";
-import { PeriodNames } from "../shared/periods.slint";
-import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, Spinner, Totals, RowList, EmptyState, MenuButton, PeriodButton, Selectable, PairChart, TrendChart, Donut, TableLine, LinkButton, DayDot, Dates, Eyebrow, LoadFailed } from "../../design/index.slint";
+import { PeriodPicker } from "../shared/filters.slint";
+import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, Spinner, Totals, RowList, EmptyState, MenuButton, Selectable, PairChart, TrendChart, Donut, TableLine, LinkButton, DayDot, Dates, Eyebrow, LoadFailed } from "../../design/index.slint";
 import { Reports, ReportsState, PeriodRow, ReportShare, PayeeRow } from "state.slint";
 
 export component ReportControls inherits HorizontalLayout {
     in property <bool> two-months;
     // Where the page ends, as the window counts.
     in property <length> edge;
-    property <[string]> periods: PeriodNames.all;
     spacing: Theme.space-s;
-    PeriodButton {
-        periods: root.periods;
+    PeriodPicker {
         period: Reports.period;
         custom-from: Reports.custom-from;
         custom-to: Reports.custom-to;
         two-months: root.two-months;
         edge: root.edge;
-        months: RangePick.months;
-        today: RangePick.today;
-        from: RangePick.from;
-        to: RangePick.to;
         picked(index) => { Reports.pick-period(index); }
-        open-range(two) => { RangePick.open(two, Reports.custom-from, Reports.custom-to); }
-        page-range(by) => { RangePick.page(by); }
-        pick-day(day) => { RangePick.pick-day(day); }
         apply => { Reports.apply-range(); }
     }
     if Reports.currencies.length > 1: MenuButton {
@@ -48,7 +38,7 @@ component Months inherits Card {
         VerticalLayout {
             TableLine { cells: [Reports.yearly ? @tr("Year") : @tr("Month"), @tr("Income"), @tr("Expenses"), @tr("Net")]; head: true; }
             for row in Reports.rows: TableLine {
-                cells: [row.yearly ? "" + floor(row.date / 512) : @tr("month" => "{0} {1}", Dates.month(floor(mod(row.date, 512) / 32)), floor(row.date / 512)),
+                cells: [row.yearly ? "" + floor(row.date / 512) : Dates.month-year(floor(mod(row.date, 512) / 32), floor(row.date / 512)),
                     row.income, row.expense, row.net];
                 tone: row.tone;
             }

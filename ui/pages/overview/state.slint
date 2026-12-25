@@ -1,5 +1,6 @@
 import { TxRow } from "../shared/types.slint";
 import { BarPair, ChartTick, ChoiceCheck, LinePlot, Slice } from "../../design/index.slint";
+import { PeriodNames } from "../shared/periods.slint";
 
 // What the overview shows. Rust passes values, codes, formatted numbers and chart shapes, never texts.
 
@@ -114,7 +115,7 @@ export global Overview {
     // What the system reported when reading failed.
     in property <string> error;
     // As `PeriodNames`.
-    in property <int> period: 2;
+    in property <int> period: PeriodNames.standard;
     // No transaction yet.
     in property <bool> empty;
     // Account, import, categories, rules, second backup location.
@@ -177,8 +178,9 @@ export global Overview {
     callback step-card(int, int);
     // Takes a card off the page or back on.
     callback hide-card(int, bool);
-    // The card in the settings dialog, -1 none.
+    // The card in the settings dialog, -1 none. Numbers from `own-cards` on are the user's own.
     in-out property <int> configuring: -1;
+    in property <int> own-cards;
     in property <OverviewSettings> settings;
     callback configure(int);
     // 0 period, 1 together, 2 look, 3 more, 4 plan, 5 shows, 6 by category, 7 style, 8 currency, 9 width.

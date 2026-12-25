@@ -2,6 +2,7 @@ import {
     Theme, Icons, Body, Caption, Title, Icon, Button, ButtonKind, Card, Callout, Tone, Spinner, SelectMenu, MenuButton, FilePick, FileRow,
     RadioRow, Stepper, ReviewLine, Totals, Segmented, ListView, EmptyState, Disclosure, Labelled, RowList,
 } from "../../design/index.slint";
+import { Words } from "../shared/words.slint";
 import { Main, Page } from "../shell/state.slint";
 import { Importer, ImportStep, ImportFailure, ReviewRow, ProfileEditor } from "state.slint";
 import { ProfileList, ProfileEditorPage, ProfileQuestion, Described } from "profiles.slint";
@@ -238,9 +239,7 @@ component Skipped inherits VerticalLayout {
         height: min(4, Importer.skipped.length) * Theme.control;
         for line in Importer.skipped: Caption {
             height: Theme.control;
-            text: line.quote ? @tr("Line {0}: a quote is never closed, so the lines after it are lost: “{1}”", line.line, line.value)
-                : line.amount ? @tr("Line {0}: can’t read the amount “{1}”", line.line, line.value)
-                : @tr("Line {0}: can’t read the date “{1}”", line.line, line.value);
+            text: Words.skipped-line(line.line, line.quote, line.amount, line.value);
             vertical-alignment: center;
             wrap: no-wrap;
             overflow: elide;

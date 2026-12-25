@@ -3,6 +3,14 @@ export global Words {
     // The columns and types of an exported CSV, in the order the shell reads them.
     out property <[string]> csv-headers: [@tr("Date"), @tr("Account"), @tr("Type"), @tr("Amount"), @tr("Currency"), @tr("Description"), @tr("Category"), @tr("csv" => "Counterparty"), @tr("IBAN"), @tr("ID"), @tr("Reverses")];
     out property <[string]> csv-kinds: [@tr("kind" => "Income"), @tr("Expense"), @tr("Transfer")];
+    // What the export of everything holds.
+    out property <string> zip-holds: @tr("All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it.");
+    // Why a line of a statement was left out.
+    public pure function skipped-line(line: int, quote: bool, amount: bool, value: string) -> string {
+        return quote ? @tr("Line {0}: a quote is never closed, so the lines after it are lost: “{1}”", line, value)
+            : amount ? @tr("Line {0}: can’t read the amount “{1}”", line, value)
+            : @tr("Line {0}: can’t read the date “{1}”", line, value);
+    }
     // Monday is 1.
     public pure function weekday(day: int) -> string {
         return day == 1 ? @tr("Monday") : day == 2 ? @tr("Tuesday") : day == 3 ? @tr("Wednesday")
@@ -14,6 +22,10 @@ export global Words {
     }
     public pure function account-kind(kind: int) -> string {
         return kind == 0 ? @tr("Checking") : kind == 1 ? @tr("Credit card") : kind == 2 ? @tr("Savings") : @tr("Cash");
+    }
+    // How a row of a reversed pair is marked; empty for any other.
+    public pure function reversal-state(reversed: bool, reversal: bool) -> string {
+        return reversed ? @tr("reversed") : reversal ? @tr("reversal") : "";
     }
     public pure function entry-kind(kind: int) -> string {
         return kind == 2 ? @tr("Transfer") : kind == 1 ? @tr("kind" => "Income") : @tr("Expense");

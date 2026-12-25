@@ -19,7 +19,7 @@ export component ReportExport inherits Dialog {
     // A month or year of the period, as a sentence names it.
     pure function when(date: int) -> string {
         return root.facts.yearly ? @tr("in a sentence" => "{}", floor(date / 512))
-            : root.facts.spans-years ? @tr("month" => "{0} {1}", Dates.month(floor(mod(date, 512) / 32)), floor(date / 512))
+            : root.facts.spans-years ? Dates.month-year(floor(mod(date, 512) / 32), floor(date / 512))
             : Dates.month(floor(mod(date, 512) / 32));
     }
     // The texts of the printed report.

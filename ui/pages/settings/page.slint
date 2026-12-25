@@ -1,4 +1,5 @@
 import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll, LoadFailed } from "../../design/index.slint";
+import { Words } from "../shared/words.slint";
 import { Gate } from "../gate/state.slint";
 import { Main } from "../shell/state.slint";
 import { Settings, SettingsSection, SettingsDialog, DataCheck, BackupsState } from "state.slint";
@@ -204,7 +205,7 @@ component Export inherits VerticalLayout {
             first: true;
             narrow: root.stacked;
             title: @tr("Export everything");
-            hint: @tr("All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it.");
+            hint: Words.zip-holds;
             Button { icon: Icons.upload; text: @tr("Export everything as ZIP …"); kind: secondary; clicked => { Settings.ask-zip(); } }
         }
     }

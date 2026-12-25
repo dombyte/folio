@@ -1,0 +1,34 @@
+// The filter buttons that more than one page shows.
+import { MenuButton, PeriodButton } from "../../design/index.slint";
+import { RangePick } from "range.slint";
+import { PeriodNames } from "periods.slint";
+
+// `current` 0 is all accounts, then `items`.
+export component AccountFilter inherits MenuButton {
+    kind: secondary;
+    chevron: true;
+    label: @tr("Account");
+    text: self.current == 0 ? @tr("All accounts") : self.items[self.current - 1];
+    fixed: [@tr("All accounts")];
+}
+
+// `current` 0 is all categories, 1 none, then `items`.
+export component CategoryFilter inherits MenuButton {
+    kind: secondary;
+    chevron: true;
+    label: @tr("Category");
+    text: self.current == 0 ? @tr("All categories") : self.current == 1 ? @tr("No category") : self.items[self.current - 2];
+    fixed: [@tr("All categories"), @tr("No category")];
+}
+
+// The period button with the range picker behind it.
+export component PeriodPicker inherits PeriodButton {
+    periods: PeriodNames.all;
+    months: RangePick.months;
+    today: RangePick.today;
+    from: RangePick.from;
+    to: RangePick.to;
+    open-range(two) => { RangePick.open(two, self.custom-from, self.custom-to); }
+    page-range(by) => { RangePick.page(by); }
+    pick-day(day) => { RangePick.pick-day(day); }
+}

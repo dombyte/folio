@@ -33,7 +33,7 @@ export component DetailView inherits VerticalLayout {
                 border-radius: Theme.radius-row;
                 background: root.tx.row.entry-kind == 2 ? Theme.accent-soft : Theme.track;
                 Icon {
-                    source: root.tx.row.entry-kind == 2 ? Icons.transfer : root.tx.parts.length > 0 ? Icons.split : root.tx.row.entry-kind == 1 ? Icons.down : Icons.receipt;
+                    source: Icons.entry(root.tx.row.entry-kind, root.tx.parts.length);
                     colorize: root.tx.row.entry-kind == 2 ? Theme.accent : Theme.mut;
                 }
             }

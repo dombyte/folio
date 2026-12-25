@@ -2,6 +2,7 @@ import {
     Theme, Icons, Body, Caption, Title, Button, ButtonKind, Card, Callout, Tone, Field, SelectMenu, MenuButton, Labelled, RowList, ListRow,
     EmptyState, SampleTable, PreviewRow, RuleBox, StatusChip, FormDialog, ConfirmDialog, FileRow, Switch,
 } from "../../design/index.slint";
+import { Words } from "../shared/words.slint";
 import { Importer, ProfileEditor, ProfileChoice, RuleRow } from "state.slint";
 
 // A profile's second line: how many rules, the delimiter and the encoding.
@@ -175,9 +176,7 @@ component Columns inherits Panel {
             positive: line.positive;
         }
         for line in Importer.unread: Caption {
-            text: line.quote ? @tr("Line {0}: a quote is never closed, so the lines after it are lost: “{1}”", line.line, line.value)
-                : line.amount ? @tr("Line {0}: can’t read the amount “{1}”", line.line, line.value)
-                : @tr("Line {0}: can’t read the date “{1}”", line.line, line.value);
+            text: Words.skipped-line(line.line, line.quote, line.amount, line.value);
             color: Theme.warn;
             wrap: word-wrap;
             min-width: 0;
