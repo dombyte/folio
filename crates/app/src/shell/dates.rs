@@ -3,8 +3,9 @@
 
 //! Periods, calendar months and the day numbers the date pickers use.
 
+use super::chart::model;
 use folio_ui::{App, DateParts, RangePick};
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, Model, ModelRc};
 use time::{Date, Month, OffsetDateTime};
 
 /// The periods every page offers, in the order of the menu.
@@ -166,7 +167,7 @@ pub(super) fn month_of(d: Date) -> folio_ui::Month {
 /// The two months from `first` on, as the range picker shows them.
 fn two_months(first: Date) -> ModelRc<folio_ui::Month> {
     let months: Vec<folio_ui::Month> = [0, 1].into_iter().filter_map(|by| month_from(first, by)).map(month_of).collect();
-    ModelRc::new(VecModel::from(months))
+    model(months)
 }
 
 /// Where the picker starts: at a picked range's start, else at the month that today ends.

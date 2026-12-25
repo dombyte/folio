@@ -244,11 +244,7 @@ fn publish_filters(kept: &Kept, app: &App) {
     ui.set_categories(model(offered(data).map(|(_, name)| SharedString::from(name.as_str())).collect()));
     let all = data.categories.iter().map(|(c, _)| c);
     ui.set_category_leads(rows::category_leads(all, offered(data).map(|(c, _)| c.id)));
-    ui.set_category(match kept.category {
-        wf::CategoryFilter::Any => 0,
-        wf::CategoryFilter::None => 1,
-        wf::CategoryFilter::Only(id) => offered(data).position(|(c, _)| c.id == id).map_or(0, |i| number(i + 2)),
-    });
+    ui.set_category(rows::category_place(kept.category, offered(data).map(|(c, _)| c.id)));
 }
 
 fn publish_due(kept: &Kept, app: &App, german: bool) {
@@ -388,13 +384,7 @@ pub fn wire(shared: &Shared, app: &App) {
     on!(on_pick_category, |s, app, index| {
         {
             let kept = &mut lock(s).calendar;
-            let at = usize::try_from(index - 2).ok();
-            let id = at.and_then(|i| offered(&kept.data).nth(i)).map(|(c, _)| c.id);
-            kept.category = match (index, id) {
-                (1, _) => wf::CategoryFilter::None,
-                (_, Some(id)) => wf::CategoryFilter::Only(id),
-                _ => wf::CategoryFilter::Any,
-            };
+            kept.category = rows::category_filter(index, offered(&kept.data).map(|(c, _)| c.id));
         }
         reload(s, &app);
     });

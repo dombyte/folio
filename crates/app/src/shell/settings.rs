@@ -6,6 +6,7 @@
 //! Theme and language are wired with the start screens.
 
 use super::chart::int as number;
+use super::chart::model;
 use super::export::Wanted;
 use super::german;
 use super::with_picked;
@@ -16,7 +17,7 @@ use folio_ui::{
     App, BackupRow, BackupsState, DataCheck, Gate, LicenseRow, Settings, SettingsDialog, SettingsSection, TextBlock, ToastKind, VersionRow,
 };
 use folio_workflow as wf;
-use slint::{ComponentHandle, Model, ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::dates;
 use super::{Shared, clear_failure, detail, go_back_to, language_code, lock, main_window, pick_folder, save_prefs, show_failure};
@@ -62,7 +63,7 @@ fn change_menu(shared: &Shared, app: &App, add: bool) {
 fn date_styles() -> ModelRc<SharedString> {
     let today = dates::today();
     let all: Vec<SharedString> = (0..format::DATE_STYLES).map(|s| format::date_in(today, s).into()).collect();
-    ModelRc::new(VecModel::from(all))
+    model(all)
 }
 
 /// The backups kept at the second location, offered in the list; another stored number is added.
@@ -161,13 +162,13 @@ fn show_read(shared: &Shared, app: &App, read: Read) {
         keep.sort_unstable();
     }
     let options: Vec<SharedString> = keep.iter().map(|n| n.to_string().into()).collect();
-    ui.set_versions(ModelRc::new(VecModel::from(versions)));
-    ui.set_backups(ModelRc::new(VecModel::from(backups)));
+    ui.set_versions(model(versions));
+    ui.set_backups(model(backups));
     ui.set_mirror(read.mirror.map(|d| d.display().to_string().into()).unwrap_or_default());
     ui.set_reachable(read.reachable);
     ui.set_frequency(number(FREQUENCIES.iter().position(|f| *f == read.settings.frequency).unwrap_or(0)));
     ui.set_keep(number(keep.iter().position(|n| *n == read.settings.keep).unwrap_or(0)));
-    ui.set_keep_options(ModelRc::new(VecModel::from(options)));
+    ui.set_keep_options(model(options));
     ui.set_backups_state(BackupsState::Ready);
     let kept = &mut state.settings;
     kept.versions = read.versions.into_iter().map(|(v, _)| v).collect();
@@ -501,7 +502,7 @@ fn license_rows() -> Vec<LicenseRow> {
 fn pick_license(app: &App, index: i32) {
     let ui = app.global::<Settings>();
     let blocks = usize::try_from(index).map(license_blocks).unwrap_or_default();
-    ui.set_license_text(ModelRc::new(VecModel::from(blocks)));
+    ui.set_license_text(model(blocks));
     ui.set_license(index);
 }
 
@@ -515,7 +516,7 @@ pub fn wire(shared: &Shared, app: &App) {
     ui.set_mac(cfg!(target_os = "macos"));
     publish_menu(app);
     ui.set_components(number(licenses::components().len()));
-    ui.set_licenses(ModelRc::new(VecModel::from(license_rows())));
+    ui.set_licenses(model(license_rows()));
     callbacks!($ ui, shared, app);
     on!(on_pick_date_style, |s, app, index| {
         let Ok(style) = u8::try_from(index) else { return };

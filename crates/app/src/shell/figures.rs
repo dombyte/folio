@@ -3,8 +3,10 @@
 
 //! Money figures from the sums the database returns, shared by the overview and the reports.
 
+use std::collections::HashMap;
+
 use crate::format;
-use folio_core::{Account, Category, Currency};
+use folio_core::{Account, Category, Currency, GoalSource, SavingsGoal};
 use folio_workflow as wf;
 use time::Date;
 use uuid::Uuid;
@@ -30,6 +32,27 @@ pub(super) fn currencies(accounts: &[(Account, i64)]) -> Vec<Currency> {
     }
     found.sort_by(|(a, n), (b, m)| m.cmp(n).then_with(|| a.to_string().cmp(&b.to_string())));
     found.into_iter().map(|(c, _)| c).collect()
+}
+
+/// The currency that figures over several accounts count in: the one most accounts have.
+pub(super) fn main_currency(accounts: &[(Account, i64)]) -> Currency {
+    currencies(accounts).first().copied().unwrap_or(Currency::EUR)
+}
+
+/// What a goal holds so far and in which currency: its account's balance, or what went into its category (`sums`),
+/// which counts in `main` only.
+pub(super) fn saved(
+    goal: &SavingsGoal,
+    accounts: &[(Account, i64)],
+    categories: &[Category],
+    sums: &HashMap<Uuid, Vec<wf::CategorySum>>,
+    main: Currency,
+) -> (i64, Currency) {
+    match goal.source {
+        GoalSource::Account(id) => accounts.iter().find(|(a, _)| a.id == id).map_or((0, main), |(a, balance)| (*balance, a.currency)),
+        // shortcut: the main currency only, like the budgets; a currency per goal if several are really used.
+        GoalSource::Category(id) => (sums.get(&goal.id).map_or(0, |s| sum_within(s, categories, id, main)), main),
+    }
 }
 
 /// Income and expenses (zero or negative) in `currency` from `from` to `to`.

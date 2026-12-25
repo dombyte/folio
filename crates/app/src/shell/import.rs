@@ -396,7 +396,7 @@ pub(super) fn read_statement(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 
 /// Reads a picked file into the wizard.
 pub(super) fn take_file(shared: &Shared, app: &App, path: PathBuf) {
-    let name = path.file_name().map_or_else(|| path.display().to_string(), |n| n.to_string_lossy().into_owned());
+    let name = super::name_of(&path);
     app.global::<Importer>().set_busy(true);
     detail::run(
         shared,
