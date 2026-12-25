@@ -23,6 +23,8 @@ fn run() -> Result<(), slint::PlatformError> {
     }
     viewer::remove_leftovers();
     let app = ui::App::new()?;
+    // As large as the screen allows, not fullscreen.
+    app.window().set_maximized(true);
     // Wayland and X11 match the window to `folio.desktop` (and its icon) by this id.
     slint::set_xdg_app_id("folio")?;
     let shell = shell::Shell::new(&app, prefs::file());
