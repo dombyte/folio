@@ -287,7 +287,7 @@ export component SettingsPage inherits VerticalLayout {
     in property <length> available;
     property <bool> beside: root.available >= Theme.break-settings;
     property <length> content: min(Theme.settings-width, root.beside ? root.available - Theme.settings-nav - Theme.space-xl : root.available);
-    property <bool> narrow: root.available < Theme.break-setting-row;
+    property <bool> narrow: root.content < Theme.break-setting-row;
     property <[{section: SettingsSection, icon: image, text: string}]> sections: [
         { section: SettingsSection.appearance, icon: Icons.paint, text: @tr("Appearance") },
         { section: SettingsSection.workspace, icon: Icons.workspace, text: @tr("Workspace") },
