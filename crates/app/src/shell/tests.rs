@@ -1447,9 +1447,24 @@ async fn budgets(app: &App) {
     // The month before has none yet: a budget holds from its month on.
     let month = page.get_month();
     page.invoke_step(-1);
+    // Not loaded yet: the old month's row opens nothing.
+    page.invoke_edit(row.id.clone(), 0., 0.);
+    assert!(!page.get_open());
     until("the month before", || page.get_month() != month && page.get_rows().row_count() == 0).await;
     page.invoke_step(1);
     until("back", || page.get_rows().row_count() == 1).await;
+
+    // The month's name opens a year's twelve; one pick goes there.
+    turn().await;
+    let (year, month) = (page.get_year(), page.get_month());
+    press(app, "Pick a month");
+    turn().await;
+    press(app, "Previous year");
+    turn().await;
+    press(app, &format!("January {}", year - 1));
+    until("picked", || (page.get_year(), page.get_month()) == (year - 1, 1)).await;
+    page.invoke_step((year - page.get_year()) * 12 + month - 1);
+    until("picked back", || (page.get_year(), page.get_month()) == (year, month) && page.get_rows().row_count() == 1).await;
 
     turn().await;
     press(app, &name);

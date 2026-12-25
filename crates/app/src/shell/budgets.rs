@@ -218,6 +218,10 @@ fn edit(shared: &Shared, app: &App, id: &str, x: f32, y: f32) {
         let mut state = lock(shared);
         let kept = &mut state.budgets;
         let Some(data) = &kept.data else { return };
+        // The month stepped to is still being read: these rows are of another one.
+        if kept.month.is_some_and(|m| m != data.month) {
+            return;
+        }
         let names = rows::category_names(&data.categories);
         let Some((_, name)) = names.iter().find(|(c, _)| c.id == id) else { return };
         let limit = budget::budget_in(&data.budgets, id, data.month);

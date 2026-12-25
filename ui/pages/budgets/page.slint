@@ -4,7 +4,8 @@ import { Categories } from "../categories/state.slint";
 import { Budgets, BudgetsState, BudgetItem } from "state.slint";
 
 export component BudgetMonth inherits MonthStepper {
-    text: Budgets.year == 0 ? "" : Dates.month-year(Budgets.month, Budgets.year);
+    month: Budgets.month;
+    year: Budgets.year;
     step(by) => { Budgets.step(by); }
 }
 

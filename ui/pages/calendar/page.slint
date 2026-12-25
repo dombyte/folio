@@ -8,7 +8,8 @@ import { Agenda, CalendarState, CalendarCell, CalendarWeek, PlannedItem, Deadlin
 export component CalendarMonth inherits HorizontalLayout {
     spacing: Theme.space-s;
     MonthStepper {
-        text: Agenda.year == 0 ? "" : Dates.month-year(Agenda.month, Agenda.year);
+        month: Agenda.month;
+        year: Agenda.year;
         step(by) => { Agenda.step(by); }
     }
     Button { text: @tr("Today"); kind: secondary; clicked => { Agenda.go-today(); } }

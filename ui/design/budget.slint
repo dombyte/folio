@@ -1,5 +1,5 @@
 // A month to step through and a category with what it spent of its budget.
-import { Dot } from "surface.slint";
+import { Dot, Shadowed } from "surface.slint";
 import { Press } from "press.slint";
 import { Theme } from "tokens.slint";
 import { Icons } from "icons.slint";
@@ -7,10 +7,66 @@ import { Icon, IconTile } from "icon.slint";
 import { Body, Caption } from "text.slint";
 import { Button, ButtonKind } from "button.slint";
 import { Meter } from "chart.slint";
+import { Dates } from "dates.slint";
+import { KeyReturn } from "menu.slint";
 
-export component MonthStepper inherits Rectangle {
+// The month's name in a stepper, and one month in its picker.
+component MonthButton inherits Rectangle {
     in property <string> text;
+    in property <string> label;
+    in property <string> description;
+    in property <image> trailing;
+    in property <bool> on;
+    in property <bool> checkable;
+    callback clicked();
+    height: Theme.day-height;
+    border-radius: Theme.radius-small;
+    background: root.on ? Theme.accent : touch.has-hover ? Theme.nav-hover : transparent;
+    border-width: focus.has-focus ? Theme.focus : 0;
+    border-color: Theme.fg;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-description: root.description;
+    accessible-checkable: root.checkable;
+    accessible-checked: root.on;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        alignment: center;
+        spacing: Theme.space-xs;
+        Body {
+            text: root.text;
+            color: root.on ? Theme.on-accent : Theme.fg;
+            font-weight: Theme.semibold;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            accessible-role: none;
+        }
+        if root.trailing.width > 0: VerticalLayout {
+            alignment: center;
+            Icon { source: root.trailing; colorize: Theme.mut; width: Theme.icon-chip + Theme.space-xs / 2; height: self.width; }
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
+}
+
+/// A month, stepped through with the arrows or picked from a year's twelve behind its name.
+export component MonthStepper inherits Rectangle {
+    // 1 to 12; `year` 0 while nothing is shown.
+    in property <int> month;
+    in property <int> year;
     callback step(int);
+    // The year the picker is on.
+    property <int> shown;
+    property <string> name: root.year == 0 ? "" : Dates.month-year(root.month, root.year);
+    property <bool> open: popup.is-open;
+    changed open => {
+        if !self.open { KeyReturn.wanted += 1; }
+    }
     height: Theme.control;
     border-width: Theme.stroke;
     border-color: Theme.line;
@@ -18,15 +74,61 @@ export component MonthStepper inherits Rectangle {
     background: Theme.card;
     HorizontalLayout {
         Button { width: Theme.control; icon: Icons.chev-left; label: @tr("Previous month"); kind: ghost; clicked => { root.step(-1); } }
-        Body {
-            min-width: Theme.month-label;
-            text: root.text;
-            font-weight: Theme.semibold;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-            wrap: no-wrap;
+        VerticalLayout {
+            alignment: center;
+            MonthButton {
+                min-width: Theme.month-label;
+                text: root.name;
+                label: @tr("Pick a month");
+                description: root.name;
+                trailing: Icons.chev;
+                clicked => {
+                    root.shown = root.year;
+                    popup.show();
+                }
+            }
         }
         Button { width: Theme.control; icon: Icons.chev-right; label: @tr("Next month"); kind: ghost; clicked => { root.step(1); } }
+    }
+    popup := PopupWindow {
+        // Ends where the stepper ends, unless that would start left of the window.
+        x: root.absolute-position.x + root.width < Theme.month-picker ? 0 : root.width - Theme.month-picker;
+        y: root.height + Theme.space-xs;
+        width: Theme.month-picker;
+        close-policy: PopupClosePolicy.close-on-click-outside;
+        Shadowed {
+            background: Theme.pop;
+            border-color: Theme.line;
+            border-width: Theme.stroke;
+            border-radius: Theme.radius-card;
+            VerticalLayout {
+                padding: Theme.space-m;
+                spacing: Theme.space-xs;
+                HorizontalLayout {
+                    Button { width: Theme.control; icon: Icons.chev-left; label: @tr("Previous year"); kind: ghost; clicked => { root.shown -= 1; } }
+                    Body { horizontal-stretch: 1; text: root.shown; font-weight: Theme.semibold; horizontal-alignment: center; vertical-alignment: center; }
+                    Button { width: Theme.control; icon: Icons.chev-right; label: @tr("Next year"); kind: ghost; clicked => { root.shown += 1; } }
+                }
+                for row in 4: HorizontalLayout {
+                    spacing: Theme.space-xs;
+                    for column in 3: MonthButton {
+                        property <int> number: row * 3 + column + 1;
+                        // Set, not stretched: a stretched cell is as wide as its name and a share of the rest.
+                        width: (Theme.month-picker - 2 * Theme.space-m - 2 * Theme.space-xs) / 3;
+                        height: Theme.control;
+                        text: Dates.short-month(self.number);
+                        label: Dates.month-year(self.number, root.shown);
+                        checkable: true;
+                        on: self.number == root.month && root.shown == root.year;
+                        clicked => {
+                            // Before the popup goes away, and this button with it.
+                            if !self.on { root.step((root.shown - root.year) * 12 + self.number - root.month); }
+                            popup.close();
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
