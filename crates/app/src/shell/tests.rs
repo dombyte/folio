@@ -214,7 +214,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     open(&shell.0, app, workspace_with_history(dir));
     until("open", || app.global::<Gate>().get_screen() == Screen::Open).await;
     press(app, "Transactions");
-    until("this quarter", || ready() && count() == "250").await;
+    until("this year", || ready() && count() == "250").await;
     assert_eq!(list.get_rows().row_count(), 251, "one day head");
     assert!(list.get_expenses().starts_with('−'));
 
@@ -293,7 +293,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     turn().await;
     assert!(!shows(app, "Previous month") && list.get_period() == 8);
     press(app, "Clear");
-    until("the quarter again", || ready() && count() == "250" && list.get_period() == 2).await;
+    until("the year again", || ready() && count() == "250" && list.get_period() == 4).await;
 
     // A long menu is searched; what is picked is what was seen, not its place in the short list.
     turn().await;
@@ -321,11 +321,11 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     reopen(shell, app).await;
     press(app, "Transactions");
     until("unfiltered again", || ready() && count() == "250").await;
-    assert!(list.get_category() == 0 && list.get_period() == 2, "closing forgets the filters");
+    assert!(list.get_category() == 0 && list.get_period() == 4, "closing forgets the filters");
 
     // A search covers the period; all history is one link away.
     fill(app, SEARCH, "Antique");
-    until("not in this quarter", || list.get_state() == ListState::NothingFound).await;
+    until("not in this year", || list.get_state() == ListState::NothingFound).await;
     press(app, "Search all history");
     until("found", || ready() && count() == "1").await;
     details(app).await;

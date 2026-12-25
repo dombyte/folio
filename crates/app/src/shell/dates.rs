@@ -13,9 +13,9 @@ use time::{Date, Month, OffsetDateTime};
 pub enum Period {
     ThisMonth,
     LastMonth,
-    #[default]
     ThisQuarter,
     Last3Months,
+    #[default]
     ThisYear,
     LastYear,
     Last2Years,
