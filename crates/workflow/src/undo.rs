@@ -7,7 +7,7 @@
 //! categories were changed elsewhere in the meantime fails and changes nothing.
 
 use folio_core::ports::{BudgetRepository, CategoryRepository, CategoryUse, EntryRepository, Ledger, UnitOfWork};
-use folio_core::{Budget, Category, DomainError, EntryDraft, GoalSource};
+use folio_core::{Budget, Category, DomainError, EntryDraft, GoalSource, budget};
 use std::collections::HashSet;
 use time::Date;
 use uuid::Uuid;
@@ -26,9 +26,10 @@ pub enum Command {
     Merge { from: Uuid, into: Uuid },
     /// Restores a merged category as it was.
     Unmerge(Box<Merged>),
-    /// Sets the budget of a category from `month` on; `None` removes the change made
-    /// for that month, so the one before holds again.
-    Budget { category_id: Uuid, month: Date, amount_cents: Option<i64> },
+    /// Sets the budget of a category from `month` on; 0 removes it from then on.
+    Budget { category_id: Uuid, month: Date, amount_cents: i64 },
+    /// Puts back all budget rows of a category, which takes a budget change back.
+    Budgets { category_id: Uuid, rows: Vec<Budget> },
     /// Settles a due date of a recurring item, recording `draft` or only ticking it off.
     Settle { id: Uuid, due: Date, draft: Option<Box<EntryDraft>> },
     /// Takes that back; `recorded` is the transaction it made and what it was made from.
@@ -68,6 +69,10 @@ impl Command {
                 Ok(Self::Merge { from: m.from.id, into: m.into })
             }
             Self::Budget { category_id, month, amount_cents } => set_budget(uow, *category_id, *month, *amount_cents),
+            Self::Budgets { category_id, rows } => {
+                let before = uow.transaction(|tx| put_budgets(tx, *category_id, rows))?;
+                Ok(Self::Budgets { category_id: *category_id, rows: before })
+            }
             Self::Settle { id, due, draft } => {
                 let (entry, before) = uow.transaction(|tx| settle(tx, *id, *due, draft.as_deref().cloned()))?;
                 Ok(Self::Unsettle { id: *id, due: *due, before, recorded: entry.zip(draft.clone()) })
@@ -84,23 +89,29 @@ impl Command {
     }
 }
 
-/// Writes or removes the budget change of `category_id` for the month of `month`; returns the
-/// command that puts back what was there.
-fn set_budget<U: UnitOfWork>(uow: &mut U, category_id: Uuid, month: Date, amount_cents: Option<i64>) -> Result<Command> {
+/// Changes the budget of `category_id` from the month of `month` on; returns the command that puts back
+/// what was there.
+fn set_budget<U: UnitOfWork>(uow: &mut U, category_id: Uuid, month: Date, amount_cents: i64) -> Result<Command> {
     uow.transaction(|tx| {
-        let category = category_of(tx, category_id)?;
-        let new = amount_cents.map(|a| Budget::new(category_id, month, a)).transpose()?;
-        if new.is_some() && category.archived {
+        if category_of(tx, category_id)?.archived {
             return Err(DomainError::CategoryArchived(category_id).into());
         }
-        let month = Budget::new(category_id, month, 0)?.valid_from;
-        let before = tx.budgets()?.into_iter().find(|b| b.category_id == category_id && b.valid_from == month).map(|b| b.amount_cents);
-        match new {
-            Some(b) => tx.save_budget(&b)?,
-            None => tx.delete_budget(category_id, month)?,
-        }
-        Ok(Command::Budget { category_id, month, amount_cents: before })
+        let rows = budget::changed(&tx.budgets()?, category_id, month, amount_cents)?;
+        Ok(Command::Budgets { category_id, rows: put_budgets(tx, category_id, &rows)? })
     })
+}
+
+/// Replaces the budget rows of `category_id` with `rows`; returns those it had.
+fn put_budgets(tx: &mut impl Ledger, category_id: Uuid, rows: &[Budget]) -> Result<Vec<Budget>> {
+    let mut before = tx.budgets()?;
+    before.retain(|b| b.category_id == category_id);
+    for b in &before {
+        tx.delete_budget(category_id, b.valid_from)?;
+    }
+    for b in rows {
+        tx.save_budget(b)?;
+    }
+    Ok(before)
 }
 
 /// All budget changes, oldest month first.
@@ -314,7 +325,7 @@ mod tests {
 
         // A merge takes the budgets of the merged category along, undo brings them back.
         let rent = create_category(&mut m, "Miete", None, Default::default()).unwrap();
-        Command::Budget { category_id: rent, month: date!(2026 - 11 - 01), amount_cents: Some(900) }.run(&mut m).unwrap();
+        Command::Budget { category_id: rent, month: date!(2026 - 11 - 01), amount_cents: 900 }.run(&mut m).unwrap();
         let goal =
             folio_core::SavingsGoal::new(Uuid::now_v7(), "Kaution", 100, None, GoalSource::Category(rent), date!(2026 - 01 - 01)).unwrap();
         crate::save_goal(&mut m, goal).unwrap();
@@ -348,28 +359,29 @@ mod tests {
         assert_matches!(merge_categories(&mut m, groceries, groceries), Err(Error::Domain(DomainError::MergeIntoItself)));
     }
 
-    /// A budget change undoes to the state before, a new month to nothing.
+    /// A budget change undoes to the rows before, also the later ones a removal dropped.
     #[test]
     fn budget_change_undo_and_redo() {
         let mut m = Mem::default();
         let food = create_category(&mut m, "Essen", None, Default::default()).unwrap();
-        let set = |amount| Command::Budget { category_id: food, month: date!(2026 - 11 - 20), amount_cents: amount };
+        let set = |month, amount_cents| Command::Budget { category_id: food, month, amount_cents };
         let amounts = |m: &mut Mem| budgets(m).unwrap().iter().map(|b| (b.valid_from, b.amount_cents)).collect::<Vec<_>>();
+        let (nov, jan) = (date!(2026 - 11 - 01), date!(2027 - 01 - 01));
 
-        let undo_first = set(Some(300)).run(&mut m).unwrap();
-        assert_eq!(undo_first, Command::Budget { category_id: food, month: date!(2026 - 11 - 01), amount_cents: None }, "stored by month");
-        let undo_second = set(Some(450)).run(&mut m).unwrap();
-        assert_eq!(amounts(&mut m), vec![(date!(2026 - 11 - 01), 450)]);
-        let redo = undo_second.run(&mut m).unwrap();
-        assert_eq!(amounts(&mut m), vec![(date!(2026 - 11 - 01), 300)]);
+        let undo_first = set(date!(2026 - 11 - 20), 300).run(&mut m).unwrap();
+        assert_eq!(undo_first, Command::Budgets { category_id: food, rows: Vec::new() });
+        set(jan, 450).run(&mut m).unwrap();
+        let undo_removal = set(nov, 0).run(&mut m).unwrap();
+        assert!(amounts(&mut m).is_empty());
+        let redo = undo_removal.run(&mut m).unwrap();
+        assert_eq!(amounts(&mut m), vec![(nov, 300), (jan, 450)]);
         redo.run(&mut m).unwrap();
-        assert_eq!(amounts(&mut m), vec![(date!(2026 - 11 - 01), 450)]);
-        undo_second.run(&mut m).unwrap();
+        assert!(amounts(&mut m).is_empty());
         undo_first.run(&mut m).unwrap();
         assert!(amounts(&mut m).is_empty());
 
-        assert!(set(Some(-1)).run(&mut m).is_err());
+        assert!(set(nov, -1).run(&mut m).is_err());
         set_category_archived(&mut m, food, true).unwrap();
-        assert_matches!(set(Some(1)).run(&mut m), Err(Error::Domain(DomainError::CategoryArchived(_))));
+        assert_matches!(set(nov, 1).run(&mut m), Err(Error::Domain(DomainError::CategoryArchived(_))));
     }
 }

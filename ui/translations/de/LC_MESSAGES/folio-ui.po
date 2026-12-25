@@ -2887,3 +2887,18 @@ msgstr "Diese Buchung ist bereits storniert."
 
 msgid "Something failed unexpectedly. Please try again."
 msgstr "Etwas ist unerwartet fehlgeschlagen. Bitte versuche es noch einmal."
+
+msgid "{} not assigned"
+msgstr "{} nicht verteilt"
+
+msgid "raised from {}"
+msgstr "von {} angehoben"
+
+msgid "sum of their budgets"
+msgstr "Summe ihrer Budgets"
+
+msgid "It ends in {}."
+msgstr "Es endet im {}."
+
+msgid "From {0} on, {1} is already set."
+msgstr "Ab {0} ist bereits {1} festgelegt."

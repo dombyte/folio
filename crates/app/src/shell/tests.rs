@@ -1444,6 +1444,16 @@ async fn budgets(app: &App) {
     assert_eq!((row.name.clone(), row.limit.as_str()), (name.clone(), "50.00 €"));
     assert!(app.global::<Main>().get_toast().undo);
 
+    // Saving what already holds changes nothing, so there is nothing to undo.
+    app.global::<Main>().set_toast(Default::default());
+    turn().await;
+    press(app, &name);
+    turn().await;
+    activate_last(app, "Save");
+    assert!(!page.get_open());
+    settle().await;
+    assert!(!app.global::<Main>().get_toast().undo);
+
     // The month before has none yet: a budget holds from its month on.
     let month = page.get_month();
     page.invoke_step(-1);
@@ -1497,6 +1507,18 @@ async fn budgets(app: &App) {
     turn().await;
     chord(app, &[Key::Control.into(), "z".into()]);
     until("undone", || page.get_rows().row_count() == 1).await;
+
+    // A later change is named in the popover of an earlier month.
+    turn().await;
+    page.invoke_step(-1);
+    until("before it", || page.get_rows().row_count() == 0).await;
+    turn().await;
+    press(app, &name);
+    turn().await;
+    assert_eq!((page.get_later_year(), page.get_later_month(), page.get_later_amount().as_str()), (year, month, "50.00 €"));
+    chord(app, &[Key::Escape.into()]);
+    page.invoke_step(1);
+    until("at it again", || page.get_rows().row_count() == 1).await;
 }
 
 /// A goal is created, edited with and without a target date, and deleted after a question.

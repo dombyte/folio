@@ -21,6 +21,10 @@ export struct BudgetItem {
     spent: string,
     limit: string,
     percent: int,
+    // A parent's budget against its sub-categories': 0 nothing to say, 1 `note-amount` is not assigned to them,
+    // 2 raised from `note-amount`, 3 only their sum.
+    note: int,
+    note-amount: string,
 }
 
 // A top category with its sub-categories.
@@ -48,6 +52,10 @@ export global Budgets {
     in property <string> currency;
     in-out property <string> amount;
     in property <bool> existing;
+    // The next change after the month on screen; year 0 is none, an empty amount the end of the budget.
+    in property <int> later-month;
+    in property <int> later-year;
+    in property <string> later-amount;
     // Empty if there is nothing to suggest.
     in property <string> suggestion;
     in property <bool> valid;

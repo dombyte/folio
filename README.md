@@ -462,8 +462,23 @@ A budget is a monthly limit for one category.
 3. Type the amount per month, or click the amount **Suggested**.
 4. Push `Enter` or click **Save**.
 
-The budget applies from the month that the page shows. The suggested amount is the median of the
-6 full months before that month.
+The budget applies from the month that the page shows, and in all months after it. It continues
+into the next years until you remove it or set a different amount for a later month.
+
+- A new amount for an earlier month does not change a later one. The dialog shows the later change.
+- **Remove budget** removes the budget from the month that the page shows. It also removes all
+  later changes.
+
+A budget of a category includes its sub-categories:
+
+- If the budgets of the sub-categories add up to less, the page shows the amount that is not
+  assigned to them.
+- If they add up to more, the budget of the category increases to their sum. Your amount returns when
+  the sum decreases.
+- A category without its own budget shows the sum of the budgets of its sub-categories.
+- Archived sub-categories do not count.
+
+The suggested amount is the median of the 6 full months before the month that the page shows.
 
 ### 11.3 Savings goals
 

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The budgets page: a monthly limit per category in the main currency, what was spent of it in the month on
-//! screen, and the popover that sets one. A change holds from that month on and can be undone.
+//! screen, and the popover that sets one. A change holds from that month on and can be undone; a parent's limit
+//! is the total of its family.
 
 use std::collections::HashSet;
 
@@ -12,7 +13,7 @@ use super::figures::sum_within;
 use super::german;
 use super::showing;
 
-use folio_core::budget::{self, Status};
+use folio_core::budget::{self, Limit, Status};
 use folio_core::{Budget, Category, Currency};
 use folio_ui::{App, BudgetGroup, BudgetItem, Budgets, BudgetsState, Page, ToastKind};
 use folio_workflow as wf;
@@ -71,7 +72,7 @@ struct Figures {
     /// Families with a budget in them, and those without one.
     rows: Vec<Family>,
     unbudgeted: Vec<Family>,
-    /// The sums over the budgets, a sub-category's not counted again under a budgeted parent.
+    /// The sums over the budgets, a family counted once: by its parent's row.
     total: i64,
     spent: i64,
 }
@@ -85,7 +86,9 @@ struct Family {
 fn figures(data: &Data, german: bool) -> Figures {
     let mut families: Vec<Family> = Vec::new();
     let mut page = Figures { rows: Vec::new(), unbudgeted: Vec::new(), total: 0, spent: 0 };
-    let limit = |id| budget::budget_in(&data.budgets, id, data.month);
+    let limit = |id| budget::limit_in(&data.budgets, &data.categories, id, data.month);
+    let amount = |cents| format::balance(cents, data.currency, german);
+    let spent = |id| sum_within(&data.spending, &data.categories, id, data.currency).saturating_neg();
     let mut named = rows::category_names(&data.categories);
     // Each parent right above its sub-categories.
     named.sort_by_cached_key(|(c, _)| {
@@ -96,7 +99,16 @@ fn figures(data: &Data, german: bool) -> Figures {
         if c.archived {
             continue;
         }
-        let used = sum_within(&data.spending, &data.categories, c.id, data.currency).saturating_neg();
+        let found = limit(c.id);
+        // A parent without a budget of its own counts what its budgeted sub-categories spent.
+        let used = match found {
+            Some(Limit { own: None, .. }) => data
+                .categories
+                .iter()
+                .filter(|s| s.parent_id == Some(c.id) && !s.archived && limit(s.id).is_some())
+                .fold(0i64, |sum, s| sum.saturating_add(spent(s.id))),
+            _ => spent(c.id),
+        };
         let top = c.parent_id.and_then(|id| data.categories.iter().find(|p| p.id == id));
         let colour = top.map_or(c.color, |p| p.color);
         let mut item = BudgetItem {
@@ -105,7 +117,7 @@ fn figures(data: &Data, german: bool) -> Figures {
             colour: colour.map(rows::rgb).unwrap_or_default(),
             coloured: colour.is_some(),
             icon: rows::icon_number(top.map_or(c.icon.as_deref(), |p| p.icon.as_deref())),
-            spent: format::balance(used, data.currency, german).into(),
+            spent: amount(used).into(),
             ..BudgetItem::default()
         };
         // Under its parent's row; the sort puts that one right before.
@@ -113,10 +125,22 @@ fn figures(data: &Data, german: bool) -> Figures {
         if under {
             item.sub = c.name.as_str().into();
         }
-        if let Some(limit_cents) = limit(c.id) {
+        if let Some(found) = found {
+            let limit_cents = found.total();
             item.budgeted = true;
-            item.limit = format::balance(limit_cents, data.currency, german).into();
-            item.rest = format::balance(limit_cents.saturating_sub(used).saturating_abs(), data.currency, german).into();
+            item.limit = amount(limit_cents).into();
+            item.rest = amount(limit_cents.saturating_sub(used).saturating_abs()).into();
+            let (note, cents) = match found.own {
+                _ if found.parts == 0 => (0, 0),
+                None => (3, 0),
+                Some(own) if own < found.parts => (2, own),
+                Some(own) if own > found.parts => (1, own - found.parts),
+                Some(_) => (0, 0),
+            };
+            item.note = note;
+            if cents > 0 {
+                item.note_amount = amount(cents).into();
+            }
             item.state = match budget::status(used, limit_cents) {
                 Status::Ok => 0,
                 Status::Warning => 1,
@@ -127,8 +151,8 @@ fn figures(data: &Data, german: bool) -> Figures {
             #[allow(clippy::cast_precision_loss)] // a bar width, not money
             let fraction = item.percent as f32 / 100.0;
             item.fraction = fraction;
-            // A parent's budget already holds what its sub-categories may spend.
-            if !top.is_some_and(|p| !p.archived && limit(p.id).is_some()) {
+            // A parent's row already holds what its sub-categories may spend.
+            if !under {
                 page.total = page.total.saturating_add(limit_cents);
                 page.spent = page.spent.saturating_add(used);
             }
@@ -252,6 +276,11 @@ fn edit(shared: &Shared, app: &App, id: &str, x: f32, y: f32) {
         let names = rows::category_names(&data.categories);
         let Some((_, name)) = names.iter().find(|(c, _)| c.id == id) else { return };
         let limit = budget::budget_in(&data.budgets, id, data.month);
+        let later = budget::next_change(&data.budgets, id, data.month);
+        ui.set_later_month(later.map(|(m, _)| u8::from(m.month()).into()).unwrap_or_default());
+        ui.set_later_year(later.map(|(m, _)| m.year()).unwrap_or_default());
+        let later_amount = later.filter(|(_, c)| *c > 0).map(|(_, c)| format::balance(c, data.currency, german(app)).into());
+        ui.set_later_amount(later_amount.unwrap_or_default());
         ui.set_target(name.as_str().into());
         ui.set_existing(limit.is_some());
         ui.set_amount(limit.map(|c| format::amount_input(c, german(app))).unwrap_or_default().into());
@@ -286,16 +315,30 @@ fn edit(shared: &Shared, app: &App, id: &str, x: f32, y: f32) {
     );
 }
 
+/// Whether setting `amount_cents` from `month` on would leave the rows of `category` as they are.
+fn unchanged(budgets: &[Budget], category: Uuid, month: Date, amount_cents: i64) -> bool {
+    let row = |b: &Budget| (b.valid_from, b.amount_cents);
+    budget::changed(budgets, category, month, amount_cents)
+        .is_ok_and(|after| after.iter().map(row).eq(budgets.iter().filter(|b| b.category_id == category).map(row)))
+}
+
 /// Sets or ends the target's budget from the month on screen.
 fn change(shared: &Shared, app: &App, amount_cents: i64, said: ToastKind) {
     let command = {
         let state = lock(shared);
         let kept = &state.budgets;
         let (Some(category_id), Some(data)) = (kept.target, &kept.data) else { return };
-        wf::Command::Budget { category_id, month: data.month, amount_cents: Some(amount_cents) }
+        // Nothing to save is no step to undo.
+        (!unchanged(&data.budgets, category_id, data.month, amount_cents)).then_some(wf::Command::Budget {
+            category_id,
+            month: data.month,
+            amount_cents,
+        })
     };
     close(app);
-    detail::command(shared, app, command, said);
+    if let Some(command) = command {
+        detail::command(shared, app, command, said);
+    }
 }
 
 /// Folds a family's sub-categories away or back, changing its row in place so that the keyboard stays on
@@ -386,6 +429,20 @@ mod tests {
         data.budgets.remove(0);
         let page = figures(&data, false);
         assert_eq!(names(&page), [("Food".to_owned(), 1), ("Food Court".to_owned(), 0)]);
-        assert!(!page.rows[0].head.budgeted);
+        // Without a budget of its own the parent is what its parts add up to, with what those spent.
+        let head = &page.rows[0].head;
+        assert_eq!((head.budgeted, head.note, head.limit.as_str(), head.spent.as_str(), head.percent), (true, 3, "1.00 €", "1.50 €", 150));
+        assert_eq!((page.total, page.spent), (200, 150));
+
+        // Its own amount: the room left, then raised once the parts add up to more.
+        let food = data.categories[0].id;
+        let mut own = |cents| {
+            data.budgets.retain(|b| b.category_id != food);
+            data.budgets.push(Budget::new(food, month, cents).unwrap());
+            let head = &figures(&data, false).rows[0].head;
+            (head.note, head.note_amount.to_string(), head.limit.to_string())
+        };
+        assert_eq!(own(300), (1, "2.00 €".to_owned(), "3.00 €".to_owned()));
+        assert_eq!(own(50), (2, "0.50 €".to_owned(), "1.00 €".to_owned()));
     }
 }
