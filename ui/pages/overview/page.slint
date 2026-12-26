@@ -147,7 +147,7 @@ export component OverviewPage inherits VerticalLayout {
     if Overview.state == OverviewState.ready && Overview.empty && Overview.currencies == 0: Totals {
         narrow: root.columns == 0;
         items: [
-            { label: @tr("Total in accounts"), value: Overview.zero },
+            { label: @tr("Net worth"), value: Overview.zero },
             { label: @tr("Income"), value: Overview.zero },
             { label: @tr("Expenses"), value: Overview.zero },
             { label: @tr("Savings rate"), value: "–" },

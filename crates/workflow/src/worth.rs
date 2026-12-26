@@ -3,7 +3,8 @@
 
 //! Investments and assets, their values by hand, and exchange rates.
 
-use folio_core::ports::{AccountRepository, Ledger, RateRepository, UnitOfWork, ValuationRepository};
+use folio_core::ports::{AccountRepository, EntryRepository, Ledger, RateRepository, SettingRepository, UnitOfWork, ValuationRepository};
+use folio_core::worth::{DayWorth, Holding};
 use folio_core::{Account, AccountKind, Currency, DomainError, Rate, Valuation, worth};
 use time::Date;
 use uuid::Uuid;
@@ -150,6 +151,113 @@ fn worth_of(tx: &mut impl Ledger, account: Account, all: &[Valuation], today: Da
     Ok(Worth { balance, value, valued_on: last.map(|v| v.date), account })
 }
 
+const MAIN_CURRENCY: &str = "main_currency";
+/// Older than this, in days, a rate and a value are named with their date.
+const OLD_RATE: i64 = 7;
+const OLD_VALUE: i64 = 90;
+
+/// Net worth over some days, and what to know about it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetWorth {
+    pub currency: Currency,
+    /// Oldest first, one for each day.
+    pub days: Vec<DayWorth>,
+    /// Currencies without a rate on the last day.
+    pub missing: Vec<Currency>,
+    /// The other currencies counted on the last day, with the date of the rate used.
+    pub used: Vec<(Currency, Date)>,
+    /// Those of `used` whose rate is old.
+    pub old_rates: Vec<(Currency, Date)>,
+    /// Investments and assets whose last value is old: name and date.
+    pub old_values: Vec<(String, Date)>,
+}
+
+/// The currency net worth is shown in: the one picked, else the one most accounts in use have.
+fn main_of(tx: &mut impl Ledger, accounts: &[Account]) -> Result<Currency> {
+    if let Some(picked) = tx.read_setting(MAIN_CURRENCY)?.and_then(|c| c.parse().ok()) {
+        return Ok(picked);
+    }
+    let count = |c: Currency| accounts.iter().filter(|a| !a.archived && a.currency == c).count();
+    // Of equally frequent ones the first by code, so the answer does not depend on the order of the accounts.
+    let mut all: Vec<_> = accounts.iter().filter(|a| !a.archived).map(|a| a.currency).collect();
+    all.sort_by_key(|c| (std::cmp::Reverse(count(*c)), c.as_str().to_owned()));
+    Ok(all.first().copied().unwrap_or(Currency::EUR))
+}
+
+pub fn main_currency<U: UnitOfWork>(uow: &mut U) -> Result<Currency> {
+    uow.transaction(|tx| {
+        let accounts = tx.accounts()?;
+        main_of(tx, &accounts)
+    })
+}
+
+pub fn set_main_currency<U: UnitOfWork>(uow: &mut U, currency: Currency) -> Result<()> {
+    uow.transaction(|tx| Ok(tx.write_setting(MAIN_CURRENCY, currency.as_str())?))
+}
+
+/// Net worth from `from` to `to`, in `currency` or else the main one. Archived accounts are left out, and with
+/// `only` not empty all accounts but those. `now`: `to` is today, and what is dated later counts on it, as it
+/// does in a balance.
+pub fn net_worth<U: UnitOfWork>(
+    uow: &mut U,
+    from: Date,
+    to: Date,
+    currency: Option<Currency>,
+    only: &[Uuid],
+    now: bool,
+) -> Result<NetWorth> {
+    uow.transaction(|tx| {
+        let accounts = tx.accounts()?;
+        let currency = match currency {
+            Some(c) => c,
+            None => main_of(tx, &accounts)?,
+        };
+        let until = if now { Date::MAX } else { to };
+        let (rates, values, moves) = (tx.rates()?, tx.valuations()?, tx.account_days(until)?);
+        let counted: Vec<&Account> = accounts.iter().filter(|a| !a.archived && (only.is_empty() || only.contains(&a.id))).collect();
+        let holdings: Vec<Holding> = counted
+            .iter()
+            .map(|a| {
+                let mut values: Vec<_> = values.iter().filter(|v| v.account_id == a.id).copied().collect();
+                values.sort_by_key(|v| v.date);
+                Holding {
+                    kind: a.kind,
+                    currency: a.currency,
+                    rate_bp: a.yearly_rate_bp,
+                    opening: a.opening_balance_cents,
+                    moves: moves.iter().filter(|m| m.0 == a.id && m.1 <= to).map(|m| (m.1, m.2)).collect(),
+                    ahead: moves.iter().filter(|m| m.0 == a.id && m.1 > to).fold(0, |s, m| s.saturating_add(m.2)),
+                    values,
+                }
+            })
+            .collect();
+        let (days, missing) = worth::series(&holdings, &rates, currency, from, to);
+        let age = |date: Date| i64::from(to.to_julian_day() - date.to_julian_day());
+        let mut used: Vec<(Currency, Date)> = Vec::new();
+        // The main currency's own rate is used too, as soon as anything is converted.
+        let foreign = counted.iter().map(|a| a.currency).filter(|c| *c != currency);
+        let foreign: Vec<_> = foreign.filter(|c| !missing.contains(c)).collect();
+        for c in foreign.iter().copied().chain((!foreign.is_empty()).then_some(currency)) {
+            if let Some((_, date)) = worth::rate_on(&rates, c, to).filter(|_| c != Currency::EUR)
+                && used.iter().all(|u| u.0 != c)
+            {
+                used.push((c, date));
+            }
+        }
+        let old_values = counted
+            .iter()
+            .zip(&holdings)
+            .filter(|(a, _)| a.kind.is_valued())
+            .filter_map(|(a, h)| {
+                let last = h.values.iter().rev().find(|v| v.date <= to)?;
+                (age(last.date) > OLD_VALUE).then(|| (a.name.clone(), last.date))
+            })
+            .collect();
+        let old_rates = used.iter().copied().filter(|(_, date)| age(*date) > OLD_RATE).collect();
+        Ok(NetWorth { currency, days, missing, used, old_rates, old_values })
+    })
+}
+
 /// All exchange rates, by currency and then date.
 pub fn rates<U: UnitOfWork>(uow: &mut U) -> Result<Vec<Rate>> {
     uow.transaction(|tx| Ok(tx.rates()?))
@@ -260,6 +368,40 @@ mod tests {
         assert_eq!(days(&mut m), [(later, 7_000)]);
         undo.run(&mut m).unwrap();
         assert_eq!(days(&mut m), [(first, 6_000)]);
+    }
+
+    #[test]
+    fn net_worth_takes_the_picked_currency_and_names_what_is_old() {
+        let mut m = Mem::default();
+        let usd: Currency = "USD".parse().unwrap();
+        let (then, now) = (date!(2026 - 01 - 01), date!(2026 - 06 - 01));
+        create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 1_000, None).unwrap();
+        create_valued_account(&mut m, "Car", AccountKind::Asset, Currency::EUR, 500, then, None).unwrap();
+        create_account(&mut m, "Dollars", AccountKind::Cash, usd, 300, None).unwrap();
+        Command::Rate { currency: usd, date: then, rate: Some((200_000_000, true)) }.run(&mut m).unwrap();
+        let worth = net_worth(&mut m, now, now, None, &[], false).unwrap();
+        assert_eq!((worth.currency, worth.days[0].total()), (Currency::EUR, 1_650));
+        assert_eq!((worth.used, worth.old_rates), (vec![(usd, then)], vec![(usd, then)]));
+        assert_eq!(worth.old_values, [("Car".to_owned(), then)]);
+        let ahead = TransferDraft {
+            from_account_id: m.accounts[0].id,
+            to_account_id: m.accounts[1].id,
+            date: date!(2026 - 07 - 01),
+            amount_cents: 100,
+            description: "later".into(),
+        };
+        create_transfer(&mut m, ahead).unwrap();
+        let side = |m: &mut Mem, today| net_worth(m, now, now, None, &[], today).unwrap().days[0].assets;
+        assert_eq!((side(&mut m, false), side(&mut m, true)), (500, 600), "dated ahead counts in today's figure only");
+        let fund = m.accounts[1].id;
+        set_values(&mut m, fund, &[(now, Some(800))]).unwrap();
+        let total = |m: &mut Mem| net_worth(m, now, now, None, &[], true).unwrap().days[0].assets;
+        let row = account_values(&mut m, now).unwrap().iter().find(|w| w.account.kind.is_valued()).unwrap().value;
+        assert_eq!((total(&mut m), row), (900, 900), "also on top of a value of the same day");
+        set_main_currency(&mut m, usd).unwrap();
+        assert_eq!(main_currency(&mut m).unwrap(), usd);
+        // Giro 900, the car 900 and the dollars, at two to the euro.
+        assert_eq!(net_worth(&mut m, now, now, None, &[], false).unwrap().days[0].total(), 3_900);
     }
 
     #[test]

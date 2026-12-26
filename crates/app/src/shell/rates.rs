@@ -11,7 +11,7 @@ use slint::{ComponentHandle, ModelRc, SharedString};
 use time::Date;
 
 use super::chart::model;
-use super::{Shared, dates, detail, german, lock, showing};
+use super::{Shared, dates, detail, german, lock, main_window, showing};
 use crate::format;
 
 /// What the section keeps between reads.
@@ -19,6 +19,9 @@ use crate::format;
 pub struct Kept {
     /// As listed: newest first.
     rows: Vec<Rate>,
+    /// Offered as the main currency.
+    currencies: Vec<Currency>,
+    main: Option<Currency>,
     /// The day of the open dialog and the month its calendar shows.
     day: Option<(Date, Date)>,
     query: u64,
@@ -59,7 +62,12 @@ fn publish(shared: &Shared, app: &App) {
         value: inverse(r.per_eur).map(|v| format!("{} €", text(v, german))).unwrap_or_default().into(),
     });
     let rows: Vec<_> = rows.collect();
-    app.global::<Rates>().set_rows(model(rows));
+    let ui = app.global::<Rates>();
+    ui.set_rows(model(rows));
+    let codes = state.rates.currencies.iter().map(|c| SharedString::from(c.as_str()));
+    ui.set_currencies(model(codes.collect()));
+    let main = state.rates.currencies.iter().position(|c| Some(*c) == state.rates.main);
+    ui.set_main(main.and_then(|i| i32::try_from(i).ok()).unwrap_or(0));
 }
 
 /// Reads the rates again if the section is on screen.
@@ -71,16 +79,29 @@ pub fn reload(shared: &Shared, app: &App) {
         shared,
         app,
         |s| &mut s.rates.query,
-        wf::rates,
+        load,
         |shared, app, outcome| match outcome {
-            Ok(mut rows) => {
-                rows.sort_by(|a, b| b.date.cmp(&a.date).then(a.currency.as_str().cmp(b.currency.as_str())));
-                lock(shared).rates.rows = rows;
+            Ok((rows, currencies, main)) => {
+                let mut state = lock(shared);
+                (state.rates.rows, state.rates.currencies, state.rates.main) = (rows, currencies, Some(main));
+                drop(state);
                 publish(shared, app);
             }
             Err(e) => detail::failed(app, &e),
         },
     );
+}
+
+/// The rates, the currencies there are to pick from and the main one.
+fn load(workspace: &mut wf::Workspace) -> wf::Result<(Vec<Rate>, Vec<Currency>, Currency)> {
+    let mut rates = wf::rates(workspace)?;
+    rates.sort_by(|a, b| b.date.cmp(&a.date).then(a.currency.as_str().cmp(b.currency.as_str())));
+    let main = wf::main_currency(workspace)?;
+    let mut currencies: Vec<Currency> = wf::accounts(workspace)?.iter().map(|a| a.currency).collect();
+    currencies.extend(rates.iter().map(|r| r.currency).chain([Currency::EUR, main]));
+    currencies.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+    currencies.dedup();
+    Ok((rates, currencies, main))
 }
 
 pub fn retranslate(shared: &Shared, app: &App) {
@@ -139,6 +160,20 @@ pub fn wire(shared: &Shared, app: &App) {
     let ui = app.global::<Rates>();
     callbacks!($ ui, shared, app);
     on!(on_shown, |s, app| reload(s, &app));
+    on!(on_pick_main, |s, app, index| {
+        let picked = usize::try_from(index).ok().and_then(|i| lock(s).rates.currencies.get(i).copied());
+        if let Some(currency) = picked {
+            detail::run(
+                s,
+                &app,
+                move |v| wf::set_main_currency(v, currency),
+                |shared, app, outcome| match outcome {
+                    Ok(()) => main_window::changed(shared, app),
+                    Err(e) => detail::failed(app, &e),
+                },
+            );
+        }
+    });
     on!(on_add, |s, app| open(s, &app, None));
     on!(on_edit, |s, app, index| {
         let rate = usize::try_from(index).ok().and_then(|i| lock(s).rates.rows.get(i).copied());

@@ -14,7 +14,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use time::Date;
 use uuid::Uuid;
 
-use super::{Shared, dates, detail, figures, lock, main_window, transactions};
+use super::{Shared, dates, detail, lock, main_window, transactions};
 use crate::format;
 
 /// The currencies a new account can have, in the order of the form's list; more with exchange rates.
@@ -47,6 +47,8 @@ pub(super) fn kind_code(kind: AccountKind) -> i32 {
 pub struct Kept {
     rows: Vec<wf::Worth>,
     rates: Vec<Rate>,
+    /// The sums of the page, as everywhere else net worth is shown.
+    net: Option<wf::NetWorth>,
     /// The account of the open form or question; none for a new one.
     target: Option<Uuid>,
     form: Form,
@@ -101,51 +103,22 @@ fn parse_rate(text: &str) -> Option<i32> {
 
 /// `cents` of `from` in `to`, by the last rates up to `today`, and the day of the oldest one used.
 fn converted(cents: i64, from: Currency, to: Currency, rates: &[Rate], today: Date) -> Option<(i64, Date)> {
-    let of = |currency: Currency| {
-        if currency == Currency::EUR {
-            return Some((worth::RATE_ONE, today));
-        }
-        let last = rates.iter().filter(|r| r.currency == currency && r.date <= today).max_by_key(|r| r.date);
-        last.map(|r| (r.per_eur, r.date))
-    };
+    let of = |currency| worth::rate_on(rates, currency, today);
     let ((from, a), (to, b)) = (of(from)?, of(to)?);
     Some((worth::convert(cents, from, to)?, a.min(b)))
 }
 
-#[derive(Debug, Default, PartialEq, Eq)]
-struct Sums {
-    assets: i64,
-    debts: i64,
-    net: i64,
-    /// Currency, accounts and the day of the rate.
-    converted: Vec<(Currency, usize, Date)>,
-    missing: Vec<Currency>,
-}
-
-/// What is owned, owed and left over in `main`, archived accounts aside.
-fn totals(rows: &[wf::Worth], main: Currency, rates: &[Rate], today: Date) -> Sums {
-    let mut sums = Sums::default();
-    for w in rows.iter().filter(|w| !w.account.archived) {
-        let currency = w.account.currency;
-        let value = if currency == main {
-            w.value
-        } else if let Some((value, date)) = converted(w.value, currency, main, rates, today) {
-            match sums.converted.iter_mut().find(|c| c.0 == currency) {
-                Some(c) => c.1 += 1,
-                None => sums.converted.push((currency, 1, date)),
-            }
-            value
-        } else {
-            if !sums.missing.contains(&currency) {
-                sums.missing.push(currency);
-            }
-            continue;
-        };
-        let side = if value > 0 { &mut sums.assets } else { &mut sums.debts };
-        *side = side.saturating_add(value);
+/// The other currencies counted in `main`: how many accounts have each, and the day of the rate used.
+fn converted_from(rows: &[wf::Worth], main: Currency, rates: &[Rate], today: Date) -> Vec<(Currency, usize, Date)> {
+    let mut found: Vec<(Currency, usize, Date)> = Vec::new();
+    for currency in rows.iter().filter(|w| !w.account.archived && w.account.currency != main).map(|w| w.account.currency) {
+        if let Some(c) = found.iter_mut().find(|c| c.0 == currency) {
+            c.1 += 1;
+        } else if let Some((_, date)) = converted(0, currency, main, rates, today) {
+            found.push((currency, 1, date));
+        }
     }
-    sums.net = sums.assets.saturating_add(sums.debts);
-    sums
+    found
 }
 
 fn row(w: &wf::Worth, main: Currency, rates: &[Rate], today: Date, german: bool) -> AccountRow {
@@ -227,7 +200,8 @@ fn publish(shared: &Shared, app: &App) {
     let (rows, rates) = (&state.accounts.rows, &state.accounts.rates);
     let german = german(app);
     let today = dates::today();
-    let main = figures::main_currency(&values(rows));
+    let Some(net) = &state.accounts.net else { return };
+    let main = net.currency;
     let ui = app.global::<Accounts>();
     let of = |archived: bool, kinds: &[AccountKind]| {
         let listed = rows.iter().filter(|w| w.account.archived == archived && kinds.contains(&w.account.kind));
@@ -239,20 +213,23 @@ fn publish(shared: &Shared, app: &App) {
     ui.set_assets_held(of(false, &KINDS[5..6]));
     ui.set_loans(of(false, &KINDS[6..]));
     ui.set_archived(of(true, &KINDS));
-    let sums = totals(rows, main, rates, today);
+    let day = net.days.last();
+    let assets = day.map_or(0, |d| d.cash.saturating_add(d.investments).saturating_add(d.assets));
+    let debts = day.map_or(0, |d| d.debts);
+    let total = day.map_or(0, wf::DayWorth::total);
     ui.set_main_currency(main.to_string().into());
-    ui.set_assets(format::balance(sums.assets, main, german).into());
-    ui.set_debts(format::balance(sums.debts, main, german).into());
-    ui.set_net_worth(format::balance(sums.net, main, german).into());
-    ui.set_in_debt(sums.debts < 0);
-    ui.set_below_zero(sums.net < 0);
-    let used = sums.converted.into_iter().map(|(c, n, date)| Converted {
+    ui.set_assets(format::balance(assets, main, german).into());
+    ui.set_debts(format::balance(debts, main, german).into());
+    ui.set_net_worth(format::balance(total, main, german).into());
+    ui.set_in_debt(debts < 0);
+    ui.set_below_zero(total < 0);
+    let used = converted_from(rows, main, rates, today).into_iter().map(|(c, n, date)| Converted {
         currency: c.to_string().into(),
         count: i32::try_from(n).unwrap_or(i32::MAX),
         date: format::date(date).into(),
     });
     ui.set_converted(model(used.collect()));
-    ui.set_missing(model(sums.missing.iter().map(|c| c.to_string().into()).collect::<Vec<SharedString>>()));
+    ui.set_missing(model(net.missing.iter().map(|c| c.to_string().into()).collect::<Vec<SharedString>>()));
     ui.set_state(AccountsState::Ready);
     if ui.get_dialog() == AccountDialog::Values {
         publish_values(&state.accounts, app);
@@ -272,11 +249,14 @@ pub fn reload(shared: &Shared, app: &App) {
         |s| &mut s.accounts.query,
         move |v| {
             let history = valued.map(|id| wf::valuations(v, id)).transpose()?.unwrap_or_default();
-            Ok((wf::account_values(v, dates::today())?, wf::rates(v)?, history))
+            let today = dates::today();
+            let net = wf::net_worth(v, today, today, None, &[], true)?;
+            Ok((wf::account_values(v, today)?, wf::rates(v)?, net, history))
         },
         move |shared, app, outcome| match outcome {
-            Ok((rows, rates, history)) => {
+            Ok((rows, rates, net, history)) => {
                 let mut state = lock(shared);
+                state.accounts.net = Some(net);
                 (state.accounts.rows, state.accounts.rates, state.accounts.history) = (rows, rates, history);
                 drop(state);
                 publish(shared, app);
@@ -735,26 +715,19 @@ mod tests {
     use super::*;
 
     #[test]
-    fn totals_convert_with_the_last_rate_and_name_what_has_none() {
+    fn other_currencies_are_counted_per_account_with_their_rate() {
         let usd: Currency = "USD".parse().unwrap();
         let chf: Currency = "CHF".parse().unwrap();
-        let worth = |currency, archived, value| {
+        let worth = |currency, archived| {
             let mut account = Account::new("A", AccountKind::Checking, currency, 0).unwrap();
             account.archived = archived;
-            wf::Worth { account, balance: value, value, valued_on: None }
+            wf::Worth { account, balance: 1, value: 1, valued_on: None }
         };
-        let rows = [
-            worth(Currency::EUR, false, 500),
-            worth(Currency::EUR, false, -200),
-            worth(usd, false, 200),
-            worth(chf, false, 7),
-            worth(Currency::EUR, true, 900),
-        ];
+        let rows = [worth(Currency::EUR, false), worth(usd, false), worth(usd, false), worth(usd, true), worth(chf, false)];
         let rate = |date, per_eur| Rate { currency: usd, date, per_eur, by_hand: true };
         let rates = [rate(date!(2026 - 01 - 01), 200_000_000), rate(date!(2027 - 01 - 01), 100_000_000)];
-        let sums = totals(&rows, Currency::EUR, &rates, date!(2026 - 06 - 01));
-        let want = Sums { assets: 600, debts: -200, net: 400, converted: vec![(usd, 1, date!(2026 - 01 - 01))], missing: vec![chf] };
-        assert_eq!(sums, want);
+        let found = converted_from(&rows, Currency::EUR, &rates, date!(2026 - 06 - 01));
+        assert_eq!(found, [(usd, 2, date!(2026 - 01 - 01))], "archived and unrated ones aside");
         assert_eq!(tail("DE00 1234 5678 90"), "7890");
         assert_eq!(tail("12"), "12");
     }

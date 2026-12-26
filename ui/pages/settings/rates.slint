@@ -1,8 +1,24 @@
-import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, RowList, ListRow, FormDialog, Field, Labelled, DateField } from "../../design/index.slint";
+import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, RowList, ListRow, FormDialog, Field, Labelled, DateField, SelectMenu, SettingCard, SettingRow } from "../../design/index.slint";
 import { Rates, RateRow } from "state.slint";
 
 export component RatesSection inherits VerticalLayout {
+    in property <bool> narrow;
     spacing: Theme.space-s;
+    SettingCard {
+        SettingRow {
+            first: true;
+            narrow: root.narrow;
+            title: @tr("Main currency");
+            hint: @tr("Net worth is shown in it.");
+            SelectMenu {
+                width: Theme.setting-control;
+                label: @tr("Main currency");
+                items: Rates.currencies;
+                current: Rates.main;
+                picked(index) => { Rates.pick-main(index); }
+            }
+        }
+    }
     if Rates.rows.length == 0: Card {
         VerticalLayout {
             spacing: Theme.space-s;

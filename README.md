@@ -159,7 +159,9 @@ To close a dialog and discard the changes, click **Cancel** or **X**, or push `E
 
 The page **Wealth** shows what you own and owe: bank accounts, cards, savings and cash,
 investments, property and valuables, and loans. Each has one currency. The **Net worth** adds them
-up in one currency. A different currency counts only when the workspace has an exchange rate for it.
+up in the **Main currency**. A different currency counts only when the workspace has an exchange rate
+for it. Archived accounts do not count. To select the main currency, go to **Settings**, then
+**Currencies and rates**.
 
 ### 6.1 Add an account, investment, asset or loan
 
@@ -443,8 +445,9 @@ import the same file again.
 
 ## 10. Overview and reports
 
-The page **Overview** shows cards, for example **Total in accounts**, **Savings rate** and
-**Recent**. The savings rate is the part of your income that stays after your
+The page **Overview** shows cards, for example **Net worth**, **Savings rate** and
+**Recent**. The **Net worth** card shows how your net worth changed and what you own. It names
+currencies without an exchange rate, and rates and values that are old. The savings rate is the part of your income that stays after your
 expenses.
 
 To change the overview:
@@ -457,7 +460,7 @@ To change the overview:
 
 Each workspace keeps its own overview layout.
 
-The page **Reports** shows **Cash flow**, **Spending by category**, **Total in accounts**
+The page **Reports** shows **Cash flow**, **Spending by category**, **Net worth**
 and **Largest payees** for the period and the currency that you select. Click **Print as PDF** or **Export CSV**
 to print or save the reports.
 
@@ -505,6 +508,7 @@ The suggested amount is the median of the 6 full months before the month that th
    - **Account**: the balance of the account.
    - **Category**: income in the category adds to the goal. Expenses in the category decrease
      the goal. **Count from** sets the first day that counts.
+   - **Net worth**: your net worth.
 6. Click **Create goal**.
 
 When the goal has a target date, Folio shows the monthly sum that is necessary.

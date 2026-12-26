@@ -10,6 +10,10 @@ export struct RateRow { title: string, by-hand: bool, value: string }
 // Exchange rates entered by hand or downloaded, and the dialog that adds or changes one.
 export global Rates {
     in property <[RateRow]> rows;
+    // The currencies net worth can be shown in, and the one picked.
+    in property <[string]> currencies;
+    in property <int> main;
+    callback pick-main(int);
     in property <bool> open;
     // The currency and the day of an existing rate are fixed.
     in property <bool> editing;

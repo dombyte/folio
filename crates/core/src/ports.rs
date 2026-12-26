@@ -103,6 +103,8 @@ pub trait EntryRepository {
     fn amount_total(&mut self, account_id: Uuid) -> RepoResult<i64>;
     /// [`Self::amount_total`] of the quantities dated `until` or before.
     fn amount_until(&mut self, account_id: Uuid, until: time::Date) -> RepoResult<i64>;
+    /// What moved in each account on each day up to `until`, by account and then date.
+    fn account_days(&mut self, until: time::Date) -> RepoResult<Vec<(Uuid, time::Date, i64)>>;
     /// Removes one entry. Its attachments and any reversal of it must be gone already.
     fn delete_entry(&mut self, id: Uuid) -> RepoResult<()>;
     /// Removes the category from every line in `category_id`; returns how many.

@@ -3,6 +3,7 @@ import { TxRow } from "../shared/types.slint";
 import { PeriodNames } from "../shared/periods.slint";
 import { Theme, Icons, Body, Caption, Title, Display, Button, ButtonKind, Card, LinkButton, Chip, Icon, Dates, TrendChart, PairChart, Meter, Grip, Corner, DragGhost, Donut, Press, Eyebrow } from "../../design/index.slint";
 import { Main, Page } from "../shell/state.slint";
+import { Settings, SettingsSection } from "../settings/state.slint";
 import { Overview, OverviewWorth, OverviewTile, OverviewKpi, OverviewShare, OverviewCard, OverviewCustom, OverviewSpending } from "state.slint";
 
 // While the cards are arranged, the line with the grip names them instead.
@@ -108,30 +109,80 @@ component Tiles inherits Rectangle {
     }
 }
 
-// `only` is the one currency a frame shows, by place; -1 all of them.
+// What is owned, as a ring and by kind, and what is owed.
+component Owned inherits VerticalLayout {
+    in property <OverviewWorth> worth;
+    function name(kind: int) -> string {
+        return kind == 0 ? @tr("Cash and accounts") : kind == 1 ? @tr("Investments") : @tr("owned" => "Assets");
+    }
+    spacing: Theme.space-s;
+    alignment: start;
+    Eyebrow { name: @tr("What you own"); }
+    HorizontalLayout {
+        alignment: center;
+        Donut { slices: root.worth.slices; value: root.worth.owned; caption: @tr("owned"); }
+    }
+    for own in root.worth.owns: HorizontalLayout {
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: Theme.space-s; height: self.width; border-radius: self.width / 2; background: Theme.category(own.color); }
+        }
+        Body { text: root.name(own.kind); horizontal-stretch: 1; min-width: 0; overflow: elide; }
+        Body { text: own.amount; font-weight: Theme.semibold; }
+        Caption { text: @tr("{} %", own.share); vertical-alignment: center; }
+    }
+    if root.worth.debt-share != "": HorizontalLayout {
+        spacing: Theme.space-s;
+        Body { text: @tr("Debts"); horizontal-stretch: 1; min-width: 0; }
+        Body { text: root.worth.debts; color: Theme.neg; font-weight: Theme.semibold; }
+        Caption { text: @tr("{} %", root.worth.debt-share); vertical-alignment: center; }
+    }
+    if root.worth.debt-share != "": Caption { text: @tr("Debts as a share of what you own."); wrap: word-wrap; min-width: 0; }
+}
+
 component Worth inherits VerticalLayout {
     in property <int> period;
-    in property <int> only;
     in property <string> title;
+    // A full row with room for both.
+    in property <bool> beside;
     spacing: Theme.space-s;
     CardTitle { name: root.title; }
-    for worth[index] in root.only < 0 ? Overview.worth : [Overview.worth[root.only]]: VerticalLayout {
-        spacing: Theme.space-s;
-        if index == 0: Display { text: worth.amount; font-size: root.only >= 0 ? Theme.text-title : Overview.slim ? Theme.text-heading : Theme.text-huge; wrap: no-wrap; overflow: elide; min-width: 0; }
-        if index > 0: Title { text: worth.amount; wrap: no-wrap; overflow: elide; min-width: 0; }
-        HorizontalLayout {
-            spacing: Theme.space-s;
+    for worth in Overview.worth: GridLayout {
+        spacing: Theme.space-l;
+        VerticalLayout {
+            row: 0;
+            col: 0;
+            horizontal-stretch: 2;
             alignment: start;
-            Chip {
-                text: Cards.during(root.period, worth.change);
-                ink: worth.tone == 1 ? Theme.pos : worth.tone == 2 ? Theme.neg : Theme.mut;
+            spacing: Theme.space-s;
+            Display { text: worth.amount; font-size: Overview.slim ? Theme.text-heading : Theme.text-huge; wrap: no-wrap; overflow: elide; min-width: 0; }
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                alignment: start;
+                Chip {
+                    text: Cards.during(root.period, worth.change);
+                    ink: worth.tone == 1 ? Theme.pos : worth.tone == 2 ? Theme.neg : Theme.mut;
+                }
+                Caption { text: @tr("{n} account" | "{n} accounts" % worth.accounts); vertical-alignment: center; }
             }
-            Caption { text: @tr("{n} account" | "{n} accounts" % worth.accounts); vertical-alignment: center; }
+            for currency in worth.missing: Caption { text: @tr("{} is left out: there is no exchange rate.", currency); color: Theme.warn; wrap: word-wrap; min-width: 0; }
+            for old in worth.old-rates: Caption { text: @tr("The rate for {0} is from {1}.", old.name, old.date); color: Theme.warn; wrap: word-wrap; min-width: 0; }
+            for old in worth.old-values: Caption { text: @tr("The value of {0} is from {1}.", old.name, old.date); color: Theme.warn; wrap: word-wrap; min-width: 0; }
+            if worth.missing.length + worth.old-rates.length > 0: HorizontalLayout {
+                alignment: start;
+                Button { icon: Icons.plus; text: @tr("Add rate"); kind: secondary; clicked => { Settings.section = SettingsSection.currencies; Main.go(Page.settings); } }
+            }
+            if worth.plot.points.length > 1: TrendChart { name: root.title; plot: worth.plot; }
         }
-        if worth.plot.points.length > 1: TrendChart { name: root.title; plot: worth.plot; tall: index == 0 ? Theme.chart : Theme.chart-small; }
-        if root.only >= 0: Tiles { tiles: worth.tiles; }
+        Owned {
+            row: root.beside ? 0 : 1;
+            col: root.beside ? 1 : 0;
+            horizontal-stretch: 1;
+            worth: worth;
+        }
     }
-    if root.only < 0: Tiles { tiles: Overview.tiles; }
+    Tiles { tiles: Overview.tiles; }
 }
 
 component Kpi inherits VerticalLayout {
@@ -373,7 +424,7 @@ export global Cards {
             : period == 6 ? @tr("{} % vs. the 2 years before", change) : @tr("{} % vs. the 5 years before", change);
     }
     public pure function name(card: int) -> string {
-        return card == 0 ? @tr("Total in accounts") : card == 1 ? @tr("Income") : card == 2 ? @tr("Expenses") : card == 3 ? @tr("Savings rate")
+        return card == 0 ? @tr("Net worth") : card == 1 ? @tr("Income") : card == 2 ? @tr("Expenses") : card == 3 ? @tr("Savings rate")
             : card == 4 ? @tr("Cash flow") : card == 5 ? @tr("Spending") : card == 6 ? @tr("Recent") : @tr("Plan");
     }
 }
@@ -459,7 +510,7 @@ component Frame inherits Card {
         height: Theme.control;
         CardTitle { name: root.title; kept: true; vertical-alignment: center; min-width: 0; }
     }
-    if root.place.present && root.place.card == 0: Worth { period: root.place.period; only: root.only; title: root.title; }
+    if root.place.present && root.place.card == 0: Worth { period: root.place.period; title: root.title; beside: root.place.span == 6 && !Overview.slim; }
     if root.place.present && root.place.card == 1: Kpi { period: root.place.period; only: root.only; title: root.title; }
     if root.place.present && root.place.card == 2: Kpi { expenses: true; period: root.place.period; only: root.only; title: root.title; }
     if root.place.present && root.place.card == 3: Savings { only: root.only; title: root.title; }

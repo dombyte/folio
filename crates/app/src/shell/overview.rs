@@ -11,10 +11,11 @@ use super::german;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use folio_core::{Account, Budget, Category, Currency, SavingsGoal, budget};
+use folio_core::{Account, Budget, Category, Currency, GoalSource, SavingsGoal, budget};
 use folio_ui::{
-    App, ChoiceCheck, Gate, Main, Overview, OverviewBudgets, OverviewCard, OverviewFlow, OverviewGoal, OverviewHidden, OverviewKpi,
-    OverviewRate, OverviewSettings, OverviewShare, OverviewSpending, OverviewState, OverviewTile, OverviewWorth, Page, Slice, TxRow,
+    App, ChoiceCheck, Gate, Main, Overview, OverviewBudgets, OverviewCard, OverviewDated, OverviewFlow, OverviewGoal, OverviewHidden,
+    OverviewKpi, OverviewOwn, OverviewRate, OverviewSettings, OverviewShare, OverviewSpending, OverviewState, OverviewTile, OverviewWorth,
+    Page, Slice, TxRow,
 };
 use folio_workflow as wf;
 use folio_workflow::jobs::Priority;
@@ -26,7 +27,7 @@ use super::accounts::kind_code;
 use super::chart::scale;
 use super::chart::{BOX, Value, int, model, plot, worth_plot};
 use super::dates::{Period, month_from, today};
-use super::figures::{SHARES, change, currencies, flow, fraction, saved, shares, standing, sum_within, tenths, tone};
+use super::figures::{SHARES, change, currencies, flow, fraction, saved, shares, sum_within, tenths, tone};
 use super::rows;
 use super::{Shared, State, back, detail, lock, save_prefs, transactions};
 use crate::format;
@@ -100,6 +101,9 @@ pub struct Data {
     accounts: Vec<(Account, i64)>,
     /// The same accounts with what they are worth, which goals on them count.
     worth: Vec<(Account, i64)>,
+    /// Net worth over the period of its card, and today's figure with its currency for the goals.
+    net: Option<wf::NetWorth>,
+    net_now: Option<(i64, Currency)>,
     categories: Vec<Category>,
     /// For each card up to the cash flow: per day and currency from the start of the previous period on, over
     /// what it counts. Cards that count the same share one.
@@ -151,7 +155,8 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
     let of = |card: u8| cards.iter().find(|c| c.card == card).cloned().unwrap_or_default();
     let mut read = Read::new();
     let mut days: [Arc<Vec<wf::DaySum>>; 5] = Default::default();
-    for (number, sums) in (0u8..).zip(days.iter_mut()) {
+    // Net worth, the first card, has its own series.
+    for (number, sums) in (0u8..).zip(days.iter_mut()).skip(1) {
         let card = of(number);
         let filter = wf::ListFilter {
             from: Some(first),
@@ -182,7 +187,16 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
         wf::backup_mirror(workspace)?.is_some(),
     ];
     let goals = wf::goals(workspace)?;
+    let net_card = of(board::WORTH);
+    let (start, end) = counts_over(&net_card, period).days(today);
+    let counted = board::counted(&net_card, &accounts);
+    let before = start.previous_day().unwrap_or(start);
+    let net = wf::net_worth(workspace, before, end.min(today).max(before), None, &counted, end >= today)?;
+    let follows = goals.iter().any(|g| g.source == GoalSource::NetWorth);
+    let net_now = follows.then(|| super::goals::net_now(workspace)).transpose()?;
     Ok(Data {
+        net: Some(net),
+        net_now,
         today,
         period,
         days,
@@ -202,35 +216,68 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
     })
 }
 
-/// The tiles of the accounts the card counts in `currencies`.
-fn tiles(d: &Data, card: &wf::Card, currencies: &[Currency], german: bool) -> ModelRc<OverviewTile> {
+/// The tiles of the accounts the card counts, with what each is worth.
+fn tiles(d: &Data, card: &wf::Card, german: bool) -> ModelRc<OverviewTile> {
     let counted = board::counted(card, &d.accounts);
-    let shown = |a: &Account| !a.archived && currencies.contains(&a.currency) && (counted.is_empty() || counted.contains(&a.id));
-    let tile = |(a, balance): &(Account, i64)| OverviewTile {
+    let shown = |a: &Account| !a.archived && (counted.is_empty() || counted.contains(&a.id));
+    let tile = |(a, value): &(Account, i64)| OverviewTile {
         id: a.id.to_string().into(),
         name: a.name.as_str().into(),
         kind: kind_code(a.kind),
-        amount: format::balance(*balance, a.currency, german).into(),
-        negative: *balance < 0,
+        amount: format::balance(*value, a.currency, german).into(),
+        negative: *value < 0,
     };
-    model(d.accounts.iter().filter(|(a, _)| shown(a)).map(tile).collect())
+    model(d.worth.iter().filter(|(a, _)| shown(a)).map(tile).collect())
 }
 
-fn worth(d: &Data, card: &wf::Card, period: Period, c: Currency, german: bool) -> OverviewWorth {
-    let counted = board::counted(card, &d.accounts);
-    let counts = |a: &Account| a.currency == c && (counted.is_empty() || counted.contains(&a.id));
-    let now = d.accounts.iter().filter(|(a, _)| counts(a)).fold(0i64, |s, (_, b)| s.saturating_add(*b));
-    let (start, end) = period.days(d.today);
-    // With what moved to and from accounts that are not counted.
-    let (balance, change, values) = standing(&d.days[usize::from(board::WORTH)], c, now, start, end, d.today);
-    OverviewWorth {
-        amount: format::balance(balance, c, german).into(),
-        change: format::money(change, c, german).into(),
-        tone: tone(change),
-        accounts: int(d.accounts.iter().filter(|(a, _)| counts(a) && !a.archived).count()),
-        plot: worth_plot(&values, start, c, german),
-        tiles: tiles(d, card, &[c], german),
+/// The colours of cash, investments and assets in the ring: blue, green and purple of the category colours.
+const OWNED: [(u8, u8, u8); 3] = [(0x1d, 0x6f, 0xd6), (0x12, 0x80, 0x5a), (0x7c, 0x5c, 0xd6)];
+
+/// The net worth card: the figure with its change, its line, what is owned and owed, and what to know.
+fn worth(d: &Data, card: &wf::Card, period: Period, german: bool) -> Option<OverviewWorth> {
+    let net = d.net.as_ref()?;
+    let c = net.currency;
+    let shown = |cents| SharedString::from(format::balance(cents, c, german));
+    let values: Vec<i64> = net.days.iter().map(wf::DayWorth::total).collect();
+    let (first, last) = (values.first().copied().unwrap_or(0), values.last().copied().unwrap_or(0));
+    let moved = last.saturating_sub(first);
+    // A percent says something only between two figures above zero.
+    let percent = change(last, first, german).filter(|_| first > 0 && last >= 0);
+    let percent = percent.map(|(_, text)| format!(" ({text} %)")).unwrap_or_default();
+    let day = net.days.last();
+    let sides = day.map_or([0; 3], |x| [x.cash, x.investments, x.assets]);
+    let owned = sides.iter().fold(0i64, |s, v| s.saturating_add(*v));
+    let debts = day.map_or(0, |x| x.debts);
+    let share = |cents: i64| tenths(cents, owned).map(|t| format::percent(t, german)).unwrap_or_else(|| "0".to_owned());
+    let mut before = 0;
+    let mut owns = Vec::new();
+    let mut slices = Vec::new();
+    for (kind, (cents, (r, g, b))) in (0i32..).zip(sides.into_iter().zip(OWNED)) {
+        let color = slint::Color::from_rgb_u8(r, g, b);
+        let from = fraction(before, owned);
+        before += cents;
+        slices.push(Slice { from, to: fraction(before, owned), coloured: true, color });
+        owns.push(OverviewOwn { kind, amount: shown(cents), share: share(cents).into(), color });
     }
+    let dated = |name: &str, date: Date| OverviewDated { name: name.into(), date: format::date(date).into() };
+    let counted = board::counted(card, &d.accounts);
+    let accounts = d.accounts.iter().filter(|(a, _)| !a.archived && (counted.is_empty() || counted.contains(&a.id))).count();
+    let (start, _) = period.days(d.today);
+    Some(OverviewWorth {
+        amount: shown(last),
+        change: format!("{}{percent}", format::money(moved, c, german)).into(),
+        tone: tone(moved),
+        accounts: int(accounts),
+        plot: worth_plot(&values, start, c, german),
+        owned: shown(owned),
+        owns: model(owns),
+        slices: model(slices),
+        debts: shown(debts),
+        debt_share: if debts < 0 && owned > 0 { share(debts.saturating_neg()).into() } else { SharedString::default() },
+        missing: model(net.missing.iter().map(|c| SharedString::from(c.as_str())).collect()),
+        old_rates: model(net.old_rates.iter().map(|(c, date)| dated(c.as_str(), *date)).collect()),
+        old_values: model(net.old_values.iter().map(|(name, date)| dated(name, *date)).collect()),
+    })
 }
 
 /// Income (`expenses` false) or expenses of the period against the same stretch before it.
@@ -367,7 +414,8 @@ fn ring(c: Currency, as_ring: bool, rows: Vec<(OverviewShare, i64)>, german: boo
 }
 
 fn goals(d: &Data, main: Currency, german: bool) -> Vec<OverviewGoal> {
-    let mut goals: Vec<_> = d.goals.iter().map(|g| (g, saved(g, &d.worth, &d.categories, &d.saved, main))).collect();
+    let mut goals: Vec<_> =
+        d.goals.iter().map(|g| (g, saved(g, &d.worth, &d.categories, &d.saved, main, d.net_now.unwrap_or((0, main))))).collect();
     // Open ones first, like the Goals page.
     goals.sort_by_key(|(g, (saved, _))| *saved >= g.target_cents);
     goals
@@ -519,7 +567,8 @@ fn publish_places(app: &App, data: &Data, cards: &[wf::Card], columns: i32, heig
         for (index, &(card, span)) in cells.iter().enumerate() {
             let pref = cards.iter().find(|c| c.card == card).cloned().unwrap_or_default();
             // Each currency has its frame, unless the card keeps them together.
-            let codes: Vec<SharedString> = if card <= board::SPENDING && !pref.together && all.len() > 1 {
+            let per_currency = card <= board::SPENDING && card != board::WORTH;
+            let codes: Vec<SharedString> = if per_currency && !pref.together && all.len() > 1 {
                 board::currencies(&pref, &all).iter().map(|c| c.to_string().into()).collect()
             } else {
                 Vec::new()
@@ -571,9 +620,9 @@ fn publish(shared: &Shared, app: &App) {
         let shown = board::currencies(&pref, &all);
         (pref, shown, d.period_of(card))
     };
-    let (card, shown, period) = of(board::WORTH);
-    ui.set_worth(model(shown.iter().map(|c| worth(&d, &card, period, *c, german)).collect()));
-    ui.set_tiles(tiles(&d, &card, &shown, german));
+    let (card, _, period) = of(board::WORTH);
+    ui.set_worth(model(worth(&d, &card, period, german).into_iter().collect()));
+    ui.set_tiles(tiles(&d, &card, german));
     let (_, shown, period) = of(board::INCOME);
     ui.set_income(model(shown.iter().map(|c| kpi(&d, period, *c, false, german)).collect()));
     let (_, shown, period) = of(board::EXPENSES);
@@ -649,7 +698,7 @@ fn show_draft(shared: &Shared, app: &App) {
     let figures = board::has_figures(number);
     let check = |text: &str, on: bool, fixed: bool| ChoiceCheck { text: text.into(), on, fixed };
     let on = board::currencies(card, &all);
-    let picks: Vec<ChoiceCheck> = if figures && !own && all.len() > 1 {
+    let picks: Vec<ChoiceCheck> = if figures && !own && number != board::WORTH && all.len() > 1 {
         all.iter().map(|c| check(&c.to_string(), on.contains(c), on == [*c])).collect()
     } else {
         Vec::new()
@@ -1088,7 +1137,7 @@ pub fn wire(shared: &Shared, app: &App) {
 
 #[cfg(test)]
 mod tests {
-    use folio_core::{AccountKind, GoalSource};
+    use folio_core::AccountKind;
     use time::macros::date;
 
     use super::*;
@@ -1129,6 +1178,44 @@ mod tests {
     }
 
     #[test]
+    fn net_worth_in_debt_moves_without_a_percent() {
+        let text = |first, last| {
+            let day = |date, debts| wf::DayWorth { date, cash: 0, investments: 0, assets: 0, debts };
+            let days = vec![day(date!(2026 - 01 - 01), first), day(date!(2026 - 01 - 02), last)];
+            let net = wf::NetWorth {
+                currency: Currency::EUR,
+                days,
+                missing: Vec::new(),
+                used: Vec::new(),
+                old_rates: Vec::new(),
+                old_values: Vec::new(),
+            };
+            let d = Data {
+                today: date!(2026 - 01 - 02),
+                period: Period::ThisMonth,
+                cards: Vec::new(),
+                accounts: Vec::new(),
+                worth: Vec::new(),
+                net: Some(net),
+                net_now: None,
+                categories: Vec::new(),
+                days: Default::default(),
+                custom: HashMap::new(),
+                spending: Vec::new(),
+                month_spending: Vec::new(),
+                saved: HashMap::new(),
+                goals: Vec::new(),
+                budgets: Vec::new(),
+                recent: Vec::new(),
+                empty: false,
+                steps: [false; 5],
+            };
+            worth(&d, &wf::Card::default(), Period::ThisMonth, false).unwrap().change.to_string()
+        };
+        assert_eq!(text(-1_000, -500), "+5.00 €");
+    }
+
+    #[test]
     fn the_plan_card_adds_up_goals_and_budgets() {
         let today = date!(2026 - 11 - 17);
         let food = Category::new("Food", None, None).unwrap();
@@ -1147,6 +1234,8 @@ mod tests {
             cards: Vec::new(),
             accounts: vec![(giro.clone(), 2_500)],
             worth: vec![(giro.clone(), 2_500)],
+            net: None,
+            net_now: None,
             categories: vec![food.clone(), bakery.clone(), rent.clone(), old.clone()],
             days: Default::default(),
             custom: HashMap::new(),

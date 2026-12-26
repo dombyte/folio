@@ -38,6 +38,8 @@ struct Data {
     categories: Vec<Category>,
     /// What each category goal holds, by goal id.
     saved: HashMap<Uuid, Vec<wf::CategorySum>>,
+    /// Net worth today and its currency, for the goals that follow it.
+    net: Option<(i64, Currency)>,
 }
 
 /// The open form.
@@ -50,7 +52,8 @@ struct Draft {
     start: Date,
     /// The month the date picker shows.
     month: Date,
-    by_category: bool,
+    /// 0 an account, 1 a category, 2 net worth, as the form lists them.
+    by: u8,
     /// The sources offered, and the picked one of each list.
     accounts: Vec<(Uuid, String, Currency)>,
     categories: Vec<(Uuid, String)>,
@@ -60,30 +63,51 @@ struct Draft {
 
 impl Draft {
     fn source(&self) -> Option<GoalSource> {
-        if self.by_category {
-            self.categories.get(self.category).map(|(id, _)| GoalSource::Category(*id))
-        } else {
-            self.accounts.get(self.account).map(|(id, ..)| GoalSource::Account(*id))
+        match self.by {
+            1 => self.categories.get(self.category).map(|(id, _)| GoalSource::Category(*id)),
+            2 => Some(GoalSource::NetWorth),
+            _ => self.accounts.get(self.account).map(|(id, ..)| GoalSource::Account(*id)),
         }
     }
 }
 
+fn form_code(source: GoalSource) -> u8 {
+    match source {
+        GoalSource::Account(_) => 0,
+        GoalSource::Category(_) => 1,
+        GoalSource::NetWorth => 2,
+    }
+}
+
 fn load(workspace: &mut wf::Workspace) -> wf::Result<Data> {
+    let goals = wf::goals(workspace)?;
+    // The figure only where a goal follows it; the form needs its currency either way.
+    let net = if goals.iter().any(|g| g.source == GoalSource::NetWorth) { net_now(workspace)? } else { (0, wf::main_currency(workspace)?) };
     Ok(Data {
-        goals: wf::goals(workspace)?,
+        goals,
         accounts: super::accounts::values(&wf::account_values(workspace, dates::today())?),
         categories: wf::categories(workspace)?,
         saved: wf::goal_savings(workspace)?,
+        net: Some(net),
     })
 }
 
-/// Saved so far, its currency, and the source's name.
+/// Net worth today and its currency.
+pub(super) fn net_now(workspace: &mut wf::Workspace) -> wf::Result<(i64, Currency)> {
+    let today = dates::today();
+    let worth = wf::net_worth(workspace, today, today, None, &[], true)?;
+    Ok((worth.days.last().map_or(0, |d| d.total()), worth.currency))
+}
+
+/// Saved so far, its currency, and the source's name; net worth has none.
 fn progress(data: &Data, goal: &SavingsGoal) -> (i64, Currency, String) {
     let main = figures::main_currency(&data.accounts);
-    let (saved, currency) = figures::saved(goal, &data.accounts, &data.categories, &data.saved, main);
+    let net = data.net.unwrap_or((0, main));
+    let (saved, currency) = figures::saved(goal, &data.accounts, &data.categories, &data.saved, main, net);
     let source = match goal.source {
         GoalSource::Account(id) => data.accounts.iter().find(|(a, _)| a.id == id).map(|(a, _)| a.name.clone()),
         GoalSource::Category(id) => rows::category_names(&data.categories).into_iter().find(|(c, _)| c.id == id).map(|(_, name)| name),
+        GoalSource::NetWorth => None,
     };
     (saved, currency, source.unwrap_or_default())
 }
@@ -99,7 +123,7 @@ fn card(data: &Data, g: &SavingsGoal, today: Date, german: bool) -> Goal {
     Goal {
         id: g.id.to_string().into(),
         name: g.name.as_str().into(),
-        by_category: matches!(g.source, GoalSource::Category(_)),
+        by: i32::from(form_code(g.source)),
         source: source.into(),
         saved: shown(saved),
         target: shown(g.target_cents),
@@ -133,9 +157,10 @@ fn publish_form(state: &State, app: &App) {
     ui.set_category_leads(rows::category_leads(data.categories.iter(), draft.categories.iter().map(|(c, _)| *c)));
     ui.set_account(i32::try_from(draft.account).unwrap_or(0));
     ui.set_category(i32::try_from(draft.category).unwrap_or(0));
-    ui.set_by(i32::from(draft.by_category));
-    let account = draft.accounts.get(draft.account).filter(|_| !draft.by_category).map(|(.., c)| *c);
-    ui.set_currency(format::symbol(&account.unwrap_or_else(|| figures::main_currency(&state.goals.data.accounts))).into());
+    ui.set_by(i32::from(draft.by));
+    let account = draft.accounts.get(draft.account).filter(|_| draft.by == 0).map(|(.., c)| *c);
+    let other = data.net.filter(|_| draft.by == 2).map(|(_, c)| c);
+    ui.set_currency(format::symbol(&account.or(other).unwrap_or_else(|| figures::main_currency(&data.accounts))).into());
     ui.set_date(draft.date.map(|d| format::date(d).into()).unwrap_or_default());
     ui.set_month(dates::month_of(draft.month));
     ui.set_today(dates::key(dates::today()));
@@ -244,7 +269,7 @@ fn open(shared: &Shared, app: &App, id: Option<Uuid>) {
         date,
         start: goal.map_or_else(dates::today, |g| g.start),
         month: date.unwrap_or_else(dates::today),
-        by_category: matches!(source, Some(GoalSource::Category(_))),
+        by: source.map_or(0, form_code),
         account: account.unwrap_or(0),
         category: category.unwrap_or(0),
         accounts,
@@ -318,7 +343,7 @@ pub fn wire(shared: &Shared, app: &App) {
     on!(on_clear_date, |s, app| change(s, &app, |d| d.date = None));
     on!(on_open_start, |s, app| change(s, &app, |d| d.month = d.start));
     on!(on_pick_start, |s, app, key| change(s, &app, |d| d.start = dates::day(key).unwrap_or(d.start)));
-    on!(on_pick_by, |s, app, by| change(s, &app, |d| d.by_category = by == 1));
+    on!(on_pick_by, |s, app, by| change(s, &app, |d| d.by = u8::try_from(by).unwrap_or(0)));
     on!(on_pick_account, |s, app, at| change(s, &app, |d| d.account = usize::try_from(at).unwrap_or(0)));
     on!(on_pick_category, |s, app, at| change(s, &app, |d| d.category = usize::try_from(at).unwrap_or(0)));
     on!(on_save, |s, app| save(s, &app));

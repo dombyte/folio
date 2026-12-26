@@ -274,6 +274,7 @@ pub use entry::{
     delete_entry, edit_account, edit_category, set_account_archived, set_category_archived,
 };
 pub use export::{export_transactions_csv, export_workspace, transaction_lines, write_report_csv};
+pub use folio_core::worth::DayWorth;
 pub use folio_export::archive::{CsvStyle, ReportCell, ReportTable};
 pub use folio_export::cards::Card;
 pub use folio_export::profile::{AppProfile, Settings};
@@ -295,7 +296,10 @@ pub use recurring::{
     subscription_hints, ticked_off,
 };
 pub use undo::{Command, budgets, uncancel_command};
-pub use worth::{FirstValue, Worth, account_values, create_valued_account, edit_valued_account, rates, valuations};
+pub use worth::{
+    FirstValue, NetWorth, Worth, account_values, create_valued_account, edit_valued_account, main_currency, net_worth, rates,
+    set_main_currency, valuations,
+};
 
 /// Deletes an account with all its entries and their attachments after a safety version;
 /// returns the entry count.

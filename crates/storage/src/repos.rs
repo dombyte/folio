@@ -318,6 +318,15 @@ impl EntryRepository for Tx<'_> {
         self.tx.query_row(sql, params![account_id, until.to_julian_day()], |r| r.get(0)).map_err(repo)
     }
 
+    fn account_days(&mut self, until: Date) -> RepoResult<Vec<(Uuid, Date, i64)>> {
+        self.all(
+            "SELECT account_id, date, SUM(quantity) FROM line WHERE account_id IS NOT NULL AND date <= ?1
+             GROUP BY account_id, date ORDER BY account_id, date",
+            [until.to_julian_day()],
+            |r| Ok((parse(r, 0)?, parse_date(r, 1)?, r.get(2)?)),
+        )
+    }
+
     fn delete_entry(&mut self, id: Uuid) -> RepoResult<()> {
         self.delete("line", "entry_id", id)?;
         self.delete("entry", "id", id)
@@ -427,7 +436,7 @@ impl GoalRepository for Tx<'_> {
             let source = match (parse_opt(r, 4)?, parse_opt(r, 5)?) {
                 (Some(a), _) => GoalSource::Account(a),
                 (None, Some(c)) => GoalSource::Category(c),
-                (None, None) => return Err(rusqlite::Error::InvalidColumnType(4, "source".into(), Type::Null)),
+                (None, None) => GoalSource::NetWorth,
             };
             let start = parse_date(r, 6)?;
             Ok(SavingsGoal { id: parse(r, 0)?, name: r.get(1)?, target_cents: r.get(2)?, target_date: date, source, start })
@@ -443,6 +452,7 @@ impl GoalRepository for Tx<'_> {
         let (account, category) = match g.source {
             GoalSource::Account(a) => (Some(a), None),
             GoalSource::Category(c) => (None, Some(c)),
+            GoalSource::NetWorth => (None, None),
         };
         self.exec(
                 "INSERT INTO savings_goal (id, name, target_cents, target_date, account_id, category_id, start_date)

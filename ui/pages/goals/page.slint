@@ -4,8 +4,8 @@ import { Goals, GoalsState, GoalDialog, Goal } from "state.slint";
 component Tile inherits GoalCard {
     in property <Goal> goal;
     title: goal.name;
-    source: goal.source;
-    source-icon: goal.by-category ? Icons.tag : Icons.accounts;
+    source: goal.by == 2 ? @tr("Net worth") : goal.source;
+    source-icon: goal.by == 2 ? Icons.reports : goal.by == 1 ? Icons.tag : Icons.accounts;
     saved: goal.saved;
     of: @tr("of {}", goal.target);
     done: goal.done;
@@ -98,7 +98,7 @@ export component GoalForm inherits FormDialog {
         label: @tr("Track progress from");
         Segmented {
             label: @tr("Track progress from");
-            options: [@tr("Account"), @tr("Category")];
+            options: [@tr("Account"), @tr("Category"), @tr("Net worth")];
             current: Goals.by;
             picked(index) => { Goals.pick-by(index); }
         }
@@ -133,7 +133,7 @@ export component GoalForm inherits FormDialog {
         }
     }
     Caption {
-        text: Goals.by == 0 ? @tr("Progress is the account’s balance.")
+        text: Goals.by == 2 ? @tr("Progress is your net worth.") : Goals.by == 0 ? @tr("Progress is the account’s balance.")
             : @tr("Income in this category adds to the goal; spending from it takes it back out.");
         wrap: word-wrap;
         min-width: 0;

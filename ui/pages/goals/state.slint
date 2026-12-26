@@ -11,7 +11,8 @@ export enum GoalDialog { none, form, delete }
 export struct Goal {
     id: string,
     name: string,
-    by-category: bool,
+    // Where the progress comes from: 0 an account, 1 a category, 2 net worth.
+    by: int,
     source: string,
     saved: string,
     target: string,

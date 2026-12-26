@@ -6,21 +6,34 @@ import { PeriodNames } from "../shared/periods.slint";
 
 export enum OverviewState { loading, ready, failed }
 
-// `kind`: 0 checking, 1 credit card, 2 savings, 3 cash.
+// `kind`: as `kind_code` numbers the account types.
 export struct OverviewTile { id: string, name: string, kind: int, amount: string, negative: bool }
+
+// `kind`: 0 cash and accounts, 1 investments, 2 assets.
+export struct OverviewOwn { kind: int, amount: string, share: string, color: color }
+
+export struct OverviewDated { name: string, date: string }
 
 export struct OverviewWorth {
     amount: string,
-    // Income less expenses of the period; `tone` 0 plain, 1 positive, 2 negative.
+    // Over the period; `tone` 0 plain, 1 positive, 2 negative.
     change: string,
     tone: int,
     accounts: int,
-    // The balance day by day.
+    // Net worth day by day.
     plot: LinePlot,
-    // The accounts of this currency.
-    tiles: [OverviewTile],
+    // What is owned on its last day, by `OverviewOwn`, and as slices of a ring.
+    owned: string,
+    owns: [OverviewOwn],
+    slices: [Slice],
+    // Zero or negative, and as a share of what is owned; empty without debts.
+    debts: string,
+    debt-share: string,
+    // Currencies left out for want of a rate, and old rates and values the figure rests on.
+    missing: [string],
+    old-rates: [OverviewDated],
+    old-values: [OverviewDated],
 }
-
 
 // `change`: percent against the stretch before, empty without one.
 export struct OverviewKpi { value: string, change: string, good: bool, plot: LinePlot }

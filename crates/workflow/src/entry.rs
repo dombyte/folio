@@ -679,6 +679,13 @@ pub(crate) mod tests {
         fn amount_until(&mut self, account_id: Uuid, until: Date) -> RepoResult<i64> {
             Ok(self.rows().iter().filter(|b| b.account_id == account_id && b.date <= until).map(|b| b.amount_cents).sum())
         }
+        fn account_days(&mut self, until: Date) -> RepoResult<Vec<(Uuid, Date, i64)>> {
+            let mut days = std::collections::BTreeMap::new();
+            for b in self.rows().iter().filter(|b| b.date <= until) {
+                *days.entry((b.account_id, b.date)).or_insert(0) += b.amount_cents;
+            }
+            Ok(days.into_iter().map(|((account, date), cents)| (account, date, cents)).collect())
+        }
         fn delete_entry(&mut self, id: Uuid) -> RepoResult<()> {
             // Mirrors the foreign keys on attachment, cancels and replaces.
             if self.attachments.iter().any(|a| a.entry_id == id)

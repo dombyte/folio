@@ -2553,15 +2553,6 @@ msgstr "Höchste Ausgaben im {0} ({1}), niedrigste im {2} ({3})."
 msgid "Largest category: {0} with {1} % of expenses."
 msgstr "Größte Kategorie: {0} mit {1} % der Ausgaben."
 
-msgid "Total in accounts grew by {0} to {1}."
-msgstr "Die Summe der Konten ist um {0} auf {1} gestiegen."
-
-msgid "Total in accounts fell by {0} to {1}."
-msgstr "Die Summe der Konten ist um {0} auf {1} gesunken."
-
-msgid "Total in accounts stayed at {}."
-msgstr "Die Summe der Konten ist bei {} geblieben."
-
 msgid "Year by year"
 msgstr "Jahr für Jahr"
 
@@ -3042,3 +3033,46 @@ msgstr "Kurs bearbeiten"
 
 msgid "1 {} in €"
 msgstr "1 {} in €"
+
+msgid "Cash and accounts"
+msgstr "Konten und Bargeld"
+
+msgctxt "owned"
+msgid "Assets"
+msgstr "Sachwerte"
+
+msgid "What you own"
+msgstr "Was du besitzt"
+
+msgid "owned"
+msgstr "Besitz"
+
+msgid "Debts as a share of what you own."
+msgstr "Schulden im Verhältnis zu deinem Besitz."
+
+msgid "The rate for {0} is from {1}."
+msgstr "Der Kurs für {0} ist vom {1}."
+
+msgid "The value of {0} is from {1}."
+msgstr "Der Wert von {0} ist vom {1}."
+
+msgid "Net worth grew by {0} to {1}."
+msgstr "Das Nettovermögen ist um {0} auf {1} gestiegen."
+
+msgid "Net worth fell by {0} to {1}."
+msgstr "Das Nettovermögen ist um {0} auf {1} gesunken."
+
+msgid "Net worth stayed at {}."
+msgstr "Das Nettovermögen blieb bei {}."
+
+msgid "Progress is your net worth."
+msgstr "Der Fortschritt ist dein Nettovermögen."
+
+msgid "Main currency"
+msgstr "Hauptwährung"
+
+msgid "Net worth is shown in it."
+msgstr "Das Nettovermögen wird darin angezeigt."
+
+msgid "Net worth leaves out {}: there is no exchange rate."
+msgstr "Im Nettovermögen fehlt {}: Es gibt keinen Wechselkurs."

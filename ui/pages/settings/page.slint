@@ -358,7 +358,7 @@ export component SettingsPage inherits VerticalLayout {
             }
             if Settings.section == SettingsSection.appearance: Appearance { narrow: root.narrow; }
             if Settings.section == SettingsSection.workspace: WorkspaceSection { narrow: root.narrow; }
-            if Settings.section == SettingsSection.currencies: RatesSection { }
+            if Settings.section == SettingsSection.currencies: RatesSection { narrow: root.narrow; }
             if Settings.section == SettingsSection.backups: Backups { narrow: root.narrow; }
             if Settings.section == SettingsSection.export: Export { narrow: root.narrow; }
             if Settings.section == SettingsSection.shortcuts: Shortcuts { }

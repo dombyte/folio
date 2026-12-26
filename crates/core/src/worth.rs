@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use time::Date;
 use uuid::Uuid;
 
-use crate::{Currency, DomainError, MAX_CENTS};
+use crate::{AccountKind, Currency, DomainError, MAX_CENTS};
 
 /// One euro in the fixed-point unit of [`Rate::per_eur`].
 pub const RATE_ONE: i64 = 100_000_000;
@@ -95,6 +95,102 @@ pub fn convert(cents: i64, from: i64, to: i64) -> Option<i64> {
     i64::try_from(divide(i128::from(cents).checked_mul(i128::from(to))?, i128::from(from))).ok()
 }
 
+/// The units per euro of `currency` on `day`, by the last rate up to then, and the day of that rate.
+pub fn rate_on(rates: &[Rate], currency: Currency, day: Date) -> Option<(i64, Date)> {
+    if currency == Currency::EUR {
+        return Some((RATE_ONE, day));
+    }
+    let last = rates.iter().filter(|r| r.currency == currency && r.date <= day).max_by_key(|r| r.date);
+    last.map(|r| (r.per_eur, r.date))
+}
+
+/// One account as net worth counts it.
+#[derive(Debug, Clone)]
+pub struct Holding {
+    pub kind: AccountKind,
+    pub currency: Currency,
+    pub rate_bp: Option<i32>,
+    pub opening: i64,
+    /// What moved on each day with entries, oldest first.
+    pub moves: Vec<(Date, i64)>,
+    /// What is dated after the last day asked for and still counts on it, after any value of that day.
+    pub ahead: i64,
+    /// The values entered for an investment or asset, oldest first.
+    pub values: Vec<Valuation>,
+}
+
+/// What was owned and owed at the end of a day, in one currency. `debts` is zero or negative.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DayWorth {
+    pub date: Date,
+    pub cash: i64,
+    pub investments: i64,
+    pub assets: i64,
+    pub debts: i64,
+}
+
+impl DayWorth {
+    pub fn total(&self) -> i64 {
+        [self.cash, self.investments, self.assets, self.debts].into_iter().fold(0, i64::saturating_add)
+    }
+}
+
+/// Each day from `from` to `to` in `main`. An account counts where its sign and type put it: below zero is
+/// a debt. One without a rate for a day is left out of it; those left out on `to` are named.
+pub fn series(holdings: &[Holding], rates: &[Rate], main: Currency, from: Date, to: Date) -> (Vec<DayWorth>, Vec<Currency>) {
+    // What had moved up to and including each day of `moves`.
+    let sums: Vec<Vec<i64>> = holdings
+        .iter()
+        .map(|h| {
+            h.moves
+                .iter()
+                .scan(0i64, |sum, m| {
+                    *sum = sum.saturating_add(m.1);
+                    Some(*sum)
+                })
+                .collect()
+        })
+        .collect();
+    let mut days = Vec::new();
+    let mut missing = Vec::new();
+    let mut date = from;
+    while date <= to {
+        let mut day = DayWorth { date, cash: 0, investments: 0, assets: 0, debts: 0 };
+        for (h, sums) in holdings.iter().zip(&sums) {
+            let upto = |d: Date| h.moves.partition_point(|m| m.0 <= d).checked_sub(1).map_or(0, |i| sums[i]);
+            let ahead = if date == to { h.ahead } else { 0 };
+            let moved = upto(date).saturating_add(ahead);
+            let last = h.values.partition_point(|v| v.date <= date).checked_sub(1).map(|i| &h.values[i]);
+            let last = last.filter(|_| h.kind.is_valued());
+            let since = last.map_or(0, |v| moved.saturating_sub(upto(v.date)));
+            let mut cents = value(last, h.rate_bp, since, h.opening.saturating_add(moved), date);
+            if h.currency != main {
+                let rates_of = (rate_on(rates, h.currency, date), rate_on(rates, main, date));
+                match rates_of {
+                    (Some((from, _)), Some((to, _))) => cents = convert(cents, from, to).unwrap_or(0),
+                    _ => {
+                        if date == to && !missing.contains(&h.currency) {
+                            missing.push(h.currency);
+                        }
+                        continue;
+                    }
+                }
+            }
+            let side = match h.kind {
+                _ if cents < 0 => &mut day.debts,
+                AccountKind::Investment => &mut day.investments,
+                AccountKind::Asset => &mut day.assets,
+                _ => &mut day.cash,
+            };
+            *side = side.saturating_add(cents);
+        }
+        days.push(day);
+        let Some(next) = date.next_day() else { break };
+        date = next;
+    }
+    (days, missing)
+}
+
 #[cfg(test)]
 mod tests {
     use time::macros::date;
@@ -127,5 +223,32 @@ mod tests {
         assert_eq!(convert(1, 0, eur), None);
         let rate = Rate { currency: Currency::EUR, date: date!(2026 - 01 - 01), per_eur: eur, by_hand: true };
         assert_eq!(rate.check(), Err(DomainError::InvalidRate));
+    }
+
+    #[test]
+    fn net_worth_follows_values_entries_and_rates_day_by_day() {
+        let usd: Currency = "USD".parse().unwrap();
+        let day = |d: u8| date!(2026 - 01 - 01).replace_day(d).unwrap();
+        let holding = |kind, currency, opening, moves: &[(u8, i64)], values: &[(u8, i64)]| Holding {
+            kind,
+            currency,
+            rate_bp: None,
+            opening,
+            moves: moves.iter().map(|(d, c)| (day(*d), *c)).collect(),
+            ahead: 0,
+            values: values.iter().map(|(d, c)| Valuation::new(Uuid::nil(), day(*d), *c).unwrap()).collect(),
+        };
+        let holdings = [
+            holding(AccountKind::Checking, Currency::EUR, 1_000, &[(2, -1_500)], &[]),
+            // Valued on the 2nd; what moved that day is in the value, what moved later is added.
+            holding(AccountKind::Investment, Currency::EUR, 100, &[(2, 50), (3, 10)], &[(2, 700)]),
+            holding(AccountKind::Cash, usd, 200, &[], &[]),
+        ];
+        let rates = [Rate { currency: usd, date: day(2), per_eur: 2 * RATE_ONE, by_hand: true }];
+        let (days, missing) = series(&holdings, &rates, Currency::EUR, day(1), day(3));
+        let sides: Vec<_> = days.iter().map(|d| (d.cash, d.investments, d.debts, d.total())).collect();
+        assert_eq!(sides, [(1_000, 100, 0, 1_100), (100, 700, -500, 300), (100, 710, -500, 310)]);
+        assert!(missing.is_empty(), "the first day had no rate, the last one has");
+        assert_eq!(series(&holdings, &[], Currency::EUR, day(3), day(3)).1, [usd]);
     }
 }

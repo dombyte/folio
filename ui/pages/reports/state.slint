@@ -107,6 +107,8 @@ export global Reports {
     in property <int> from;
     in property <int> to;
     in property <string> balance;
+    // The currencies it leaves out for want of a rate; empty with none.
+    in property <string> missing;
 
     callback shown();
     callback pick-period(int);

@@ -137,6 +137,7 @@ fn validate(d: &WorkspaceData) -> Result<()> {
         let known = match g.source {
             folio_core::GoalSource::Account(id) => accounts.contains_key(&id),
             folio_core::GoalSource::Category(id) => category(id),
+            folio_core::GoalSource::NetWorth => true,
         };
         folio_core::SavingsGoal::new(g.id, &g.name, g.target_cents, g.target_date, g.source, g.start)?;
         if !known {
@@ -408,6 +409,9 @@ mod tests {
             folio_core::GoalSource::Category(food),
             date!(2026 - 01 - 01),
         );
+        crate::save_goal(&mut v, goal.unwrap()).unwrap();
+        let worth = folio_core::GoalSource::NetWorth;
+        let goal = folio_core::SavingsGoal::new(uuid::Uuid::now_v7(), "Million", 100, None, worth, date!(2026 - 01 - 01));
         crate::save_goal(&mut v, goal.unwrap()).unwrap();
         crate::save_recurring(
             &mut v,
