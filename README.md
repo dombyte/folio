@@ -610,6 +610,8 @@ contain accounts or transactions. Use it to copy these items to a different work
 
 When the workspace has a category or a bank profile with the same name, Folio does not change it.
 
+A newer Folio reads the profiles of an older one. Folio 0.1.0 does not read newer profiles.
+
 ## 14. Versions and backups
 
 ### 14.1 Local versions

@@ -16,7 +16,8 @@ use crate::Error;
 use crate::cards::Card;
 
 const FORMAT: &str = "folio-app-profile";
-const VERSION: u32 = 1;
+/// 2 since card 8 is a standard card: Folio 0.1.0 would take it for one of the user's own.
+const VERSION: u32 = 2;
 /// Real profiles are a few KB; anything far larger is not one.
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
 
@@ -144,7 +145,7 @@ pub fn read_app_profile(path: &Path) -> Result<AppProfile, Error> {
         return Err(Error::Damaged);
     }
     let profile: AppProfile = serde_json::from_slice(&bytes).map_err(Error::Json)?;
-    if profile.format != FORMAT || profile.version != VERSION {
+    if profile.format != FORMAT || !(1..=VERSION).contains(&profile.version) {
         return Err(Error::Damaged);
     }
     Ok(profile)
@@ -174,7 +175,10 @@ mod tests {
         assert_eq!(read_app_profile(&path).unwrap(), profile);
         assert!(!std::fs::read_to_string(&path).unwrap().contains("bank_profiles"), "absent parts are left out");
 
-        std::fs::write(&path, br#"{"format":"folio-app-profile","version":2}"#).unwrap();
+        // One of an earlier version is still read.
+        std::fs::write(&path, br#"{"format":"folio-app-profile","version":1}"#).unwrap();
+        assert!(read_app_profile(&path).is_ok());
+        std::fs::write(&path, br#"{"format":"folio-app-profile","version":3}"#).unwrap();
         assert_matches!(read_app_profile(&path), Err(Error::Damaged));
         std::fs::write(&path, br#"{"format":"other","version":1}"#).unwrap();
         assert_matches!(read_app_profile(&path), Err(Error::Damaged));
