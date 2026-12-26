@@ -25,6 +25,29 @@ export global Rates {
     in property <int> selected;
     in property <bool> valid;
 
+    // Downloading: 0 off, 1 Frankfurter, 2 a custom address.
+    in property <int> source;
+    in-out property <string> server;
+    in-out property <string> url;
+    in-out property <string> dates-path;
+    in-out property <string> rates-path;
+    // When rates were last downloaded; empty for never.
+    in property <string> checked;
+    in property <bool> busy;
+    // What a test found: 0 nothing to say, 1 a rate, 2 bad address, 3 no connection, 4 refused with
+    // `test-status`, 5 too large, 6 no rates in the answer.
+    in-out property <int> test;
+    in property <int> test-status;
+    in property <string> test-currency;
+    in property <string> test-value;
+    in property <string> test-date;
+    callback pick-source(int);
+    callback typed-server(string);
+    callback typed-url(string);
+    callback typed-dates(string);
+    callback typed-rates(string);
+    callback run-test();
+    callback update();
     callback shown();
     callback add();
     callback edit(int);

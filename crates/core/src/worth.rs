@@ -151,12 +151,27 @@ pub fn series(holdings: &[Holding], rates: &[Rate], main: Currency, from: Date, 
                 .collect()
         })
         .collect();
+    // By currency and day, so that a day's rate is found by halving: years of daily rates are a lot.
+    let mut sorted = rates.to_vec();
+    sorted.sort_by(|a, b| a.currency.as_str().cmp(b.currency.as_str()).then(a.date.cmp(&b.date)));
+    let listed = |currency: Currency| {
+        let start = sorted.partition_point(|r| r.currency.as_str() < currency.as_str());
+        &sorted[start..start + sorted[start..].partition_point(|r| r.currency == currency)]
+    };
+    let lists: Vec<&[Rate]> = holdings.iter().map(|h| listed(h.currency)).collect();
+    let of_main = listed(main);
+    let on = |list: &[Rate], currency: Currency, day: Date| {
+        if currency == Currency::EUR {
+            return Some(RATE_ONE);
+        }
+        list.partition_point(|r| r.date <= day).checked_sub(1).map(|i| list[i].per_eur)
+    };
     let mut days = Vec::new();
     let mut missing = Vec::new();
     let mut date = from;
     while date <= to {
         let mut day = DayWorth { date, cash: 0, investments: 0, assets: 0, debts: 0 };
-        for (h, sums) in holdings.iter().zip(&sums) {
+        for ((h, sums), list) in holdings.iter().zip(&sums).zip(&lists) {
             let upto = |d: Date| h.moves.partition_point(|m| m.0 <= d).checked_sub(1).map_or(0, |i| sums[i]);
             let ahead = if date == to { h.ahead } else { 0 };
             let moved = upto(date).saturating_add(ahead);
@@ -165,9 +180,8 @@ pub fn series(holdings: &[Holding], rates: &[Rate], main: Currency, from: Date, 
             let since = last.map_or(0, |v| moved.saturating_sub(upto(v.date)));
             let mut cents = value(last, h.rate_bp, since, h.opening.saturating_add(moved), date);
             if h.currency != main {
-                let rates_of = (rate_on(rates, h.currency, date), rate_on(rates, main, date));
-                match rates_of {
-                    (Some((from, _)), Some((to, _))) => cents = convert(cents, from, to).unwrap_or(0),
+                match (on(list, h.currency, date), on(of_main, main, date)) {
+                    (Some(from), Some(to)) => cents = convert(cents, from, to).unwrap_or(0),
                     _ => {
                         if date == to && !missing.contains(&h.currency) {
                             missing.push(h.currency);

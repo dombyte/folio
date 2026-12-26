@@ -12,10 +12,11 @@ contradict it and do not quietly extend it; when in doubt, stop and ask.
 | `crates/fs`    | `folio-fs`    | Atomic file writes, hex names and content hashes                                           | –                        |
 | `crates/storage`  | `folio-storage`  | All SQL (SQLite with `cksumvfs`), schema, blob store, versions with retention, integrity check, port impls | core, fs              |
 | `crates/importer` | `folio-importer` | CSV decoding by bank profile, rule engine (first match wins), duplicate candidates. No I/O | core, fs                 |
+| `crates/quotes`   | `folio-quotes`   | Downloads exchange rates, off unless the user turns it on: the only crate that goes online | core |
 | `crates/export`   | `folio-export`   | Plain ZIP export, app profile JSON, CSV. Formats only | core, fs              |
 | `crates/workflow` | `folio-workflow` | Actions and queries: everything the UI can do or read; owns every transaction boundary; serial job schedule (`jobs::JobRunner`)     | core, fs, storage, importer, export |
 | `crates/ui`       | `folio-ui`       | The compiled Slint UI: generated code only, plus the design rules and headless UI tests | –                        |
-| `crates/app`      | `folio`          | Thin shell of the Slint desktop app (`folio`): startup, view models, jobs to UI, files, preferences | core, ui, workflow |
+| `crates/app`      | `folio`          | Thin shell of the Slint desktop app (`folio`): startup, view models, jobs to UI, files, preferences | core, ui, workflow, quotes |
 
 The UI itself is Slint markup in `ui/`, compiled by `folio-ui`. Only `folio-ui` and `folio` depend on Slint.
 
@@ -25,6 +26,8 @@ Package names carry a `folio-` prefix because a crate named `core` would shadow 
 flowchart TD
   app --> ui
   app --> workflow
+  app --> quotes
+  quotes --> core
   app --> core
   workflow --> storage
   workflow --> export
@@ -70,7 +73,7 @@ flowchart TD
 - Actions that change or read data are ready for a later server: one named function and one transaction
   each, plain data in and out (no connections, paths or SQL; attachments as content), input checked inside,
   errors as codes, and a result that says what changed. Opening, creating, exporting and importing take the
-  paths the user picked. No server, users or network code now.
+  paths the user picked. No server or users now; the only network code is `quotes`.
 - Amounts are integers in the smallest unit with checked arithmetic, never `f64`. IDs are UUIDv7. Timestamps are
   UTC RFC 3339 and dates are `YYYY-MM-DD`.
 - The import key sits on the account line. It has a normal index and is **not** unique. It is computed
@@ -102,7 +105,10 @@ flowchart TD
 - The viewer's private temp folder is deleted when the workspace closes and on exit.
 - Folio works fully offline. Network access is only for optional features the user turns on, off by default. No
   telemetry, analytics or crash reports to third parties. Workspace data leaves the computer only when the user exports
-  it. The network bans in `deny.toml` stay until the first online feature.
+  it. The one online feature is the download of exchange rates (`folio-quotes`): it sends currency codes and
+  dates, never amounts; choice and address are preferences of the device, never part of a workspace, export or
+  app profile; no error or log holds the address, which may hold a key. It runs on a thread of its own, not on
+  the job worker, and only its result is stored through a job. `deny.toml` allows `ureq` for that crate only.
 - A new dependency needs the maintainer's approval and a license that
   `deny.toml` allows; the approved ones are listed in the root `Cargo.toml` and the crate manifests.
   `zip` is limited to deflate. Font: Plus Jakarta Sans, vendored under `ui/assets/fonts`
@@ -265,7 +271,7 @@ menu" in the settings, the tar.gz has none.
   the maintainer or a dependency bot are exempt.
 - Commit subjects (MUST) use the format `<type>(<scope>)!: <imperative lowercase subject>`. The changelog is built from the subjects.
 - Allowed types: `feat`, `fix`, `perf`, `refactor`, `docs`, `chore`, `build`, `ci`, `test`, `style`. Use `<type>(deps)` for dependency bumps.
-- Allowed scopes: one per crate (`core`, `fs`, `storage`, `workflow`, `export`, `importer`, `app`), plus `ui`, `deps`, `ci`, `docs`, `release`.
+- Allowed scopes: one per crate (`core`, `fs`, `storage`, `workflow`, `export`, `importer`, `quotes`, `app`), plus `ui`, `deps`, `ci`, `docs`, `release`.
 - Add `!` when the change breaks upgrading users. Examples: a schema migration that cannot be reversed, a changed export file format, changed runtime requirements. A footer alone is not enough.
 
 ```

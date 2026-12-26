@@ -258,6 +258,36 @@ pub fn net_worth<U: UnitOfWork>(
     })
 }
 
+/// The currencies whose rates net worth needs, each with the day to download from: its last downloaded rate,
+/// or else, and with `history`, far enough back for the longest report. Euro needs none.
+// shortcut: six years; earlier days of an older workspace leave the currency out until entered by hand.
+pub fn wanted_rates<U: UnitOfWork>(uow: &mut U, today: Date, history: bool) -> Result<Vec<(Currency, Date)>> {
+    uow.transaction(|tx| {
+        let accounts = tx.accounts()?;
+        let main = main_of(tx, &accounts)?;
+        let mut wanted: Vec<Currency> = accounts.iter().filter(|a| !a.archived).map(|a| a.currency).chain([main]).collect();
+        wanted.sort_by(|a, b| a.as_str().cmp(b.as_str()));
+        wanted.dedup();
+        wanted.retain(|c| *c != Currency::EUR);
+        let rates = tx.rates()?;
+        let far = today.replace_year(today.year() - 6).unwrap_or(today - time::Duration::days(6 * 365));
+        let from = |c| rates.iter().filter(|r| r.currency == c && !r.by_hand && r.date <= today).map(|r| r.date).max();
+        Ok(wanted.into_iter().map(|c| (c, from(c).filter(|_| !history).unwrap_or(far))).collect())
+    })
+}
+
+/// Stores downloaded rates, all or none. One entered by hand for the same day stays.
+pub fn save_downloaded_rates<U: UnitOfWork>(uow: &mut U, rates: &[(Currency, Date, i64)]) -> Result<()> {
+    uow.transaction(|tx| {
+        for &(currency, date, per_eur) in rates {
+            let rate = Rate { currency, date, per_eur, by_hand: false };
+            rate.check()?;
+            tx.save_rate(&rate)?;
+        }
+        Ok(())
+    })
+}
+
 /// All exchange rates, by currency and then date.
 pub fn rates<U: UnitOfWork>(uow: &mut U) -> Result<Vec<Rate>> {
     uow.transaction(|tx| Ok(tx.rates()?))
@@ -402,6 +432,25 @@ mod tests {
         assert_eq!(main_currency(&mut m).unwrap(), usd);
         // Giro 900, the car 900 and the dollars, at two to the euro.
         assert_eq!(net_worth(&mut m, now, now, None, &[], false).unwrap().days[0].total(), 3_900);
+    }
+
+    #[test]
+    fn downloads_cover_the_currencies_in_use_and_keep_what_was_typed() {
+        let mut m = Mem::default();
+        let (usd, chf): (Currency, Currency) = ("USD".parse().unwrap(), "CHF".parse().unwrap());
+        let (day, today) = (date!(2026 - 05 - 01), date!(2026 - 06 - 01));
+        create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        create_account(&mut m, "Dollars", AccountKind::Cash, usd, 0, None).unwrap();
+        assert_eq!(wanted_rates(&mut m, today, false).unwrap(), [(usd, date!(2020 - 06 - 01))]);
+        set_main_currency(&mut m, chf).unwrap();
+        Command::Rate { currency: usd, date: day, rate: Some((5, true)) }.run(&mut m).unwrap();
+        save_downloaded_rates(&mut m, &[(usd, day, 9), (chf, day, 7)]).unwrap();
+        let kept: Vec<_> = rates(&mut m).unwrap().iter().map(|r| (r.currency, r.per_eur, r.by_hand)).collect();
+        assert!(kept.contains(&(usd, 5, true)) && kept.contains(&(chf, 7, false)) && kept.len() == 2, "{kept:?}");
+        assert_eq!(wanted_rates(&mut m, today, false).unwrap(), [(chf, day), (usd, date!(2020 - 06 - 01))]);
+        let far = date!(2020 - 06 - 01);
+        assert_eq!(wanted_rates(&mut m, today, true).unwrap(), [(chf, far), (usd, far)], "asked for: all of it again");
+        assert!(save_downloaded_rates(&mut m, &[(usd, day, 0)]).is_err());
     }
 
     #[test]

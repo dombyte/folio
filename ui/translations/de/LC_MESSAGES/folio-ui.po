@@ -126,8 +126,8 @@ msgstr "Letzte Version wiederherstellen"
 msgid "Stays on your computer"
 msgstr "Deine Daten bleiben lokal"
 
-msgid "No account, no cloud, no network connection."
-msgstr "Kein Konto, keine Cloud, keine Netzwerkverbindung."
+msgid "No account, no cloud. Offline unless you download exchange rates."
+msgstr "Kein Konto, keine Cloud. Offline, solange du keine Wechselkurse lädst."
 
 msgid "Automatic versions and backups"
 msgstr "Automatische Versionen und Sicherungen"
@@ -1346,8 +1346,8 @@ msgstr "Dialog schließen"
 msgid "Esc"
 msgstr "Esc"
 
-msgid "Version {} · Local, no network."
-msgstr "Version {} · Lokal, ohne Netzwerk."
+msgid "Version {} · Local, offline by default."
+msgstr "Version {} · Lokal, ab Werk offline."
 
 msgid "Folio is licensed under the Apache License 2.0 and comes without any warranty. It builds on {} open-source components by other authors."
 msgstr "Folio steht unter der Apache License 2.0 und wird ohne Gewährleistung bereitgestellt. Es verwendet {} Open-Source-Komponenten von Drittanbietern."
@@ -3076,3 +3076,69 @@ msgstr "Das Nettovermögen wird darin angezeigt."
 
 msgid "Net worth leaves out {}: there is no exchange rate."
 msgstr "Im Nettovermögen fehlt {}: Es gibt keinen Wechselkurs."
+
+msgid "Download exchange rates"
+msgstr "Wechselkurse herunterladen"
+
+msgid "Sends your IP address, the currencies and dates. Never amounts."
+msgstr "Gesendet werden deine IP-Adresse, die Währungen und Tage. Nie Beträge."
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Custom"
+msgstr "Eigene Quelle"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "You can use your own Frankfurter server."
+msgstr "Du kannst einen eigenen Frankfurter-Server verwenden."
+
+msgid "Path to the dates"
+msgstr "Pfad zu den Tagen"
+
+msgid "Path to the rates"
+msgstr "Pfad zu den Kursen"
+
+msgid "A rate is what 1 {0} is worth in {1}."
+msgstr "Ein Kurs gibt an, wie viel 1 {0} in {1} wert ist."
+
+msgid "Not updated yet"
+msgstr "Noch nicht aktualisiert"
+
+msgid "Last update: {}"
+msgstr "Zuletzt aktualisiert: {}"
+
+msgid "At most once a day, when a workspace opens."
+msgstr "Höchstens einmal am Tag, beim Öffnen eines Arbeitsbereichs."
+
+msgid "Test"
+msgstr "Testen"
+
+msgid "Update now"
+msgstr "Jetzt aktualisieren"
+
+msgid "Test worked: 1 {0} = {1} € ({2})."
+msgstr "Test erfolgreich: 1 {0} = {1} € ({2})."
+
+msgid "The address must start with https:// or http://."
+msgstr "Die Adresse muss mit https:// oder http:// beginnen."
+
+msgid "The server could not be reached."
+msgstr "Der Server ist nicht erreichbar."
+
+msgid "The server answered with error {}."
+msgstr "Der Server hat mit Fehler {} geantwortet."
+
+msgid "The answer is too large."
+msgstr "Die Antwort ist zu groß."
+
+msgid "The answer has no rates where they were expected."
+msgstr "Die Antwort enthält keine Kurse an der erwarteten Stelle."
+
+msgid "Exchange rates updated."
+msgstr "Wechselkurse aktualisiert."
+
+msgid "Exchange rates could not be downloaded. Try “Test” in the settings."
+msgstr "Die Wechselkurse konnten nicht geladen werden. Probiere „Testen“ in den Einstellungen."

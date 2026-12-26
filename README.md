@@ -2,7 +2,7 @@
 
 Folio is a personal finance manager for the desktop. It keeps your accounts, transactions,
 budgets and receipts on your computer, not encrypted. Folio has no user account and
-no cloud storage, and it does not connect to a network.
+no cloud storage, and it does not connect to a network unless you turn on the download of exchange rates.
 
 Folio operates on Linux, macOS and Windows. The user interface is in English and in German.
 
@@ -192,7 +192,7 @@ an expense.
 **Value over time:** click an investment or an asset to see what it was worth and to add a value.
 You can change or delete each value.
 
-**Exchange rates:** go to **Settings**, then **Currencies and rates**, and click **Add rate**.
+**Exchange rates:** see 6.3.
 
 ### 6.2 Edit, archive or delete an account
 
@@ -212,6 +212,29 @@ To delete an account:
 1. In the menu of the account, click **Delete**.
 2. Type the name of the account.
 3. Click **Delete permanently**.
+
+### 6.3 Exchange rates
+
+Go to **Settings**, then **Currencies and rates**.
+
+To enter a rate, click **Add rate**. A rate that you enter stays: a download does not overwrite it.
+
+To download rates, below **Download exchange rates** select **Frankfurter** or **Custom**. The
+download is **Off** until you select one.
+
+- **Frankfurter**: a free service with the rates of central banks. You can type the address of your own
+  Frankfurter server.
+- **Custom**: type the address of a service. Folio replaces `{base}` with `EUR`, `{quote}` with a currency
+  code, and `{from}` and `{to}` with dates (`2026-01-31`). The answer must be JSON. Type where it has the
+  dates and the rates, for example `data[*].date` and `data[*].rate`. A rate is what 1 `{base}` is worth
+  in `{quote}`.
+
+Click **Test** to see if the download works. Folio downloads at most once a day, when a workspace opens,
+and when you click **Update now**. It downloads only the currencies that your accounts use. Folio downloads only the days that are new. The first time, and after you change the source, it also
+downloads the last six years: from Frankfurter one rate a month for the time more than 90 days ago.
+
+These settings apply to this computer only. They are not part of a workspace, an export or an app profile.
+The list of rates shows the rates that you entered and the newest downloaded rate of each currency.
 
 ## 7. Categories
 
@@ -652,8 +675,10 @@ The new workspace has no second location. Set one again.
 
 ## 16. Data protection
 
-Folio keeps your data in a workspace folder on your computer. Folio has no user account, no server
-and no network code. Folio sends no data.
+Folio keeps your data in a workspace folder on your computer. Folio has no user account and no server.
+
+Folio sends no data, unless you turn on the download of exchange rates (6.3). Then the rate server gets
+your IP address, the currency codes and the dates. It never gets amounts, names or transactions.
 
 Folio does not encrypt your data. The file permissions of your system and disk encryption protect
 it. A person or a program that can read the folder can read the data.

@@ -10,6 +10,7 @@ license.workspace = true
 [dependencies]
 directories.workspace = true
 folio-core.workspace = true
+folio-quotes.workspace = true
 folio-ui.workspace = true
 folio-workflow.workspace = true
 harfrust.workspace = true

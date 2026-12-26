@@ -1904,7 +1904,8 @@ async fn start_screens(dir: PathBuf) {
     press(&app, "Close workspace");
 
     // Plural forms of the bundled German translation.
-    let day = |days: u64| prefs::Recent { path: workspace_path.clone(), used: prefs::now() - days * 86_400 };
+    let day =
+        |days: u64| prefs::Recent { path: workspace_path.clone(), used: prefs::now() - days * 86_400, rates_checked: 0, rates_tried: 0 };
     lock(&shell.0).prefs.recent = vec![day(1), day(3)];
     show_recent(&lock(&shell.0), &app);
     slint::select_bundled_translation("de").unwrap();

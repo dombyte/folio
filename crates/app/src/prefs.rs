@@ -16,6 +16,12 @@ pub struct Recent {
     pub path: PathBuf,
     /// Seconds since 1970 of the last time it was opened.
     pub used: u64,
+    /// Seconds since 1970 of the last download of exchange rates into it; 0 for never.
+    #[serde(default)]
+    pub rates_checked: u64,
+    /// Of the last try, also a failed one.
+    #[serde(default)]
+    pub rates_tried: u64,
 }
 
 #[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -35,6 +41,14 @@ pub struct Prefs {
     pub overview_steps_hidden: bool,
     /// Recently opened workspace folders, newest first.
     pub recent: Vec<Recent>,
+    /// Where exchange rates are downloaded from: 0 nowhere, 1 Frankfurter, 2 a custom address.
+    pub rate_source: u8,
+    /// The Frankfurter server; empty for the public one.
+    pub rate_server: String,
+    /// The custom address and where its answer has dates and rates (`folio_quotes::Source`). May hold a key.
+    pub rate_url: String,
+    pub rate_dates: String,
+    pub rate_values: String,
 }
 
 pub fn now() -> u64 {
@@ -69,8 +83,9 @@ impl Prefs {
     }
 
     pub fn remember(&mut self, path: &Path) {
+        let (rates_checked, rates_tried) = self.recent.iter().find(|r| r.path == path).map_or((0, 0), |r| (r.rates_checked, r.rates_tried));
         self.forget(path);
-        self.recent.insert(0, Recent { path: path.to_owned(), used: now() });
+        self.recent.insert(0, Recent { path: path.to_owned(), used: now(), rates_checked, rates_tried });
         self.recent.truncate(MAX_RECENT);
     }
 

@@ -59,6 +59,8 @@ component Message inherits ToastBar {
         : toast.kind == ToastKind.value-removed ? @tr("Value removed.")
         : toast.kind == ToastKind.rate-saved ? @tr("Rate saved.")
         : toast.kind == ToastKind.rate-removed ? @tr("Rate removed.")
+        : toast.kind == ToastKind.rates-updated ? @tr("Exchange rates updated.")
+        : toast.kind == ToastKind.rates-failed ? @tr("Exchange rates could not be downloaded. Try “Test” in the settings.")
         : toast.kind == ToastKind.category-saved ? @tr("Category saved.")
         : toast.kind == ToastKind.category-created ? @tr("Category created.")
         : toast.kind == ToastKind.category-archived ? @tr("Category archived.")
