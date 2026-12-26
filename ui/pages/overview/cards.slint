@@ -373,7 +373,7 @@ export global Cards {
             : period == 6 ? @tr("{} % vs. the 2 years before", change) : @tr("{} % vs. the 5 years before", change);
     }
     public pure function name(card: int) -> string {
-        return card == 0 ? @tr("Net worth") : card == 1 ? @tr("Income") : card == 2 ? @tr("Expenses") : card == 3 ? @tr("Savings rate")
+        return card == 0 ? @tr("Total in accounts") : card == 1 ? @tr("Income") : card == 2 ? @tr("Expenses") : card == 3 ? @tr("Savings rate")
             : card == 4 ? @tr("Cash flow") : card == 5 ? @tr("Spending") : card == 6 ? @tr("Recent") : @tr("Plan");
     }
 }

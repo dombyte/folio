@@ -150,7 +150,7 @@ export component Gallery inherits Window {
         }
         Row { RangePanel { two: true; months: [{ year: 2026, month: 11, lead: 6, days: 30 }, { year: 2026, month: 12, lead: 1, days: 31 }]; today: 1037699; from: 1037674; to: 1037699; } }
         TrendChart {
-            name: "Net worth";
+            name: "Total in accounts";
             plot: {
                 line: "M 0 900 L 250 600 L 500 700 L 750 300 L 1000 100 ",
                 area: "M 0 900 L 250 600 L 500 700 L 750 300 L 1000 100 L 1000 1000 L 0 1000 Z",
@@ -195,9 +195,9 @@ export component Gallery inherits Window {
         Swatches { colours: [Theme.k1, Theme.k2, Theme.k3]; current: 0; }
         IconChoice { current: 2; picked(icon) => { self.current = icon; } }
         Row {
-            Grip { label: "Move Net worth"; }
-            Corner { label: "Width of Net worth"; }
-            DragGhost { text: "Net worth"; }
+            Grip { label: "Move Total in accounts"; }
+            Corner { label: "Width of Total in accounts"; }
+            DragGhost { text: "Total in accounts"; }
         }
         Segmented { label: "Type"; options: ["Expense", "Income", "Transfer"]; current: 0; }
         AmountField { label: "Amount"; currency: "€"; sign: 2; text: "84,00"; }

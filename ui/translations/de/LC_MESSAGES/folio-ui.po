@@ -849,8 +849,8 @@ msgstr "Kontoauszug importieren"
 msgid "Month"
 msgstr "Monat"
 
-msgid "Net worth"
-msgstr "Nettovermögen"
+msgid "Total in accounts"
+msgstr "Summe der Konten"
 
 msgid "No expenses in this period."
 msgstr "Keine Ausgaben in diesem Zeitraum."
@@ -2574,14 +2574,14 @@ msgstr "Höchste Ausgaben im {0} ({1}), niedrigste im {2} ({3})."
 msgid "Largest category: {0} with {1} % of expenses."
 msgstr "Größte Kategorie: {0} mit {1} % der Ausgaben."
 
-msgid "Net worth grew by {0} to {1}."
-msgstr "Das Nettovermögen ist um {0} auf {1} gestiegen."
+msgid "Total in accounts grew by {0} to {1}."
+msgstr "Die Summe der Konten ist um {0} auf {1} gestiegen."
 
-msgid "Net worth fell by {0} to {1}."
-msgstr "Das Nettovermögen ist um {0} auf {1} gesunken."
+msgid "Total in accounts fell by {0} to {1}."
+msgstr "Die Summe der Konten ist um {0} auf {1} gesunken."
 
-msgid "Net worth stayed at {}."
-msgstr "Das Nettovermögen ist bei {} geblieben."
+msgid "Total in accounts stayed at {}."
+msgstr "Die Summe der Konten ist bei {} geblieben."
 
 msgid "Year by year"
 msgstr "Jahr für Jahr"

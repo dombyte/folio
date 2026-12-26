@@ -7,7 +7,7 @@ export component ReportExport inherits Dialog {
     property <bool> printing: Reports.asked == PlainExport.print;
     // The titles and heads of the tables, in the order the shell reads them.
     property <[string]> words: [
-        @tr("Reports"), @tr("Cash flow"), @tr("Spending by category"), @tr("Largest payees"), @tr("Net worth"),
+        @tr("Reports"), @tr("Cash flow"), @tr("Spending by category"), @tr("Largest payees"), @tr("Total in accounts"),
         @tr("Period"), @tr("Income"), @tr("Expenses"), @tr("Net"), @tr("Total"), @tr("Category"), @tr("Share"), @tr("Payee"), @tr("Payments"),
         @tr("Balance"), @tr("No category"), @tr("Other"),
     ];
@@ -36,14 +36,14 @@ export component ReportExport inherits Dialog {
         net-note: @tr("{} a month", root.facts.per-month),
         rate-note: root.facts.rate-before == "" ? "" : @tr("{0}: {1}", root.compared, root.facts.rate-before),
         cash-flow: @tr("Cash flow"),
-        net-worth: @tr("Net worth"),
+        net-worth: @tr("Total in accounts"),
         short: @tr("Summary"),
         sentences: [
             root.facts.high-date == 0 ? "" : @tr("Highest spending in {0} ({1}), lowest in {2} ({3}).", root.when(root.facts.high-date), root.facts.high, root.when(root.facts.low-date), root.facts.low),
             root.facts.top-name == "" ? "" : @tr("Largest category: {0} with {1} % of expenses.", root.facts.top-name, root.facts.top-share),
-            root.facts.worth-way == 1 ? @tr("Net worth grew by {0} to {1}.", root.facts.worth-change, root.facts.worth)
-                : root.facts.worth-way == 2 ? @tr("Net worth fell by {0} to {1}.", root.facts.worth-change, root.facts.worth)
-                : @tr("Net worth stayed at {}.", root.facts.worth),
+            root.facts.worth-way == 1 ? @tr("Total in accounts grew by {0} to {1}.", root.facts.worth-change, root.facts.worth)
+                : root.facts.worth-way == 2 ? @tr("Total in accounts fell by {0} to {1}.", root.facts.worth-change, root.facts.worth)
+                : @tr("Total in accounts stayed at {}.", root.facts.worth),
         ],
         categories: @tr("Spending by category"),
         spent: @tr("spent"),

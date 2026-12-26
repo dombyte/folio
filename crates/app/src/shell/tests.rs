@@ -975,7 +975,7 @@ async fn arranging(shell: &Shell, app: &App) {
         let handle = ElementHandle::find_by_accessible_label(app, label).next().unwrap_or_else(|| panic!("no {label}"));
         handle.invoke_accessible_increment_action();
     };
-    focus("Move Net worth");
+    focus("Move Total in accounts");
     until("moved", || order()[..2] == [before[1], before[0]]).await;
     settle().await;
     // Dragging a grip onto another card takes its place.
@@ -984,12 +984,12 @@ async fn arranging(shell: &Shell, app: &App) {
         let (at, size) = (e.absolute_position(), e.size());
         slint::LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.)
     };
-    drag(app, centre("Move Net worth"), centre("Move Income")).await;
+    drag(app, centre("Move Total in accounts"), centre("Move Income")).await;
     until("dragged back", || order() == before).await;
     settle().await;
     // The others make room while the card is still held, and nothing is kept before it is dropped.
     let button = slint::platform::PointerEventButton::Left;
-    let (from, to) = (centre("Move Net worth"), centre("Move Income"));
+    let (from, to) = (centre("Move Total in accounts"), centre("Move Income"));
     let saved = kept();
     app.window().dispatch_event(WindowEvent::PointerMoved { position: from });
     app.window().dispatch_event(WindowEvent::PointerPressed { position: from, button });
@@ -1010,7 +1010,7 @@ async fn arranging(shell: &Shell, app: &App) {
     drag(app, from, slint::LogicalPosition::new(from.x + 600., from.y)).await;
     until("wider", || card(1).is_some_and(|c| c.set_span == 6)).await;
     settle().await;
-    focus("Width of Net worth");
+    focus("Width of Total in accounts");
     assert_eq!(card(0).map(|c| c.set_span), Some(6), "no wider than a row");
     press(app, "Hide Recent");
     until("hidden", || !order().contains(&6) && page.get_hidden().row_count() == 1).await;

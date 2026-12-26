@@ -173,10 +173,10 @@ export component ReportsPage inherits VerticalLayout {
             VerticalLayout {
                 spacing: Theme.space-s;
                 HorizontalLayout {
-                    Eyebrow { name: @tr("Net worth"); horizontal-stretch: 1; }
+                    Eyebrow { name: @tr("Total in accounts"); horizontal-stretch: 1; }
                     Selectable { text: Reports.balance; font-weight: Theme.semibold; wrap: no-wrap; }
                 }
-                TrendChart { name: @tr("Net worth"); plot: Reports.worth; }
+                TrendChart { name: @tr("Total in accounts"); plot: Reports.worth; }
             }
         }
     }

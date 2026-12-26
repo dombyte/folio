@@ -76,7 +76,7 @@ export component AccountsPage inherits VerticalLayout {
             items: [
                 { label: @tr("Assets"), value: Accounts.assets },
                 { label: @tr("Debts"), value: Accounts.debts, tone: Accounts.in-debt ? 2 : 0 },
-                { label: @tr("Net worth"), value: Accounts.net-worth, tone: Accounts.below-zero ? 2 : 0 },
+                { label: @tr("Total in accounts"), value: Accounts.net-worth, tone: Accounts.below-zero ? 2 : 0 },
             ];
         }
         if Accounts.others != "": Caption { text: @tr("Totals are in {0}. Other currencies are not converted: {1}.", Accounts.main-currency, Accounts.others); wrap: word-wrap; min-width: 0; }

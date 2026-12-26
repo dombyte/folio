@@ -428,7 +428,7 @@ import the same file again.
 
 ## 10. Overview and reports
 
-The page **Overview** shows cards, for example **Net worth**, **Savings rate** and
+The page **Overview** shows cards, for example **Total in accounts**, **Savings rate** and
 **Recent**. The savings rate is the part of your income that stays after your
 expenses.
 
@@ -442,7 +442,7 @@ To change the overview:
 
 Each workspace keeps its own overview layout.
 
-The page **Reports** shows **Cash flow**, **Spending by category**, **Net worth**
+The page **Reports** shows **Cash flow**, **Spending by category**, **Total in accounts**
 and **Largest payees** for the period and the currency that you select. Click **Print as PDF** or **Export CSV**
 to print or save the reports.
 
