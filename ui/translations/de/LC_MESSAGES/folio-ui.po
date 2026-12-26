@@ -1908,6 +1908,9 @@ msgstr "Import rückgängig machen"
 msgid "Undo the import of {}"
 msgstr "Import vom {} rückgängig machen"
 
+msgid "No transaction from {} is left. Undo the import to be able to import the file again."
+msgstr "Vom {} ist keine Buchung mehr übrig. Mache den Import rückgängig, um die Datei erneut importieren zu können."
+
 msgid "Undo this import?"
 msgstr "Diesen Import rückgängig machen?"
 

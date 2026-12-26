@@ -826,9 +826,28 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     turn().await;
     press(app, &format!("Undo the import of {}", run.date));
     turn().await;
-    assert_eq!((ui.get_rolling(), ui.get_rolling_live()), (run.date, 2));
+    assert_eq!((ui.get_rolling(), ui.get_rolling_live()), (run.date.clone(), 2));
     chord(app, &[Key::Escape.into()]);
     assert_eq!(ui.get_rolling(), "");
+    // With its transactions deleted one by one, the import can still be undone.
+    on_workspace(shell, app, |v| {
+        let run = wf::import_history(v)?[0].id;
+        let only = wf::ListFilter { import_run: Some(run), ..wf::ListFilter::default() };
+        for day in wf::transaction_days(v, &only)? {
+            for row in wf::transaction_page(v, &only, day.date, 0, day.count)? {
+                wf::delete_entry(v, row.entry.id)?;
+            }
+        }
+        Ok(())
+    })
+    .await;
+    ui.invoke_shown();
+    until("nothing left", || ui.get_runs().row_data(0).is_some_and(|r| r.live == 0)).await;
+    turn().await;
+    press(app, &format!("Undo the import of {}", run.date));
+    turn().await;
+    assert_eq!((ui.get_rolling(), ui.get_rolling_live()), (run.date, 0));
+    chord(app, &[Key::Escape.into()]);
     ui.invoke_ask_roll_back(0);
     turn().await;
     press(app, "Undo import");

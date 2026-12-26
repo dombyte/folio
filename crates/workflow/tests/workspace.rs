@@ -672,6 +672,27 @@ fn an_imported_row_moved_to_another_account_is_found_there() {
 }
 
 #[test]
+fn an_import_whose_transactions_are_gone_can_be_undone_and_repeated() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = create_workspace(&dir.path().join("t")).unwrap();
+    let wrong = create_account(&mut v, "Wrong", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let right = create_account(&mut v, "Right", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let mut profile = folio_core::BankProfile::new("Bank");
+    profile.columns = folio_core::Columns { date: 0, amount: 1, description: vec![2], ..Default::default() };
+    let id = profile.id;
+    save_bank_profile(&mut v, profile, Vec::new()).unwrap();
+    let file = b"Date;Amount;Text\n23.11.2026;-5,00;Miete\n";
+    let preview = preview_import(&mut v, wrong, id, file).unwrap();
+    import_statement(&mut v, wrong, id, &preview).unwrap();
+    delete_account(&mut v, wrong).unwrap();
+    let run = import_history(&mut v).unwrap()[0].clone();
+    assert_eq!(run.live, 0);
+    assert_eq!(roll_back_import(&mut v, run.id).unwrap(), 0);
+    let preview = preview_import(&mut v, right, id, file).unwrap();
+    assert_eq!(import_statement(&mut v, right, id, &preview).unwrap(), 1);
+}
+
+#[test]
 fn errors_keep_their_meaning_and_say_it() {
     use folio_core::ports::RepoError;
     let path = std::path::PathBuf::from("x");
