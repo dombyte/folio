@@ -30,7 +30,7 @@ pub struct Card {
     pub more: bool,
     /// What the plan card shows: 0 both, 1 budgets, 2 goals.
     pub plan: u8,
-    // The rest is for the cards the user adds (numbers from 8).
+    // The rest is for the cards the user adds (numbers from [`FIRST_OWN`]).
     pub name: String,
     /// 0 balance, 1 income, 2 expenses, 3 net.
     pub shows: u8,
@@ -45,9 +45,26 @@ pub struct Card {
     pub removed: bool,
 }
 
+/// The first number of the user's own cards; the standard ones have those below.
+pub const FIRST_OWN: u8 = 9;
+
+/// Up to v0.1.0 the user's own cards were numbered from 8, which is a standard card now. Only they have a name or
+/// were removed.
+pub fn is_old_own(card: &Card) -> bool {
+    card.card == FIRST_OWN - 1 && (card.removed || !card.name.is_empty())
+}
+
 /// The cards of `text`; none if it cannot be read.
 pub fn decode(text: &str) -> Vec<Card> {
-    serde_json::from_str(text).unwrap_or_default()
+    let mut cards: Vec<Card> = serde_json::from_str(text).unwrap_or_default();
+    // Such a card moves behind all others.
+    let most = cards.iter().map(|c| c.card).max().unwrap_or(0).max(FIRST_OWN - 1);
+    if let Some(next) = most.checked_add(1)
+        && let Some(card) = cards.iter_mut().find(|c| is_old_own(c))
+    {
+        card.card = next;
+    }
+    cards
 }
 
 pub fn encode(cards: &[Card]) -> Result<String, crate::Error> {
@@ -64,5 +81,13 @@ mod tests {
         assert_eq!(decode(&encode(&cards).unwrap()), cards);
         assert_eq!(decode(r#"[{"card":1,"newer":true}]"#), [Card { card: 1, ..Card::default() }]);
         assert!(decode("{").is_empty() && decode("").is_empty());
+    }
+
+    #[test]
+    fn an_own_card_of_before_makes_room_for_the_ninth_standard_one() {
+        let numbers = |text| decode(text).iter().map(|c| c.card).collect::<Vec<_>>();
+        assert_eq!(numbers(r#"[{"card":8,"name":"Giro"},{"card":12,"name":"x"},{"card":0}]"#), [13, 12, 0]);
+        assert_eq!(numbers(r#"[{"card":8,"removed":true}]"#), [9]);
+        assert_eq!(numbers(r#"[{"card":8,"span":6}]"#), [8], "the standard card itself");
     }
 }

@@ -14,8 +14,8 @@ use std::sync::Arc;
 use folio_core::{Account, Budget, Category, Currency, GoalSource, SavingsGoal, budget};
 use folio_ui::{
     App, ChoiceCheck, Gate, Main, Overview, OverviewBudgets, OverviewCard, OverviewDated, OverviewFlow, OverviewGoal, OverviewHidden,
-    OverviewKpi, OverviewOwn, OverviewRate, OverviewSettings, OverviewShare, OverviewSpending, OverviewState, OverviewTile, OverviewWorth,
-    Page, Slice, TxRow,
+    OverviewKpi, OverviewOwned, OverviewRate, OverviewSettings, OverviewShare, OverviewSpending, OverviewState, OverviewTile,
+    OverviewWorth, Page, Slice, TxRow,
 };
 use folio_workflow as wf;
 use folio_workflow::jobs::Priority;
@@ -231,9 +231,37 @@ fn tiles(d: &Data, card: &wf::Card, german: bool) -> ModelRc<OverviewTile> {
 }
 
 /// The colours of cash, investments and assets in the ring: blue, green and purple of the category colours.
-const OWNED: [(u8, u8, u8); 3] = [(0x1d, 0x6f, 0xd6), (0x12, 0x80, 0x5a), (0x7c, 0x5c, 0xd6)];
+const OWNED_COLOURS: [(u8, u8, u8); 3] = [(0x1d, 0x6f, 0xd6), (0x12, 0x80, 0x5a), (0x7c, 0x5c, 0xd6)];
 
-/// The net worth card: the figure with its change, its line, what is owned and owed, and what to know.
+/// The "What you own" card, of the last day of the net worth card: its ring by kind, and what is owed.
+fn owned(d: &Data, german: bool) -> OverviewOwned {
+    let Some(net) = d.net.as_ref() else { return OverviewOwned::default() };
+    let c = net.currency;
+    let day = net.days.last();
+    let sides = day.map_or([0; 3], |x| [x.cash, x.investments, x.assets]);
+    let total = sides.iter().fold(0i64, |s, v| s.saturating_add(*v));
+    let debts = day.map_or(0, |x| x.debts);
+    let share = |cents: i64| tenths(cents, total).map(|t| format::percent(t, german)).unwrap_or_else(|| "0".to_owned());
+    // Kinds 4 to 6: cash and accounts, investments, assets.
+    let rows = (4i32..).zip(sides.into_iter().zip(OWNED_COLOURS)).map(|(kind, (cents, (r, g, b)))| {
+        let row = OverviewShare {
+            kind,
+            amount: format::balance(cents, c, german).into(),
+            note: share(cents).into(),
+            coloured: true,
+            color: slint::Color::from_rgb_u8(r, g, b),
+            ..OverviewShare::default()
+        };
+        (row, cents)
+    });
+    OverviewOwned {
+        shares: ring(c, true, rows.collect(), german),
+        debts: format::balance(debts, c, german).into(),
+        debt_share: if debts < 0 && total > 0 { share(debts.saturating_neg()).into() } else { SharedString::default() },
+    }
+}
+
+/// The net worth card: the figure with its change, its line, and what to know.
 fn worth(d: &Data, card: &wf::Card, period: Period, german: bool) -> Option<OverviewWorth> {
     let net = d.net.as_ref()?;
     let c = net.currency;
@@ -244,21 +272,6 @@ fn worth(d: &Data, card: &wf::Card, period: Period, german: bool) -> Option<Over
     // A percent says something only between two figures above zero.
     let percent = change(last, first, german).filter(|_| first > 0 && last >= 0);
     let percent = percent.map(|(_, text)| format!(" ({text} %)")).unwrap_or_default();
-    let day = net.days.last();
-    let sides = day.map_or([0; 3], |x| [x.cash, x.investments, x.assets]);
-    let owned = sides.iter().fold(0i64, |s, v| s.saturating_add(*v));
-    let debts = day.map_or(0, |x| x.debts);
-    let share = |cents: i64| tenths(cents, owned).map(|t| format::percent(t, german)).unwrap_or_else(|| "0".to_owned());
-    let mut before = 0;
-    let mut owns = Vec::new();
-    let mut slices = Vec::new();
-    for (kind, (cents, (r, g, b))) in (0i32..).zip(sides.into_iter().zip(OWNED)) {
-        let color = slint::Color::from_rgb_u8(r, g, b);
-        let from = fraction(before, owned);
-        before += cents;
-        slices.push(Slice { from, to: fraction(before, owned), coloured: true, color });
-        owns.push(OverviewOwn { kind, amount: shown(cents), share: share(cents).into(), color });
-    }
     let dated = |name: &str, date: Date| OverviewDated { name: name.into(), date: format::date(date).into() };
     let counted = board::counted(card, &d.accounts);
     let accounts = d.accounts.iter().filter(|(a, _)| !a.archived && (counted.is_empty() || counted.contains(&a.id))).count();
@@ -269,11 +282,6 @@ fn worth(d: &Data, card: &wf::Card, period: Period, german: bool) -> Option<Over
         tone: tone(moved),
         accounts: int(accounts),
         plot: worth_plot(&values, start, c, german),
-        owned: shown(owned),
-        owns: model(owns),
-        slices: model(slices),
-        debts: shown(debts),
-        debt_share: if debts < 0 && owned > 0 { share(debts.saturating_neg()).into() } else { SharedString::default() },
         missing: model(net.missing.iter().map(|c| SharedString::from(c.as_str())).collect()),
         old_rates: model(net.old_rates.iter().map(|(c, date)| dated(c.as_str(), *date)).collect()),
         old_values: model(net.old_values.iter().map(|(name, date)| dated(name, *date)).collect()),
@@ -382,6 +390,7 @@ fn share_rows(d: &Data, rows: Vec<(i32, Option<Uuid>, i64)>, c: Currency, spent:
                 name: category.map(|x| x.name.as_str()).unwrap_or_default().into(),
                 amount: format::money(if spent { cents.saturating_neg() } else { cents }, c, german).into(),
                 fraction: 0.,
+                note: SharedString::default(),
                 coloured: colour.is_some(),
                 color: colour.unwrap_or_default(),
             };
@@ -486,7 +495,7 @@ fn available(data: &Data, card: u8) -> bool {
     }
     match (data.empty, data.accounts.is_empty()) {
         // Without a transaction there is only what the accounts opened with.
-        (true, false) => card == board::WORTH,
+        (true, false) => card == board::WORTH || card == board::OWNED,
         (true, true) => false,
         _ => card != board::PLAN || !data.goals.is_empty() || !data.budgets.is_empty(),
     }
@@ -623,6 +632,7 @@ fn publish(shared: &Shared, app: &App) {
     let (card, _, period) = of(board::WORTH);
     ui.set_worth(model(worth(&d, &card, period, german).into_iter().collect()));
     ui.set_tiles(tiles(&d, &card, german));
+    ui.set_owned(owned(&d, german));
     let (_, shown, period) = of(board::INCOME);
     ui.set_income(model(shown.iter().map(|c| kpi(&d, period, *c, false, german)).collect()));
     let (_, shown, period) = of(board::EXPENSES);
@@ -1172,7 +1182,7 @@ mod tests {
         let own = |card, period| counts_over(&wf::Card { card, period, ..wf::Card::default() }, Period::ThisQuarter);
         // The recent card has no period; a card of the user's own has.
         assert_eq!(
-            (own(2, 3), own(4, 0), own(6, 1), own(8, 3)),
+            (own(2, 3), own(4, 0), own(6, 1), own(board::COUNT, 3)),
             (Period::ThisYear, Period::ThisQuarter, Period::ThisQuarter, Period::ThisYear)
         );
     }
@@ -1273,8 +1283,8 @@ mod tests {
     fn cards_fill_rows_as_far_as_there_is_room() {
         let cards: Vec<(u8, u8)> = board::standard().iter().map(|c| (c.card, c.span)).collect();
         let shape = |columns| arrange(&cards, columns).iter().map(|r| r.iter().map(|c| c.1).collect::<Vec<_>>()).collect::<Vec<_>>();
-        assert_eq!(shape(2), [vec![6], vec![2, 2, 2], vec![3, 3], vec![3, 3]]);
-        assert_eq!(shape(1), [vec![6], vec![2, 2, 2], vec![6], vec![6], vec![6], vec![6]]);
+        assert_eq!(shape(2), [vec![6], vec![2, 2, 2], vec![3, 3], vec![3, 3], vec![3]]);
+        assert_eq!(shape(1), [vec![6], vec![2, 2, 2], vec![6], vec![6], vec![6], vec![6], vec![6]]);
         assert_eq!(shape(0).len(), cards.len());
     }
 }

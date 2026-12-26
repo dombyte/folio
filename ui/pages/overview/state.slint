@@ -9,9 +9,6 @@ export enum OverviewState { loading, ready, failed }
 // `kind`: as `kind_code` numbers the account types.
 export struct OverviewTile { id: string, name: string, kind: int, amount: string, negative: bool }
 
-// `kind`: 0 cash and accounts, 1 investments, 2 assets.
-export struct OverviewOwn { kind: int, amount: string, share: string, color: color }
-
 export struct OverviewDated { name: string, date: string }
 
 export struct OverviewWorth {
@@ -22,13 +19,6 @@ export struct OverviewWorth {
     accounts: int,
     // Net worth day by day.
     plot: LinePlot,
-    // What is owned on its last day, by `OverviewOwn`, and as slices of a ring.
-    owned: string,
-    owns: [OverviewOwn],
-    slices: [Slice],
-    // Zero or negative, and as a share of what is owned; empty without debts.
-    debts: string,
-    debt-share: string,
     // Currencies left out for want of a rate, and old rates and values the figure rests on.
     missing: [string],
     old-rates: [OverviewDated],
@@ -44,10 +34,15 @@ export struct OverviewRate { currency: string, value: string, plot: LinePlot }
 // The lines through the columns' values; empty to show columns.
 export struct OverviewFlow { currency: string, empty: bool, columns: [BarPair], ticks: [ChartTick], first-line: string, second-line: string, zero: float }
 
-// `kind`: 0 a category, 1 no category, 2 all the smaller ones.
-export struct OverviewShare { id: string, kind: int, name: string, amount: string, fraction: float, coloured: bool, color: color }
+// `kind`: 0 a category, 1 no category, 2 all the smaller ones, 3 an account, 4 cash and accounts, 5 investments,
+// 6 assets. `note`: the share in percent, where the row says it.
+export struct OverviewShare { id: string, kind: int, name: string, amount: string, note: string, fraction: float, coloured: bool, color: color }
 
 export struct OverviewSpending { currency: string, rows: [OverviewShare], ring: bool, slices: [Slice], total: string }
+
+// What is owned by kind as a ring, and what is owed: zero or negative, and as a share of what is owned, empty
+// without debts.
+export struct OverviewOwned { shares: OverviewSpending, debts: string, debt-share: string }
 
 export struct OverviewGoal { name: string, saved: string, target: string, fraction: float }
 
@@ -135,6 +130,7 @@ export global Overview {
     in property <[bool]> steps;
     in property <int> steps-done;
     in property <bool> steps-hidden;
+    in property <OverviewOwned> owned;
     in property <int> currencies;
     // Nothing, as an amount.
     in property <string> zero;

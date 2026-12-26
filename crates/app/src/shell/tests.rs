@@ -121,7 +121,8 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     press(app, "Menu");
     press(app, "Wealth");
     assert!(main.get_page() == Page::Accounts && !main.get_drawer());
-    app.window().set_size(slint::LogicalSize::new(1100., 1600.));
+    // Tall enough for every card: what is below the window cannot be pressed.
+    app.window().set_size(slint::LogicalSize::new(1100., 2600.));
 
     reopen(shell, app).await;
     assert!(main.get_page() == Page::Overview, "a new session starts on the overview");
@@ -1047,7 +1048,7 @@ async fn arranging(shell: &Shell, app: &App) {
     press(app, "Add card");
     let settings = || page.get_settings();
     // Without a name it cannot be added.
-    assert!(page.get_configuring() == 8 && settings().adding && !settings().valid);
+    assert!(page.get_configuring() == 9 && settings().adding && !settings().valid);
     fill(app, "Name", "Pocket");
     assert!(settings().valid);
     until("preview", || settings().preview.row_count() == 1).await;
@@ -1056,22 +1057,24 @@ async fn arranging(shell: &Shell, app: &App) {
     press(app, "Bars");
     until("its preview", || settings().preview.row_data(0).is_some_and(|p| p.shows == 0 && p.flow.columns.row_count() > 0)).await;
     activate_last(app, "Add card");
-    until("added", || card(8).is_some_and(|c| c.name == "Pocket") && page.get_customs().row_count() == 1).await;
-    until("stacked with it", stacked).await;
+    until("added", || card(9).is_some_and(|c| c.name == "Pocket") && page.get_customs().row_count() == 1).await;
+    // Looking for it creates the new card, as drawing a window would.
+    until("stacked with it", || shows(app, "Pocket") && stacked()).await;
     press(app, "Customize card: Pocket");
     turn().await;
     assert!(!settings().adding);
     activate_last(app, "Remove card");
-    until("removed", || card(8).is_none() && page.get_customs().row_count() == 0).await;
-    until("kept", || kept().iter().any(|c| c.card == 8 && c.removed)).await;
+    until("removed", || card(9).is_none() && page.get_customs().row_count() == 0).await;
+    until("kept", || kept().iter().any(|c| c.card == 9 && c.removed)).await;
     press(app, "Add card");
-    assert_eq!(page.get_configuring(), 9);
+    assert_eq!(page.get_configuring(), 10);
     turn().await;
     activate_last(app, "Cancel");
     turn().await;
     press(app, "Done");
     assert!(!page.get_customizing());
-    app.window().set_size(slint::LogicalSize::new(1100., 1600.));
+    // Tall enough for every card: what is below the window cannot be pressed.
+    app.window().set_size(slint::LogicalSize::new(1100., 2600.));
     turn().await;
 }
 
@@ -1859,7 +1862,8 @@ async fn start_screens(dir: PathBuf) {
 
     let app = App::new().unwrap();
     // Tall enough for the longest form: elements scrolled out of view are not found.
-    app.window().set_size(slint::LogicalSize::new(1100., 1600.));
+    // Tall enough for every card: what is below the window cannot be pressed.
+    app.window().set_size(slint::LogicalSize::new(1100., 2600.));
     app.show().unwrap();
     let shell = Shell::new(&app, Some(prefs_file.clone()));
     let screen = || app.global::<Gate>().get_screen();

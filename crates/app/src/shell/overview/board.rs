@@ -17,6 +17,8 @@ pub const FLOW: u8 = 4;
 pub const SPENDING: u8 = 5;
 pub const RECENT: u8 = 6;
 pub const PLAN: u8 = 7;
+/// "What you own".
+pub const OWNED: u8 = 8;
 /// Widths in sixths of a row: narrow, half, full.
 pub const SPANS: [u8; 3] = [2, 3, 6];
 /// How many standard cards there are; their numbers run from 0, those of the user's own from here on.
@@ -26,7 +28,7 @@ pub const BALANCE: u8 = 0;
 pub const NET: u8 = 3;
 /// Every card in its first place, with its first width. The numbers are the page's codes.
 const CARDS: [(u8, u8); COUNT as usize] =
-    [(WORTH, 6), (INCOME, 2), (EXPENSES, 2), (RATE, 2), (FLOW, 3), (SPENDING, 3), (RECENT, 3), (PLAN, 3)];
+    [(WORTH, 6), (INCOME, 2), (EXPENSES, 2), (RATE, 2), (OWNED, 3), (FLOW, 3), (SPENDING, 3), (RECENT, 3), (PLAN, 3)];
 
 /// Whether a card counts over a period and per currency, so it can have its own of both.
 pub fn has_figures(card: u8) -> bool {
@@ -57,6 +59,15 @@ pub fn normalise(saved: &[Card]) -> Vec<Card> {
             let span = if SPANS.contains(&pref.span) { pref.span } else { span };
             out.push(Card { span, ..pref });
         }
+    }
+    // An arrangement from before "What you own" gets it beside the cash flow, not at the end.
+    let at = |out: &[Card], card| out.iter().position(|c| c.card == card);
+    if !saved.iter().any(|c| c.card == OWNED)
+        && let (Some(owned), Some(flow)) = (at(&out, OWNED), at(&out, FLOW))
+        && owned > flow
+    {
+        let card = out.remove(owned);
+        out.insert(flow, card);
     }
     out
 }
@@ -170,10 +181,10 @@ mod tests {
         ];
         let cards = normalise(&saved);
         // 99 is a card of the user's own.
-        assert_eq!(order(&cards), [5, 99, 0, 1, 2, 3, 4, 6, 7]);
-        assert_eq!((next_number(&cards), next_number(&standard()), cards[1].span), (Some(100), Some(8), 2));
+        assert_eq!(order(&cards), [5, 99, 0, 1, 2, 3, 8, 4, 6, 7]);
+        assert_eq!((next_number(&cards), next_number(&standard()), cards[1].span), (Some(100), Some(9), 2));
         let again = reset(&cards);
-        assert_eq!((order(&again), again.last().map(|c| c.hidden)), (vec![0, 1, 2, 3, 4, 5, 6, 7, 99], Some(false)));
+        assert_eq!((order(&again), again.last().map(|c| c.hidden)), (vec![0, 1, 2, 3, 8, 4, 5, 6, 7, 99], Some(false)));
         assert_eq!((cards[0].span, cards[0].hidden, cards[2].span), (6, true, 6));
     }
 
@@ -181,12 +192,12 @@ mod tests {
     fn cards_move_and_change_width() {
         let mut cards = standard();
         place(&mut cards, 4, 1);
-        assert_eq!(order(&cards), [0, 4, 1, 2, 3, 5, 6, 7]);
+        assert_eq!(order(&cards), [0, 4, 1, 2, 3, 8, 5, 6, 7]);
         place(&mut cards, 4, 3);
-        assert_eq!(order(&cards), [0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(order(&cards), [0, 1, 2, 3, 4, 8, 5, 6, 7]);
         // Keys skip what is not on screen.
         shift(&mut cards, 6, -1, &[0, 4, 6]);
-        assert_eq!(order(&cards), [0, 1, 2, 3, 6, 4, 5, 7]);
+        assert_eq!(order(&cards), [0, 1, 2, 3, 6, 4, 8, 5, 7]);
         shift(&mut cards, 0, -1, &[0, 4, 6]);
         assert_eq!(cards[0].card, 0);
         resize(&mut cards, 0, 2.4);

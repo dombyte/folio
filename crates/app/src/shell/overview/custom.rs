@@ -145,6 +145,7 @@ pub fn view(d: &Data, card: &wf::Card, sums: &Sums, period: Period, german: bool
                     name: a.name.as_str().into(),
                     amount: format::balance(*b, c, german).into(),
                     fraction: 0.,
+                    note: Default::default(),
                     coloured: true,
                     color: slint::Color::from_rgb_u8(r, g, blue),
                 };
@@ -247,7 +248,7 @@ mod tests {
             days: Arc::new(vec![day]),
             categories: vec![wf::CategorySum { category: Some(food.id), currency: Currency::EUR, cents: 1_000 }],
         };
-        let card = |shows, style| wf::Card { card: 8, name: "x".into(), shows, style, currency: "EUR".into(), ..wf::Card::default() };
+        let card = |shows, style| wf::Card { card: 9, name: "x".into(), shows, style, currency: "EUR".into(), ..wf::Card::default() };
         let of = |card: &wf::Card| view(&d, card, &sums, Period::ThisMonth, false);
         let picked = wf::Card { accounts_off: vec![giro.id], ..card(BALANCE, 0) };
         assert_eq!((of(&card(BALANCE, 0)).amount.as_str(), of(&picked).amount.as_str()), ("32.00 €", "7.00 €"));
