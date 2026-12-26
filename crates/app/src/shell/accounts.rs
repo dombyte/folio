@@ -17,8 +17,13 @@ use uuid::Uuid;
 use super::{Shared, dates, detail, lock, main_window, transactions};
 use crate::format;
 
-/// The currencies a new account can have, in the order of the form's list; more with exchange rates.
+/// The currencies a new account can have, in the order of the form's list: the named ones, then the codes of
+/// `MORE`. Together those of the European Central Bank's rates; none has three decimals, which cents cannot hold.
 const NAMED: [&str; 2] = ["EUR", "USD"];
+const MORE: [&str; 28] = [
+    "AUD", "BRL", "CAD", "CHF", "CNY", "CZK", "DKK", "GBP", "HKD", "HUF", "IDR", "ILS", "INR", "ISK", "JPY", "KRW", "MXN", "MYR", "NOK",
+    "NZD", "PHP", "PLN", "RON", "SEK", "SGD", "THB", "TRY", "ZAR",
+];
 // In the order of the form's tiles.
 const KINDS: [AccountKind; 7] = [
     AccountKind::Checking,
@@ -446,16 +451,25 @@ fn add_value(shared: &Shared, app: &App) {
     entry_line(shared, app, None);
 }
 
+/// Where `own` is in the form's list, and the codes after the named ones. An account made with a currency
+/// that is not offered keeps it, listed last.
+fn currency_list(own: &str) -> (usize, Vec<&str>) {
+    let mut others = MORE.to_vec();
+    if !NAMED.contains(&own) && !MORE.contains(&own) {
+        others.push(own);
+    }
+    let index = NAMED.iter().chain(&others).position(|c| *c == own).unwrap_or(0);
+    (index, others)
+}
+
 /// Opens the form; `first` is the first value of an investment or asset and its day.
 fn open_form(shared: &Shared, app: &App, account: Option<Account>, first: Option<(Date, i64)>) {
     let ui = app.global::<Accounts>();
     let german = german(app);
     let own = account.as_ref().map_or_else(|| Currency::EUR.to_string(), |a| a.currency.to_string());
-    // An account made with another currency keeps it: listed after the two.
-    let others: Vec<SharedString> = (!NAMED.contains(&own.as_str())).then(|| own.as_str().into()).into_iter().collect();
-    let index = NAMED.iter().position(|c| *c == own).unwrap_or(NAMED.len());
+    let (index, others) = currency_list(&own);
     ui.set_currency(i32::try_from(index).unwrap_or(0));
-    ui.set_other_currencies(model(others));
+    ui.set_other_currencies(model(others.into_iter().map(SharedString::from).collect()));
     ui.set_editing(account.is_some());
     ui.set_kind(account.as_ref().map_or(0, |a| kind_code(a.kind)));
     let name = account.as_ref().map(|a| a.name.as_str()).unwrap_or_default();
@@ -731,6 +745,16 @@ mod tests {
         assert_eq!(found, [(usd, 2, date!(2026 - 01 - 01))], "archived and unrated ones aside");
         assert_eq!(tail("DE00 1234 5678 90"), "7890");
         assert_eq!(tail("12"), "12");
+    }
+
+    #[test]
+    fn the_currency_list_holds_the_account_s_own() {
+        for own in ["EUR", "USD", "CHF", "AED"] {
+            let (index, others) = currency_list(own);
+            assert_eq!(NAMED.iter().chain(&others).nth(index), Some(&own));
+            assert_eq!(others.len(), MORE.len() + usize::from(own == "AED"));
+        }
+        assert!(MORE.iter().all(|c| c.parse::<Currency>().is_ok() && !NAMED.contains(c)));
     }
 
     #[test]
