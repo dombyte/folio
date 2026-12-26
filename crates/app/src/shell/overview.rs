@@ -11,7 +11,7 @@ use super::german;
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use folio_core::{Account, Budget, Category, Currency, GoalSource, SavingsGoal, budget};
+use folio_core::{Account, Budget, Category, Currency, SavingsGoal, budget};
 use folio_ui::{
     App, ChoiceCheck, Gate, Main, Overview, OverviewBudgets, OverviewCard, OverviewDated, OverviewFlow, OverviewGoal, OverviewHidden,
     OverviewKpi, OverviewOwned, OverviewRate, OverviewSettings, OverviewShare, OverviewSpending, OverviewState, OverviewTile,
@@ -101,9 +101,9 @@ pub struct Data {
     accounts: Vec<(Account, i64)>,
     /// The same accounts with what they are worth, which goals on them count.
     worth: Vec<(Account, i64)>,
-    /// Net worth over the period of its card, and today's figure with its currency for the goals.
+    /// Net worth over the period of its card, and today's over all accounts, for "What you own" and the goals.
     net: Option<wf::NetWorth>,
-    net_now: Option<(i64, Currency)>,
+    now: Option<wf::NetWorth>,
     categories: Vec<Category>,
     /// For each card up to the cash flow: per day and currency from the start of the previous period on, over
     /// what it counts. Cards that count the same share one.
@@ -192,11 +192,10 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
     let counted = board::counted(&net_card, &accounts);
     let before = start.previous_day().unwrap_or(start);
     let net = wf::net_worth(workspace, before, end.min(today).max(before), None, &counted, end >= today)?;
-    let follows = goals.iter().any(|g| g.source == GoalSource::NetWorth);
-    let net_now = follows.then(|| super::goals::net_now(workspace)).transpose()?;
+    let now = wf::net_worth(workspace, today, today, None, &[], true)?;
     Ok(Data {
         net: Some(net),
-        net_now,
+        now: Some(now),
         today,
         period,
         days,
@@ -233,9 +232,9 @@ fn tiles(d: &Data, card: &wf::Card, german: bool) -> ModelRc<OverviewTile> {
 /// The colours of cash, investments and assets in the ring: blue, green and purple of the category colours.
 const OWNED_COLOURS: [(u8, u8, u8); 3] = [(0x1d, 0x6f, 0xd6), (0x12, 0x80, 0x5a), (0x7c, 0x5c, 0xd6)];
 
-/// The "What you own" card, of the last day of the net worth card: its ring by kind, and what is owed.
+/// The "What you own" card, always of today and of every account: its ring by kind, and what is owed.
 fn owned(d: &Data, german: bool) -> OverviewOwned {
-    let Some(net) = d.net.as_ref() else { return OverviewOwned::default() };
+    let Some(net) = d.now.as_ref() else { return OverviewOwned::default() };
     let c = net.currency;
     let day = net.days.last();
     let sides = day.map_or([0; 3], |x| [x.cash, x.investments, x.assets]);
@@ -258,6 +257,7 @@ fn owned(d: &Data, german: bool) -> OverviewOwned {
         shares: ring(c, true, rows.collect(), german),
         debts: format::balance(debts, c, german).into(),
         debt_share: if debts < 0 && total > 0 { share(debts.saturating_neg()).into() } else { SharedString::default() },
+        missing: model(net.missing.iter().map(|c| SharedString::from(c.as_str())).collect()),
     }
 }
 
@@ -423,8 +423,23 @@ fn ring(c: Currency, as_ring: bool, rows: Vec<(OverviewShare, i64)>, german: boo
 }
 
 fn goals(d: &Data, main: Currency, german: bool) -> Vec<OverviewGoal> {
-    let mut goals: Vec<_> =
-        d.goals.iter().map(|g| (g, saved(g, &d.worth, &d.categories, &d.saved, main, d.net_now.unwrap_or((0, main))))).collect();
+    let mut goals: Vec<_> = d
+        .goals
+        .iter()
+        .map(|g| {
+            (
+                g,
+                saved(
+                    g,
+                    &d.worth,
+                    &d.categories,
+                    &d.saved,
+                    main,
+                    d.now.as_ref().map_or((0, main), |n| (n.days.last().map_or(0, |x| x.total()), n.currency)),
+                ),
+            )
+        })
+        .collect();
     // Open ones first, like the Goals page.
     goals.sort_by_key(|(g, (saved, _))| *saved >= g.target_cents);
     goals
@@ -1214,7 +1229,7 @@ mod tests {
                 accounts: Vec::new(),
                 worth: Vec::new(),
                 net: Some(net),
-                net_now: None,
+                now: None,
                 categories: Vec::new(),
                 days: Default::default(),
                 custom: HashMap::new(),
@@ -1234,6 +1249,7 @@ mod tests {
 
     #[test]
     fn the_plan_card_adds_up_goals_and_budgets() {
+        use folio_core::GoalSource;
         let today = date!(2026 - 11 - 17);
         let food = Category::new("Food", None, None).unwrap();
         let bakery = Category::new("Bakery", Some(&food), None).unwrap();
@@ -1252,7 +1268,7 @@ mod tests {
             accounts: vec![(giro.clone(), 2_500)],
             worth: vec![(giro.clone(), 2_500)],
             net: None,
-            net_now: None,
+            now: None,
             categories: vec![food.clone(), bakery.clone(), rent.clone(), old.clone()],
             days: Default::default(),
             custom: HashMap::new(),
@@ -1280,6 +1296,17 @@ mod tests {
         assert_eq!((b.count, b.over, b.worst.as_str()), (3, 0, ""));
         let only = Data { budgets: vec![part], ..d.clone() };
         assert_eq!(budgets(&only, Currency::EUR, false).count, 1);
+        // "What you own" is today's, whatever period the net worth card shows.
+        let net = |cash| wf::NetWorth {
+            currency: Currency::EUR,
+            days: vec![wf::DayWorth { date: today, cash, investments: 0, assets: 0, debts: 0 }],
+            missing: Vec::new(),
+            used: Vec::new(),
+            old_rates: Vec::new(),
+            old_values: Vec::new(),
+        };
+        let both = Data { net: Some(net(100)), now: Some(net(700)), ..d.clone() };
+        assert_eq!(owned(&both, false).shares.total, "7.00 €");
         // Subcategories count with their parent.
         let rows = spending(&d, &wf::Card::default(), Currency::EUR, false).rows;
         let rows: Vec<(String, f32)> = slint::Model::iter(&rows).map(|r| (r.name.into(), r.fraction)).collect();

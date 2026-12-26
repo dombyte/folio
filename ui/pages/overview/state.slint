@@ -42,7 +42,7 @@ export struct OverviewSpending { currency: string, rows: [OverviewShare], ring: 
 
 // What is owned by kind as a ring, and what is owed: zero or negative, and as a share of what is owned, empty
 // without debts.
-export struct OverviewOwned { shares: OverviewSpending, debts: string, debt-share: string }
+export struct OverviewOwned { shares: OverviewSpending, debts: string, debt-share: string, missing: [string] }
 
 export struct OverviewGoal { name: string, saved: string, target: string, fraction: float }
 

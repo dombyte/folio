@@ -471,7 +471,7 @@ import the same file again.
 The page **Overview** shows cards, for example **Net worth**, **Savings rate** and
 **Recent**. The **Net worth** card shows how your net worth changed. It names
 currencies without an exchange rate, and rates and values that are old. The card **What you own**
-shows a ring of your cash and accounts, investments and assets, and lists your debts. Point at a part
+shows a ring of the cash and accounts, investments and assets you have today, and lists your debts. Point at a part
 to see its amount. The savings rate is the part of your income that stays after your expenses.
 
 The **Get started** steps lead you through a new workspace. Click **X** to hide them on this computer.

@@ -223,7 +223,7 @@ mod tests {
             accounts: vec![(giro.clone(), 2_500), (cash.clone(), 700)],
             worth: Vec::new(),
             net: None,
-            net_now: None,
+            now: None,
             categories: vec![food.clone()],
             days: Default::default(),
             custom: Default::default(),

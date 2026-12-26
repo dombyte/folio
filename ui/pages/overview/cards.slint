@@ -273,6 +273,7 @@ component Owned inherits VerticalLayout {
         Caption { text: @tr("{} %", root.owned.debt-share); vertical-alignment: center; }
     }
     if root.owned.debt-share != "": Caption { text: @tr("Debts as a share of what you own."); wrap: word-wrap; min-width: 0; }
+    for currency in root.owned.missing: Caption { text: @tr("{} is left out: there is no exchange rate.", currency); color: Theme.warn; wrap: word-wrap; min-width: 0; }
 }
 
 component Entry inherits Pressable {
