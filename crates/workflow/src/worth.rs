@@ -94,11 +94,20 @@ pub fn edit_valued_account<U: UnitOfWork>(
 }
 
 /// Sets what an investment or asset was worth on each day, one after the other; none removes that value.
-/// Returns the command that puts back what was there.
+/// Returns the command that puts back what was there. Where the value the account opened with is overwritten or
+/// moved, the opening balance follows, so that a corrected figure does not show up as a gain.
 pub(crate) fn set_values<U: UnitOfWork>(uow: &mut U, account_id: Uuid, set: &[(Date, Option<i64>)]) -> Result<Command> {
     uow.transaction(|tx| {
-        if !account_of(tx, account_id)?.kind.is_valued() {
+        let account = account_of(tx, account_id)?;
+        if !account.kind.is_valued() {
             return Err(DomainError::NotValued.into());
+        }
+        let first = tx.valuations()?.into_iter().filter(|v| v.account_id == account_id).min_by_key(|v| v.date);
+        if let Some(first) = first.filter(|f| f.value_cents == account.opening_balance_cents)
+            && let Some(&(_, at_first)) = set.iter().find(|s| s.0 == first.date)
+            && let Some(cents) = at_first.or_else(|| set.iter().find_map(|s| s.1))
+        {
+            tx.update_account(&Account { opening_balance_cents: cents, ..account })?;
         }
         let mut before = Vec::with_capacity(set.len());
         for &(date, cents) in set {
@@ -398,6 +407,25 @@ mod tests {
         assert_eq!(days(&mut m), [(later, 7_000)]);
         undo.run(&mut m).unwrap();
         assert_eq!(days(&mut m), [(first, 6_000)]);
+    }
+
+    #[test]
+    fn correcting_the_value_an_account_opened_with_is_not_a_gain() {
+        let mut m = Mem::default();
+        let (first, moved) = (date!(2026 - 01 - 01), date!(2026 - 02 - 01));
+        let fund = create_valued_account(&mut m, "Fund", AccountKind::Investment, Currency::EUR, 100_000, first, None).unwrap();
+        let opening = |m: &Mem| m.accounts[0].opening_balance_cents;
+        let undo = set_values(&mut m, fund, &[(first, Some(10_000))]).unwrap();
+        assert_eq!(opening(&m), 10_000);
+        let redo = undo.run(&mut m).unwrap();
+        assert_eq!(opening(&m), 100_000);
+        redo.run(&mut m).unwrap();
+        let undo = set_values(&mut m, fund, &[(first, None), (moved, Some(9_000))]).unwrap();
+        assert_eq!(opening(&m), 9_000, "moved to another day");
+        undo.run(&mut m).unwrap();
+        assert_eq!(opening(&m), 10_000);
+        set_values(&mut m, fund, &[(moved, Some(12_000))]).unwrap();
+        assert_eq!(opening(&m), 10_000, "a later value is a change in value");
     }
 
     #[test]

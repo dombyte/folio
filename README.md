@@ -227,7 +227,7 @@ download is **Off** until you select one.
 - **Custom**: type the address of a service. Folio replaces `{base}` with `EUR`, `{quote}` with a currency
   code, and `{from}` and `{to}` with dates (`2026-01-31`). The answer must be JSON. Type where it has the
   dates and the rates, for example `data[*].date` and `data[*].rate`. A rate is what 1 `{base}` is worth
-  in `{quote}`.
+  in `{quote}`. If the address holds a key, use `https`, so that others on the network cannot read it.
 
 Click **Test** to see if the download works. Folio downloads at most once a day, when a workspace opens,
 and when you click **Update now**. It downloads only the currencies that your accounts use. Folio downloads only the days that are new. The first time, and after you change the source, it also

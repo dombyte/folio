@@ -190,7 +190,7 @@ export component ValuesDialog inherits Dialog {
                 alignment: center;
                 Button { width: Theme.control; icon: Icons.edit; label: @tr("Edit value of {}", row.date); kind: ghost; clicked => { Accounts.edit-value(row.key); } }
             }
-            VerticalLayout {
+            if !row.first: VerticalLayout {
                 alignment: center;
                 Button { width: Theme.control; icon: Icons.x; label: @tr("Delete value of {}", row.date); kind: ghost; clicked => { Accounts.remove-value(row.key); } }
             }

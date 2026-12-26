@@ -190,7 +190,8 @@ fn publish_values(kept: &Kept, app: &App) {
         key: dates::key(v.date),
         date: format::date(v.date).into(),
         value: shown(v.value_cents),
-        first: i == 0,
+        // The value it opened with: changed here or in the form, not removed.
+        first: i == 0 && v.value_cents == w.account.opening_balance_cents,
     });
     ui.set_history(model(rows.collect()));
 }
