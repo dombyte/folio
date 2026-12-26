@@ -642,6 +642,36 @@ async fn exports(shell: &Shell, app: &App, dir: &Path) {
     app.invoke_set_scheme(0);
     ui.invoke_pick_date_style(0);
     turn().await;
+
+    // An attachment whose file is gone is not in the ZIP, and the app says so.
+    on_workspace(shell, app, |v| {
+        let account = wf::create_account(v, "Export", AccountKind::Cash, Currency::EUR, 0, None)?;
+        let draft = EntryDraft {
+            account_id: account,
+            date: super::dates::today(),
+            kind: EntryKind::Expense,
+            amount_cents: 100,
+            description: "Lost".into(),
+            category_id: None,
+            counterparty: None,
+            counterparty_iban: None,
+            splits: Vec::new(),
+        };
+        let file = wf::NewFile { name: "lost.pdf".into(), content: b"%PDF-1.7 lost".to_vec() };
+        record(v, draft, Some(file));
+        Ok(())
+    })
+    .await;
+    let blobs = lock(&shell.0).session.as_ref().unwrap().path.join("blobs");
+    for folder in std::fs::read_dir(blobs).unwrap() {
+        for blob in std::fs::read_dir(folder.unwrap().path()).unwrap() {
+            std::fs::remove_file(blob.unwrap().path()).unwrap();
+        }
+    }
+    PICK.set(Some(vec![dir.join("lossy.zip")]));
+    ui.invoke_export_zip("Export".into(), Default::default(), Default::default());
+    let main = app.global::<Main>();
+    until("the loss said", || main.get_notices().iter().any(|n| n.kind == NoticeKind::ExportLost && n.count > 0)).await;
 }
 
 /// Runs `job` on the open workspace and waits for its result.
