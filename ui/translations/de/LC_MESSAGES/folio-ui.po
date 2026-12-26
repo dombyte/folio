@@ -3142,3 +3142,9 @@ msgstr "Wechselkurse aktualisiert."
 
 msgid "Exchange rates could not be downloaded. Try “Test” in the settings."
 msgstr "Die Wechselkurse konnten nicht geladen werden. Probiere „Testen“ in den Einstellungen."
+
+msgid "Setup steps"
+msgstr "Erste Schritte"
+
+msgid "The guide through the first steps, on the overview."
+msgstr "Die Anleitung durch die ersten Schritte, auf der Übersicht."

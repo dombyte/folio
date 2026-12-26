@@ -474,6 +474,9 @@ currencies without an exchange rate, and rates and values that are old. The card
 shows a ring of your cash and accounts, investments and assets, and lists your debts. Point at a part
 to see its amount. The savings rate is the part of your income that stays after your expenses.
 
+The **Get started** steps lead you through a new workspace. Click **X** to hide them on this computer.
+To show them again, go to **Settings**, then **Workspace**, and click **Show again**.
+
 To change the overview:
 
 1. Click **Customize overview**.

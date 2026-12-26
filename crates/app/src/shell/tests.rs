@@ -128,6 +128,16 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     assert!(main.get_page() == Page::Overview, "a new session starts on the overview");
     assert_eq!(main.get_notices().row_count(), 1, "the reminder returns");
 
+    // Without a transaction the steps fill the page; once hidden, its controls are there.
+    let page = app.global::<Overview>();
+    until("an empty overview", || page.get_state() == OverviewState::Ready && page.get_empty()).await;
+    assert!(!shows(app, "Customize overview"));
+    page.invoke_dismiss_steps();
+    turn().await;
+    assert!(shows(app, "Customize overview"));
+    page.invoke_show_steps();
+    turn().await;
+
     // The shortcuts still work after the focused control is gone with its notice. On an empty page
     // the notice is the last thing the keyboard reaches.
     press(app, "Wealth");
@@ -428,6 +438,15 @@ async fn settings(shell: &Shell, app: &App, dir: &Path) {
     turn().await;
     press(app, "Check now");
     until("checked", || ui.get_check() != DataCheck::Running).await;
+    // Hidden setup steps can be brought back.
+    assert!(!shows(app, "Show again"), "nothing to bring back");
+    app.global::<Overview>().invoke_dismiss_steps();
+    turn().await;
+    press(app, "Show again");
+    assert!(!app.global::<Overview>().get_steps_hidden() && !lock(&shell.0).prefs.overview_steps_hidden);
+    assert!(app.global::<Main>().get_page() == Page::Overview);
+    press(app, "Settings");
+    turn().await;
     app.global::<Settings>().invoke_show(folio_ui::SettingsSection::About);
     turn().await;
     press(app, "Show licenses");

@@ -1123,6 +1123,13 @@ pub fn wire(shared: &Shared, app: &App) {
         drop(state);
         app.global::<Overview>().set_steps_hidden(true);
     });
+    on!(on_show_steps, |s, app| {
+        let mut state = lock(s);
+        state.prefs.overview_steps_hidden = false;
+        save_prefs(&state);
+        drop(state);
+        app.global::<Overview>().set_steps_hidden(false);
+    });
     on!(on_open_account, |s, app, id| {
         if let Ok(id) = Uuid::parse_str(&id) {
             transactions::pick_only(s, &app, Some(id), None);

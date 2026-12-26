@@ -1,7 +1,8 @@
 import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll, LoadFailed } from "../../design/index.slint";
 import { Words } from "../shared/words.slint";
 import { Gate } from "../gate/state.slint";
-import { Main } from "../shell/state.slint";
+import { Main, Page } from "../shell/state.slint";
+import { Overview } from "../overview/state.slint";
 import { RatesSection } from "rates.slint";
 import { Settings, SettingsSection, SettingsDialog, DataCheck, BackupsState } from "state.slint";
 
@@ -85,6 +86,20 @@ component WorkspaceSection inherits SettingCard {
             text: Settings.check == DataCheck.ok ? @tr("Check again") : @tr("Check now");
             kind: secondary;
             clicked => { Settings.check-data(); }
+        }
+    }
+    // Only while there is something to show: the steps go once all are done.
+    if Overview.steps-hidden && (Overview.empty || Overview.steps-done < 5): SettingRow {
+        narrow: root.narrow;
+        title: @tr("Setup steps");
+        hint: @tr("The guide through the first steps, on the overview.");
+        Button {
+            text: @tr("Show again");
+            kind: secondary;
+            clicked => {
+                Overview.show-steps();
+                Main.go(Page.overview);
+            }
         }
     }
     SettingRow {

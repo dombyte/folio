@@ -264,7 +264,7 @@ component Content inherits Rectangle {
                     if Main.page == Page.contracts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New recurring item"); label: @tr("New recurring item"); clicked => { Contracts.add(); } }
                     if Main.page == Page.accounts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("Add"); label: @tr("Add to wealth"); clicked => { Accounts.add(); } }
                     if Main.page == Page.categories: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New category"); label: @tr("New category"); clicked => { Categories.add(); } }
-                    if Main.page == Page.overview && !root.narrow && Overview.state == OverviewState.ready && !Overview.empty: OverviewActions { }
+                    if Main.page == Page.overview && !root.narrow && Overview.controls: OverviewActions { }
                     // Lower than the buttons, so it is centred on its own.
                     if Main.full-check != FullCheckState.idle: VerticalLayout {
                         alignment: center;
