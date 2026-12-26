@@ -33,6 +33,9 @@ export component ListRow inherits Rectangle {
     in property <bool> chip-warn;
     in property <string> value;
     in property <bool> negative;
+    // A second, small line under the value; `note-tone` 0 plain, 1 good, 2 bad, 3 asks for something.
+    in property <string> note;
+    in property <int> note-tone;
     in property <bool> dim;
     // The tile in a colour of its own.
     in property <bool> coloured;
@@ -74,7 +77,7 @@ export component ListRow inherits Rectangle {
             accessible-role: button;
             accessible-enabled: !root.inert;
             accessible-label: root.title;
-            accessible-description: root.meta + (root.chip == "" ? "" : ", " + root.chip) + ", " + root.value;
+            accessible-description: root.meta + (root.chip == "" ? "" : ", " + root.chip) + ", " + root.value + (root.note == "" ? "" : ", " + root.note);
             accessible-action-default => {
                 if !root.inert { root.clicked(); }
             }
@@ -111,13 +114,23 @@ export component ListRow inherits Rectangle {
                         Rectangle { preferred-width: 0; horizontal-stretch: 1; }
                     }
                 }
-                if root.value != "": Body {
-                    text: root.value;
-                    color: root.sub ? Theme.mut : root.negative ? Theme.neg : Theme.fg;
-                    font-weight: root.sub ? Theme.regular : Theme.semibold;
-                    vertical-alignment: center;
-                    wrap: no-wrap;
-                    accessible-role: none;
+                if root.value != "": VerticalLayout {
+                    alignment: center;
+                    Body {
+                        text: root.value;
+                        color: root.sub ? Theme.mut : root.negative ? Theme.neg : Theme.fg;
+                        font-weight: root.sub ? Theme.regular : Theme.semibold;
+                        horizontal-alignment: right;
+                        wrap: no-wrap;
+                        accessible-role: none;
+                    }
+                    if root.note != "": Caption {
+                        text: root.note;
+                        color: root.note-tone == 1 ? Theme.pos : root.note-tone == 2 ? Theme.neg : root.note-tone == 3 ? Theme.accent : Theme.mut;
+                        horizontal-alignment: right;
+                        wrap: no-wrap;
+                        accessible-role: none;
+                    }
                 }
             }
         }
@@ -184,8 +197,10 @@ export struct Tile { icon: image, text: string }
 export component ChoiceTiles inherits Rectangle {
     in property <[Tile]> tiles;
     in property <int> current;
+    // At most this many side by side; 0 puts all in one row.
+    in property <int> per-row;
     callback picked(int);
-    property <int> columns: self.width < Theme.choice-narrow ? 2 : max(1, root.tiles.length);
+    property <int> columns: self.width < Theme.choice-narrow ? 2 : root.per-row > 0 ? root.per-row : max(1, root.tiles.length);
     property <length> cell: (self.width - (root.columns - 1) * Theme.space-s) / root.columns;
     height: ceil(root.tiles.length / root.columns) * (Theme.choice-tile + Theme.space-s) - Theme.space-s;
     min-width: 0;

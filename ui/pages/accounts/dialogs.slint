@@ -1,11 +1,13 @@
 import { Words } from "../shared/words.slint";
-import { Theme, Icons, Caption, Body, FormDialog, ConfirmDialog, Field, SelectMenu, Labelled, ChoiceTiles, RowList, ListRow } from "../../design/index.slint";
+import { Theme, Icons, Caption, Body, FormDialog, ConfirmDialog, Field, SelectMenu, Labelled, ChoiceTiles, RowList, ListRow, DateField, Dialog, Title, Button, ButtonKind, Totals, TrendChart, Eyebrow } from "../../design/index.slint";
 import { Accounts, AccountDialog } from "state.slint";
 
-/// A new or edited account.
+/// A new or edited account, investment, asset or loan.
 export component AccountForm inherits FormDialog {
-    title: Accounts.editing ? @tr("Edit account") : @tr("New account");
-    save-text: Accounts.editing ? @tr("Save") : @tr("Create account");
+    property <bool> valued: Accounts.kind == 4 || Accounts.kind == 5;
+    property <bool> numbered: !root.valued && Accounts.kind != 3;
+    title: Accounts.editing ? @tr("Edit {}", Accounts.target) : @tr("Add to wealth");
+    save-text: Accounts.editing ? @tr("Save") : @tr("Add");
     save-enabled: Accounts.valid && !Accounts.saving;
     dismissed => { Accounts.cancel(); }
     save => { Accounts.save(); }
@@ -17,7 +19,11 @@ export component AccountForm inherits FormDialog {
                 { icon: Icons.account-kind(1), text: Words.account-kind(1) },
                 { icon: Icons.account-kind(2), text: Words.account-kind(2) },
                 { icon: Icons.account-kind(3), text: Words.account-kind(3) },
+                { icon: Icons.account-kind(4), text: Words.account-kind(4) },
+                { icon: Icons.account-kind(5), text: Words.account-kind(5) },
+                { icon: Icons.account-kind(6), text: Words.account-kind(6) },
             ];
+            per-row: 4;
             current: Accounts.kind;
             picked(index) => { Accounts.pick-kind(index); }
         }
@@ -30,14 +36,14 @@ export component AccountForm inherits FormDialog {
         edited => { Accounts.typed(); }
         accepted => { root.submit(); }
     }
-    if Accounts.kind != 3: Field {
+    if root.numbered: Field {
         label: @tr("IBAN or account number");
         placeholder: "DE00 0000 0000 0000 0000 00";
         text <=> Accounts.number;
         edited => { Accounts.typed(); }
         accepted => { root.submit(); }
     }
-    if Accounts.kind != 3: Caption { text: @tr("As your bank’s export shows it. Folio then picks this account when you import."); wrap: word-wrap; min-width: 0; }
+    if root.numbered: Caption { text: @tr("As your bank’s export shows it. Folio then picks this account when you import."); wrap: word-wrap; min-width: 0; }
     GridLayout {
         spacing: Theme.space-m;
         Labelled {
@@ -57,13 +63,39 @@ export component AccountForm inherits FormDialog {
         Field {
             row: 0;
             col: 1;
-            label: @tr("Opening balance");
+            label: root.valued ? @tr("Value") : Accounts.kind == 6 ? @tr("Amount owed") : @tr("Opening balance");
             text <=> Accounts.opening;
             edited => { Accounts.typed(); }
             accepted => { root.submit(); }
         }
     }
-    Caption { text: @tr("The currency cannot be changed later. For debt, enter the opening balance with a minus sign."); wrap: word-wrap; min-width: 0; }
+    if root.valued: Labelled {
+        label: @tr("Value on");
+        DateField {
+            label: @tr("Value on");
+            text: Accounts.date;
+            month: Accounts.month;
+            today: Accounts.today;
+            selected: Accounts.selected;
+            opening => { Accounts.open-date(); }
+            page(by) => { Accounts.page-date(by); }
+            picked(key) => { Accounts.pick-date(key); }
+        }
+    }
+    if Accounts.kind == 5: Field {
+        label: @tr("Change in value per year, optional");
+        placeholder: "0 %";
+        text <=> Accounts.change;
+        edited => { Accounts.typed(); }
+        accepted => { root.submit(); }
+    }
+    if Accounts.kind == 5: Caption { text: @tr("Folio estimates the value from the last one you entered. Leave empty to keep it unchanged."); wrap: word-wrap; min-width: 0; }
+    Caption {
+        text: root.valued || Accounts.kind == 6 ? @tr("The currency cannot be changed later.")
+            : @tr("The currency cannot be changed later. For debt, enter the opening balance with a minus sign.");
+        wrap: word-wrap;
+        min-width: 0;
+    }
     if Accounts.name != "": Labelled {
         label: @tr("Preview");
         RowList {
@@ -83,7 +115,7 @@ export component AccountForm inherits FormDialog {
 export component AccountQuestion inherits ConfirmDialog {
     property <bool> deleting: Accounts.dialog == AccountDialog.delete;
     property <bool> ready: !Accounts.saving && (!root.deleting || Accounts.typed-name == Accounts.target);
-    title: root.deleting ? @tr("Delete account “{}”?", Accounts.target) : @tr("Archive {}?", Accounts.target);
+    title: root.deleting ? @tr("Delete “{}”?", Accounts.target) : @tr("Archive {}?", Accounts.target);
     confirm-text: root.deleting ? @tr("Delete permanently") : @tr("Archive");
     confirm-enabled: root.ready;
     danger: root.deleting;
@@ -98,5 +130,80 @@ export component AccountQuestion inherits ConfirmDialog {
         text <=> Accounts.typed-name;
         autofocus: true;
         accepted => { if root.ready { Accounts.confirm(); } }
+    }
+}
+
+/// What an investment or asset was worth over time, and where a value is entered.
+export component ValuesDialog inherits Dialog {
+    property <bool> asset: Accounts.kind == 5;
+    dismissed => { Accounts.cancel(); }
+    Title { font-size: Theme.text-brand; text: Accounts.target; wrap: word-wrap; min-width: 0; }
+    Caption {
+        text: !root.asset ? Words.account-kind(Accounts.kind)
+            : Accounts.yearly == "" ? @tr("Property and valuables") : @tr("Property and valuables") + " · " + @tr("{} % a year", Accounts.yearly);
+    }
+    Totals {
+        items: [
+            { label: Accounts.estimated ? @tr("Value today, estimated") : @tr("Value"), value: Accounts.value-now },
+            { label: @tr("Paid in"), value: Accounts.paid-in },
+            { label: root.asset ? @tr("Change") : @tr("Gain"), value: Accounts.gain, tone: Accounts.gain-tone },
+        ];
+    }
+    if Accounts.history.length > 0: TrendChart { plot: Accounts.value-plot; name: @tr("Value over time"); }
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        Labelled {
+            label: @tr("Date");
+            DateField {
+                label: @tr("Date");
+                text: Accounts.date;
+                month: Accounts.month;
+                today: Accounts.today;
+                selected: Accounts.selected;
+                opening => { Accounts.open-date(); }
+                page(by) => { Accounts.page-date(by); }
+                picked(key) => { Accounts.pick-date(key); }
+            }
+        }
+        Field {
+            label: @tr("Value on that day");
+            text <=> Accounts.opening;
+            edited => { Accounts.typed-value(); }
+            accepted => { Accounts.add-value(); }
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: Theme.space-s;
+        if Accounts.changing: Button { text: @tr("Cancel"); kind: secondary; clicked => { Accounts.keep-value(); } }
+        Button { text: Accounts.changing ? @tr("Save value") : @tr("Add value"); enabled: Accounts.valid; clicked => { Accounts.add-value(); } }
+    }
+    if Accounts.history.length > 0: Eyebrow { name: @tr("History"); }
+    if Accounts.history.length > 0: RowList {
+        for row in Accounts.history: ListRow {
+            inert: true;
+            icon: Icons.calendar;
+            title: row.date;
+            meta: row.first ? @tr("first value") : @tr("entered by you");
+            value: row.value;
+            VerticalLayout {
+                alignment: center;
+                Button { width: Theme.control; icon: Icons.edit; label: @tr("Edit value of {}", row.date); kind: ghost; clicked => { Accounts.edit-value(row.key); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { width: Theme.control; icon: Icons.x; label: @tr("Delete value of {}", row.date); kind: ghost; clicked => { Accounts.remove-value(row.key); } }
+            }
+        }
+    }
+    Caption {
+        text: root.asset ? @tr("A value you enter replaces the estimate from its date. The history keeps every value you entered.")
+            : @tr("Money moved in or out after the newest value is added to it until you enter the next one.");
+        wrap: word-wrap;
+        min-width: 0;
+    }
+    HorizontalLayout {
+        alignment: end;
+        Button { text: @tr("Close"); kind: secondary; clicked => { Accounts.cancel(); } }
     }
 }

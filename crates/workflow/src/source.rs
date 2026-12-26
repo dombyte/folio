@@ -435,11 +435,8 @@ mod tests {
         .unwrap();
         let car =
             crate::create_valued_account(&mut v, "Auto", AccountKind::Asset, Currency::EUR, 900_000, date!(2026 - 03 - 01), Some(-1500));
-        crate::run_command(
-            &mut v,
-            &crate::Command::Value { account_id: car.unwrap(), date: date!(2026 - 11 - 01), value_cents: Some(700_000) },
-        )
-        .unwrap();
+        crate::run_command(&mut v, &crate::Command::Values { account_id: car.unwrap(), set: vec![(date!(2026 - 11 - 01), Some(700_000))] })
+            .unwrap();
         crate::run_command(
             &mut v,
             &crate::Command::Rate { currency: "USD".parse().unwrap(), date: date!(2026 - 11 - 01), rate: Some((107_060_000, true)) },

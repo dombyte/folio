@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::entry::{cancel_entry, category_of, delete_all};
 use crate::recurring::{hide_hint, settle, unsettle};
-use crate::worth::{set_rate, set_value};
+use crate::worth::{set_rate, set_values};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,8 +35,8 @@ pub enum Command {
     Settle { id: Uuid, due: Date, draft: Option<Box<EntryDraft>> },
     /// Takes that back; `recorded` is the transaction it made and what it was made from.
     Unsettle { id: Uuid, due: Date, before: Option<Date>, recorded: Option<(Uuid, Box<EntryDraft>)> },
-    /// What an investment or asset was worth on a day; none removes that value.
-    Value { account_id: Uuid, date: Date, value_cents: Option<i64> },
+    /// Values of an investment or asset by day, in this order; none removes one.
+    Values { account_id: Uuid, set: Vec<(Date, Option<i64>)> },
     /// An exchange rate of a day, per euro and whether by hand; none removes it.
     Rate { currency: Currency, date: Date, rate: Option<(i64, bool)> },
     /// Dismisses a subscription hint, or shows it again.
@@ -86,7 +86,7 @@ impl Command {
                 uow.transaction(|tx| unsettle(tx, *id, *due, *before, recorded.as_ref().map(|(entry, _)| *entry)))?;
                 Ok(Self::Settle { id: *id, due: *due, draft: recorded.as_ref().map(|(_, draft)| draft.clone()) })
             }
-            Self::Value { account_id, date, value_cents } => set_value(uow, *account_id, *date, *value_cents),
+            Self::Values { account_id, set } => set_values(uow, *account_id, set),
             Self::Rate { currency, date, rate } => set_rate(uow, *currency, *date, *rate),
             Self::Hint { key, hide } => {
                 uow.transaction(|tx| hide_hint(tx, key, *hide))?;

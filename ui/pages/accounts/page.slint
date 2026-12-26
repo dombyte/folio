@@ -5,27 +5,51 @@ import { Accounts, AccountsState, AccountRow } from "state.slint";
 component Row inherits ListRow {
     in property <AccountRow> account;
     in property <bool> archived;
+    property <bool> valued: root.account.kind == 4 || root.account.kind == 5;
     icon: Icons.account-kind(root.account.kind);
     title: root.account.name;
-    meta: Words.account-kind(root.account.kind) + " · " + root.account.currency + (root.account.tail == "" ? "" : " · •••• " + root.account.tail);
+    meta: Words.account-kind(root.account.kind)
+        + (root.account.kind == 5 ? "" : " · " + root.account.currency)
+        + (root.account.tail == "" ? "" : " · •••• " + root.account.tail)
+        + (root.account.rate == "" ? "" : " · " + @tr("{} % a year", root.account.rate))
+        + (root.account.kind != 4 && root.account.kind != 5 ? ""
+            : " · " + (root.account.valued-on == "" ? @tr("no value yet") : @tr("value of {}", root.account.valued-on)));
+    note: root.account.note == 1 ? @tr("{} gain", root.account.figure) : root.account.note == 2 ? @tr("{} loss", root.account.figure)
+        : root.account.note == 3 ? "≈ " + root.account.figure : root.account.note == 4 ? @tr("estimated")
+        : root.account.note == 5 ? @tr("Update value") : "";
+    note-tone: root.account.note == 1 ? 1 : root.account.note == 2 ? 2 : root.account.note == 5 ? 3 : 0;
     value: root.account.balance;
     negative: root.account.negative;
     dim: root.archived;
-    clicked => { Accounts.show-transactions(root.account.id); }
+    clicked => {
+        if root.valued {
+            Accounts.show-values(root.account.id);
+        } else {
+            Accounts.show-transactions(root.account.id);
+        }
+    }
     VerticalLayout {
         alignment: center;
         MenuButton {
             icon: Icons.more;
             label: @tr("More about {}", root.account.name);
-            fixed: root.archived ? [@tr("Restore"), @tr("Show transactions"), @tr("Delete")]
-                : [@tr("Edit"), @tr("Show transactions"), @tr("Archive"), @tr("Delete")];
-            icons: root.archived ? [Icons.undo, Icons.entries, Icons.trash] : [Icons.edit, Icons.entries, Icons.archive, Icons.trash];
-            danger: root.archived ? 2 : 3;
-            // What each entry does: 0 edit or restore, 1 show transactions, 2 archive, 3 delete.
-            property <[int]> acts: root.archived ? [0, 1, 3] : [0, 1, 2, 3];
+            // What each entry does: 0 edit or restore, 1 show transactions, 2 archive, 3 delete, 4 value over time.
+            property <[int]> acts: root.archived ? (root.valued ? [0, 4, 1, 3] : [0, 1, 3]) : (root.valued ? [0, 4, 1, 2, 3] : [0, 1, 2, 3]);
+            fixed: root.archived
+                ? (root.valued ? [@tr("Restore"), @tr("Value over time"), @tr("Show transactions"), @tr("Delete")]
+                    : [@tr("Restore"), @tr("Show transactions"), @tr("Delete")])
+                : (root.valued ? [@tr("Edit"), @tr("Value over time"), @tr("Show transactions"), @tr("Archive"), @tr("Delete")]
+                    : [@tr("Edit"), @tr("Show transactions"), @tr("Archive"), @tr("Delete")]);
+            icons: root.archived
+                ? (root.valued ? [Icons.undo, Icons.reports, Icons.entries, Icons.trash] : [Icons.undo, Icons.entries, Icons.trash])
+                : (root.valued ? [Icons.edit, Icons.reports, Icons.entries, Icons.archive, Icons.trash]
+                    : [Icons.edit, Icons.entries, Icons.archive, Icons.trash]);
+            danger: self.acts.length - 1;
             picked(index) => {
                 let act = self.acts[index];
-                if act == 1 {
+                if act == 4 {
+                    Accounts.show-values(root.account.id);
+                } else if act == 1 {
                     Accounts.show-transactions(root.account.id);
                 } else if act == 2 {
                     Accounts.ask-archive(root.account.id);
@@ -38,6 +62,14 @@ component Row inherits ListRow {
                 }
             }
         }
+    }
+}
+
+// How many rows the page has, archived ones included.
+global Count {
+    public pure function all() -> int {
+        return Accounts.cards.length + Accounts.savings.length + Accounts.investments.length + Accounts.assets-held.length
+            + Accounts.loans.length + Accounts.archived.length;
     }
 }
 
@@ -60,28 +92,36 @@ export component AccountsPage inherits VerticalLayout {
         Spinner { }
     }
     if Accounts.state == AccountsState.failed: LoadFailed { error: Accounts.error; retry => { Accounts.shown(); } }
-    if Accounts.state == AccountsState.ready && Accounts.cards.length + Accounts.savings.length + Accounts.archived.length == 0: Card {
+    if Accounts.state == AccountsState.ready && Count.all() == 0: Card {
         EmptyState {
             icon: Icons.wallet;
-            title: @tr("No accounts yet");
-            text: @tr("Add the accounts you want to keep track of, such as your checking account or cash.");
-            Button { icon: Icons.plus; text: @tr("New account"); clicked => { Accounts.add(); } }
+            title: @tr("Nothing here yet");
+            text: @tr("Add what you own and owe, such as your checking account, cash, a car or a loan.");
+            Button { icon: Icons.plus; text: @tr("Add"); clicked => { Accounts.add(); } }
         }
     }
-    if Accounts.state == AccountsState.ready && Accounts.cards.length + Accounts.savings.length + Accounts.archived.length > 0: VerticalLayout {
+    if Accounts.state == AccountsState.ready && Count.all() > 0: VerticalLayout {
         spacing: Theme.space-m;
-        Body { text: @tr("Account balances, including all transactions."); color: Theme.mut; min-width: 0; }
+        Body { text: @tr("What you own and owe, including all transactions."); color: Theme.mut; min-width: 0; }
         Totals {
             narrow: root.narrow;
             items: [
                 { label: @tr("Assets"), value: Accounts.assets },
                 { label: @tr("Debts"), value: Accounts.debts, tone: Accounts.in-debt ? 2 : 0 },
-                { label: @tr("Total in accounts"), value: Accounts.net-worth, tone: Accounts.below-zero ? 2 : 0 },
+                { label: @tr("Net worth"), value: Accounts.net-worth, tone: Accounts.below-zero ? 2 : 0 },
             ];
         }
-        if Accounts.others != "": Caption { text: @tr("Totals are in {0}. Other currencies are not converted: {1}.", Accounts.main-currency, Accounts.others); wrap: word-wrap; min-width: 0; }
+        for other in Accounts.converted: Caption {
+            text: @tr("In {0}. {n} account in {1} is converted with the rate of {2}." | "In {0}. {n} accounts in {1} are converted with the rate of {2}." % other.count, Accounts.main-currency, other.currency, other.date);
+            wrap: word-wrap;
+            min-width: 0;
+        }
+        for currency in Accounts.missing: Caption { text: @tr("{} is left out: there is no exchange rate.", currency); color: Theme.warn; wrap: word-wrap; min-width: 0; }
         if Accounts.cards.length > 0: Group { title: @tr("Checking and cards"); rows: Accounts.cards; }
         if Accounts.savings.length > 0: Group { title: @tr("Savings and cash"); rows: Accounts.savings; }
+        if Accounts.investments.length > 0: Group { title: @tr("Investments"); rows: Accounts.investments; }
+        if Accounts.assets-held.length > 0: Group { title: @tr("Property and valuables"); rows: Accounts.assets-held; }
+        if Accounts.loans.length > 0: Group { title: @tr("Loans"); rows: Accounts.loans; }
         if Accounts.archived.length > 0: VerticalLayout {
             spacing: Theme.space-s;
             Disclosure { text: @tr("Archived ({})", Accounts.archived.length); open <=> Accounts.archive-open; }

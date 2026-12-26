@@ -2,6 +2,7 @@ import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, 
 import { Words } from "../shared/words.slint";
 import { Gate } from "../gate/state.slint";
 import { Main } from "../shell/state.slint";
+import { RatesSection } from "rates.slint";
 import { Settings, SettingsSection, SettingsDialog, DataCheck, BackupsState } from "state.slint";
 
 component SectionHead inherits Caption {
@@ -291,6 +292,7 @@ export component SettingsPage inherits VerticalLayout {
     property <[{section: SettingsSection, icon: image, text: string}]> sections: [
         { section: SettingsSection.appearance, icon: Icons.paint, text: @tr("Appearance") },
         { section: SettingsSection.workspace, icon: Icons.workspace, text: @tr("Workspace") },
+        { section: SettingsSection.currencies, icon: Icons.globe, text: @tr("Currencies and rates") },
         { section: SettingsSection.backups, icon: Icons.undo, text: @tr("Versions and backups") },
         { section: SettingsSection.export, icon: Icons.upload, text: @tr("Export and app profile") },
         { section: SettingsSection.shortcuts, icon: Icons.keyboard, text: @tr("Keyboard shortcuts") },
@@ -348,6 +350,7 @@ export component SettingsPage inherits VerticalLayout {
             SectionHead {
                 text: Settings.section == SettingsSection.appearance ? @tr("Appearance")
                     : Settings.section == SettingsSection.workspace ? @tr("Workspace")
+                    : Settings.section == SettingsSection.currencies ? @tr("Currencies and rates")
                     : Settings.section == SettingsSection.backups ? @tr("Versions and backups")
                     : Settings.section == SettingsSection.export ? @tr("Export and app profile")
                     : Settings.section == SettingsSection.shortcuts ? @tr("Keyboard shortcuts")
@@ -355,6 +358,7 @@ export component SettingsPage inherits VerticalLayout {
             }
             if Settings.section == SettingsSection.appearance: Appearance { narrow: root.narrow; }
             if Settings.section == SettingsSection.workspace: WorkspaceSection { narrow: root.narrow; }
+            if Settings.section == SettingsSection.currencies: RatesSection { }
             if Settings.section == SettingsSection.backups: Backups { narrow: root.narrow; }
             if Settings.section == SettingsSection.export: Export { narrow: root.narrow; }
             if Settings.section == SettingsSection.shortcuts: Shortcuts { }

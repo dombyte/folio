@@ -1,0 +1,76 @@
+import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, RowList, ListRow, FormDialog, Field, Labelled, DateField } from "../../design/index.slint";
+import { Rates, RateRow } from "state.slint";
+
+export component RatesSection inherits VerticalLayout {
+    spacing: Theme.space-s;
+    if Rates.rows.length == 0: Card {
+        VerticalLayout {
+            spacing: Theme.space-s;
+            Caption { text: @tr("No rates yet. Add one, so that other currencies count towards the total."); wrap: word-wrap; min-width: 0; }
+        }
+    }
+    if Rates.rows.length > 0: RowList {
+        for rate[index] in Rates.rows: ListRow {
+            inert: true;
+            icon: Icons.globe;
+            title: rate.title;
+            meta: rate.by-hand ? @tr("by hand, never overwritten") : @tr("downloaded");
+            value: rate.value;
+            VerticalLayout {
+                alignment: center;
+                Button { width: Theme.control; icon: Icons.edit; label: @tr("Edit rate {}", rate.title); kind: ghost; clicked => { Rates.edit(index); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { width: Theme.control; icon: Icons.x; label: @tr("Delete rate {}", rate.title); kind: ghost; clicked => { Rates.remove(index); } }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button { icon: Icons.plus; text: @tr("Add rate"); kind: secondary; clicked => { Rates.add(); } }
+    }
+}
+
+/// A new or changed rate: currency and day side by side, then what one unit is worth.
+export component RateForm inherits FormDialog {
+    title: Rates.editing ? @tr("Edit rate") : @tr("Add rate");
+    save-enabled: Rates.valid;
+    dismissed => { Rates.cancel(); }
+    save => { Rates.save(); }
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        if !Rates.editing: Field {
+            label: @tr("Currency");
+            placeholder: "USD";
+            text <=> Rates.currency;
+            autofocus: true;
+            edited => { Rates.typed(); }
+            accepted => { root.submit(); }
+        }
+        if Rates.editing: Labelled {
+            label: @tr("Currency");
+            Body { text: Rates.currency; height: Theme.control; vertical-alignment: center; }
+        }
+        Labelled {
+            label: @tr("Date");
+            if Rates.editing: Body { text: Rates.date; height: Theme.control; vertical-alignment: center; }
+            if !Rates.editing: DateField {
+                label: @tr("Date");
+                text: Rates.date;
+                month: Rates.month;
+                today: Rates.today;
+                selected: Rates.selected;
+                opening => { Rates.open-date(); }
+                page(by) => { Rates.page-date(by); }
+                picked(key) => { Rates.pick-date(key); }
+            }
+        }
+    }
+    Field {
+        label: @tr("1 {} in €", Rates.currency == "" ? "…" : Rates.currency.to-uppercase());
+        text <=> Rates.amount;
+        edited => { Rates.typed(); }
+        accepted => { root.submit(); }
+    }
+}

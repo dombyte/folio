@@ -220,6 +220,7 @@ mod tests {
             period: Period::ThisMonth,
             cards: Vec::new(),
             accounts: vec![(giro.clone(), 2_500), (cash.clone(), 700)],
+            worth: Vec::new(),
             categories: vec![food.clone()],
             days: Default::default(),
             custom: Default::default(),

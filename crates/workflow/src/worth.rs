@@ -49,19 +49,67 @@ pub fn create_valued_account<U: UnitOfWork>(
     })
 }
 
-/// Sets what an investment or asset was worth on `date`; none removes that value. Returns the command that
-/// puts back what was there.
-pub(crate) fn set_value<U: UnitOfWork>(uow: &mut U, account_id: Uuid, date: Date, value_cents: Option<i64>) -> Result<Command> {
+/// A new first value of an investment or asset, replacing the one dated `moved_from`.
+#[derive(Debug, Clone, Copy)]
+pub struct FirstValue {
+    pub cents: i64,
+    pub date: Date,
+    pub moved_from: Option<Date>,
+}
+
+/// Changes name, type and yearly rate of an investment or asset, and with `first` also what it opened with
+/// and the first value of its history.
+pub fn edit_valued_account<U: UnitOfWork>(
+    uow: &mut U,
+    id: Uuid,
+    name: &str,
+    kind: AccountKind,
+    rate_bp: Option<i32>,
+    first: Option<FirstValue>,
+) -> Result<Uuid> {
+    let name = name.trim();
+    if name.is_empty() {
+        return Err(DomainError::EmptyName.into());
+    }
+    if !kind.is_valued() {
+        return Err(DomainError::NotValued.into());
+    }
+    let yearly_rate_bp = yearly_rate(kind, rate_bp)?;
+    let value = first.map(|f| Valuation::new(id, f.date, f.cents)).transpose()?;
+    uow.transaction(|tx| {
+        let account = account_of(tx, id)?;
+        // A money account that becomes one of these keeps what was paid into it; only the value is new.
+        let opened = first.filter(|_| account.kind.is_valued()).map(|f| f.cents);
+        let opening_balance_cents = opened.unwrap_or(account.opening_balance_cents);
+        tx.update_account(&Account { name: name.to_owned(), kind, opening_balance_cents, number: None, yearly_rate_bp, ..account })?;
+        if let Some(value) = &value {
+            if let Some(old) = first.and_then(|f| f.moved_from).filter(|old| *old != value.date) {
+                tx.delete_valuation(id, old)?;
+            }
+            tx.save_valuation(value)?;
+        }
+        Ok(id)
+    })
+}
+
+/// Sets what an investment or asset was worth on each day, one after the other; none removes that value.
+/// Returns the command that puts back what was there.
+pub(crate) fn set_values<U: UnitOfWork>(uow: &mut U, account_id: Uuid, set: &[(Date, Option<i64>)]) -> Result<Command> {
     uow.transaction(|tx| {
         if !account_of(tx, account_id)?.kind.is_valued() {
             return Err(DomainError::NotValued.into());
         }
-        let before = tx.valuations()?.into_iter().find(|v| v.account_id == account_id && v.date == date);
-        match value_cents {
-            Some(cents) => tx.save_valuation(&Valuation::new(account_id, date, cents)?)?,
-            None => tx.delete_valuation(account_id, date)?,
+        let mut before = Vec::with_capacity(set.len());
+        for &(date, cents) in set {
+            let old = tx.valuations()?.into_iter().find(|v| v.account_id == account_id && v.date == date);
+            match cents {
+                Some(cents) => tx.save_valuation(&Valuation::new(account_id, date, cents)?)?,
+                None => tx.delete_valuation(account_id, date)?,
+            }
+            before.push((date, old.map(|v| v.value_cents)));
         }
-        Ok(Command::Value { account_id, date, value_cents: before.map(|v| v.value_cents) })
+        before.reverse();
+        Ok(Command::Values { account_id, set: before })
     })
 }
 
@@ -160,7 +208,7 @@ mod tests {
         assert_eq!(worth_of_all(&mut m, date!(2027 - 01 - 01))[1], (52_000, 47_000));
         assert_eq!(account_balances(&mut m).unwrap()[1].1, 52_000, "balances stay the sum of what was recorded");
 
-        let set = |m: &mut Mem, cents| Command::Value { account_id: car, date: date!(2026 - 06 - 01), value_cents: cents }.run(m);
+        let set = |m: &mut Mem, cents| Command::Values { account_id: car, set: vec![(date!(2026 - 06 - 01), cents)] }.run(m);
         let undo = set(&mut m, Some(30_000)).unwrap();
         assert_eq!(account_values(&mut m, date!(2026 - 06 - 01)).unwrap()[1].value, 30_000);
         let redo = undo.run(&mut m).unwrap();
@@ -181,7 +229,37 @@ mod tests {
         refused(create_valued_account(&mut m, "X", AccountKind::Loan, Currency::EUR, 1, day, None));
         refused(create_valued_account(&mut m, "X", AccountKind::Investment, Currency::EUR, 1, day, Some(100)));
         refused(edit_account(&mut m, giro, "Giro", AccountKind::Checking, 0, None, Some(100)));
-        assert_matches!(Command::Value { account_id: giro, date: day, value_cents: Some(1) }.run(&mut m), Err(Error::Domain(_)));
+        assert_matches!(Command::Values { account_id: giro, set: vec![(day, Some(1))] }.run(&mut m), Err(Error::Domain(_)));
+    }
+
+    #[test]
+    fn editing_moves_the_first_value_and_keeps_the_later_ones() {
+        let mut m = Mem::default();
+        let (first, later, moved) = (date!(2026 - 01 - 01), date!(2026 - 05 - 01), date!(2026 - 02 - 01));
+        let car = create_valued_account(&mut m, "Car", AccountKind::Asset, Currency::EUR, 9_000, first, None).unwrap();
+        set_values(&mut m, car, &[(later, Some(7_000))]).unwrap();
+        let days = |m: &mut Mem| valuations(m, car).unwrap().iter().map(|v| (v.date, v.value_cents)).collect::<Vec<_>>();
+        edit_valued_account(&mut m, car, "Auto", AccountKind::Asset, Some(-100), None).unwrap();
+        assert_eq!(days(&mut m), [(first, 9_000), (later, 7_000)]);
+        let change = FirstValue { cents: 8_000, date: moved, moved_from: Some(first) };
+        edit_valued_account(&mut m, car, "Auto", AccountKind::Asset, None, Some(change)).unwrap();
+        assert_eq!(days(&mut m), [(moved, 8_000), (later, 7_000)]);
+        assert_eq!(account_values(&mut m, later).unwrap()[0].balance, 8_000);
+    }
+
+    #[test]
+    fn a_moved_value_is_undone_in_one_step_and_a_money_account_keeps_what_it_opened_with() {
+        let mut m = Mem::default();
+        let (first, later) = (date!(2026 - 01 - 01), date!(2026 - 05 - 01));
+        let savings = create_account(&mut m, "Old", AccountKind::Savings, Currency::EUR, 1_000, None).unwrap();
+        let value = FirstValue { cents: 6_000, date: first, moved_from: None };
+        edit_valued_account(&mut m, savings, "Fund", AccountKind::Investment, None, Some(value)).unwrap();
+        assert_eq!(account_values(&mut m, later).unwrap()[0].balance, 1_000);
+        let days = |m: &mut Mem| valuations(m, savings).unwrap().iter().map(|v| (v.date, v.value_cents)).collect::<Vec<_>>();
+        let undo = set_values(&mut m, savings, &[(first, None), (later, Some(7_000))]).unwrap();
+        assert_eq!(days(&mut m), [(later, 7_000)]);
+        undo.run(&mut m).unwrap();
+        assert_eq!(days(&mut m), [(first, 6_000)]);
     }
 
     #[test]

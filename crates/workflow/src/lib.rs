@@ -295,7 +295,7 @@ pub use recurring::{
     subscription_hints, ticked_off,
 };
 pub use undo::{Command, budgets, uncancel_command};
-pub use worth::{Worth, account_values, create_valued_account, rates, valuations};
+pub use worth::{FirstValue, Worth, account_values, create_valued_account, edit_valued_account, rates, valuations};
 
 /// Deletes an account with all its entries and their attachments after a safety version;
 /// returns the entry count.

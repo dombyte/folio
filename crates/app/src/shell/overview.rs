@@ -98,6 +98,8 @@ pub struct Data {
     /// The cards as kept in the workspace, and the period each counts, in the order of their numbers.
     cards: Vec<wf::Card>,
     accounts: Vec<(Account, i64)>,
+    /// The same accounts with what they are worth, which goals on them count.
+    worth: Vec<(Account, i64)>,
     categories: Vec<Category>,
     /// For each card up to the cash flow: per day and currency from the start of the previous period on, over
     /// what it counts. Cards that count the same share one.
@@ -145,6 +147,7 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
     let accounts = wf::account_balances(workspace)?;
     let categories = wf::categories(workspace)?;
     board::prune(&mut cards, &accounts, &categories);
+    let worth = super::accounts::values(&wf::account_values(workspace, today)?);
     let of = |card: u8| cards.iter().find(|c| c.card == card).cloned().unwrap_or_default();
     let mut read = Read::new();
     let mut days: [Arc<Vec<wf::DaySum>>; 5] = Default::default();
@@ -193,6 +196,7 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
         cards,
         empty: wf::transaction_page(workspace, &any, Date::MAX, 0, 1)?.is_empty(),
         accounts,
+        worth,
         categories,
         steps,
     })
@@ -363,7 +367,7 @@ fn ring(c: Currency, as_ring: bool, rows: Vec<(OverviewShare, i64)>, german: boo
 }
 
 fn goals(d: &Data, main: Currency, german: bool) -> Vec<OverviewGoal> {
-    let mut goals: Vec<_> = d.goals.iter().map(|g| (g, saved(g, &d.accounts, &d.categories, &d.saved, main))).collect();
+    let mut goals: Vec<_> = d.goals.iter().map(|g| (g, saved(g, &d.worth, &d.categories, &d.saved, main))).collect();
     // Open ones first, like the Goals page.
     goals.sort_by_key(|(g, (saved, _))| *saved >= g.target_cents);
     goals
@@ -1142,6 +1146,7 @@ mod tests {
             period: Period::ThisMonth,
             cards: Vec::new(),
             accounts: vec![(giro.clone(), 2_500)],
+            worth: vec![(giro.clone(), 2_500)],
             categories: vec![food.clone(), bakery.clone(), rent.clone(), old.clone()],
             days: Default::default(),
             custom: HashMap::new(),

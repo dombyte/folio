@@ -2,7 +2,7 @@ import { PlainExport } from "../shared/types.slint";
 import { OverviewPage, OverviewActions } from "../overview/page.slint";
 import { CardSettings, CustomCardDialog } from "../overview/settings.slint";
 import { AccountsPage } from "../accounts/page.slint";
-import { AccountForm, AccountQuestion } from "../accounts/dialogs.slint";
+import { AccountForm, ValuesDialog, AccountQuestion } from "../accounts/dialogs.slint";
 import { Accounts, AccountDialog } from "../accounts/state.slint";
 import { CategoriesPage } from "../categories/page.slint";
 import { CategoryForm, CategoryQuestion } from "../categories/dialogs.slint";
@@ -24,7 +24,8 @@ import { Contracts, ContractDialog } from "../contracts/state.slint";
 import { Overview, OverviewState } from "../overview/state.slint";
 import { SettingsPage } from "../settings/page.slint";
 import { LicenseList, LicenseText, RestoreVersionDialog, RemoveMirrorQuestion, ExportZipDialog, ProfileDialog } from "../settings/dialogs.slint";
-import { Settings, SettingsDialog, SettingsSection } from "../settings/state.slint";
+import { Settings, SettingsDialog, SettingsSection, Rates } from "../settings/state.slint";
+import { RateForm } from "../settings/rates.slint";
 import { HintLayer, Theme, Icons, Body, Title, Button, ButtonKind, NavItem, NavGroup, NavBrand, NoticeBar, NavTip, NavTipBubble, Tone, StatusChip, Dialog, ToastBar, KeyReturn, Layers } from "../../design/index.slint";
 import { Gate } from "../gate/state.slint";
 import { Main, Page, NoticeKind, Notice, FullCheckState, ToastKind, Toast } from "state.slint";
@@ -54,6 +55,10 @@ component Message inherits ToastBar {
         : toast.kind == ToastKind.account-archived ? @tr("Account archived.")
         : toast.kind == ToastKind.account-restored ? @tr("Account restored.")
         : toast.kind == ToastKind.account-deleted ? @tr("Account deleted.")
+        : toast.kind == ToastKind.value-saved ? @tr("Value saved.")
+        : toast.kind == ToastKind.value-removed ? @tr("Value removed.")
+        : toast.kind == ToastKind.rate-saved ? @tr("Rate saved.")
+        : toast.kind == ToastKind.rate-removed ? @tr("Rate removed.")
         : toast.kind == ToastKind.category-saved ? @tr("Category saved.")
         : toast.kind == ToastKind.category-created ? @tr("Category created.")
         : toast.kind == ToastKind.category-archived ? @tr("Category archived.")
@@ -130,7 +135,7 @@ component Sidebar inherits Rectangle {
                 NavItem { icon: Icons.goals; text: @tr("Goals"); mini: root.mini; current: Main.page == Page.goals; clicked => { Main.go(Page.goals); } }
                 NavItem { icon: Icons.contracts; text: @tr("Bills & subscriptions"); mini: root.mini; current: Main.page == Page.contracts; clicked => { Main.go(Page.contracts); } }
                 NavGroup { text: @tr("Manage"); mini: root.mini; }
-                NavItem { icon: Icons.accounts; text: @tr("Accounts"); mini: root.mini; current: Main.page == Page.accounts; clicked => { Main.go(Page.accounts); } }
+                NavItem { icon: Icons.accounts; text: @tr("Wealth"); mini: root.mini; current: Main.page == Page.accounts; clicked => { Main.go(Page.accounts); } }
                 NavItem { icon: Icons.categories; text: @tr("Categories"); mini: root.mini; current: Main.page == Page.categories; clicked => { Main.go(Page.categories); } }
             }
         }
@@ -222,7 +227,7 @@ component Content inherits Rectangle {
                     : Main.page == Page.budgets ? @tr("Budgets")
                     : Main.page == Page.goals ? @tr("Goals")
                     : Main.page == Page.contracts ? @tr("Bills & subscriptions")
-                    : Main.page == Page.accounts ? @tr("Accounts")
+                    : Main.page == Page.accounts ? @tr("Wealth")
                     : Main.page == Page.categories ? @tr("Categories")
                     : Main.page == Page.imports ? @tr("Import")
                     : @tr("Settings");
@@ -255,7 +260,7 @@ component Content inherits Rectangle {
                     if Main.page == Page.reports && !root.narrow: ReportControls { two-months: true; edge: root.width; }
                     if Main.page == Page.calendar && !root.narrow: CalendarMonth { }
                     if Main.page == Page.contracts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New recurring item"); label: @tr("New recurring item"); clicked => { Contracts.add(); } }
-                    if Main.page == Page.accounts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New account"); label: @tr("New account"); clicked => { Accounts.add(); } }
+                    if Main.page == Page.accounts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("Add"); label: @tr("Add to wealth"); clicked => { Accounts.add(); } }
                     if Main.page == Page.categories: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New category"); label: @tr("New category"); clicked => { Categories.add(); } }
                     if Main.page == Page.overview && !root.narrow && Overview.state == OverviewState.ready && !Overview.empty: OverviewActions { }
                     // Lower than the buttons, so it is centred on its own.
@@ -373,7 +378,7 @@ export component MainWindow inherits TouchArea {
     }
     // A dialog over the page, which keeps the shortcuts of the page away.
     property <bool> asked: Accounts.dialog != AccountDialog.none || Categories.dialog != CategoryDialog.none
-        || Settings.dialog != SettingsDialog.none || Importer.doomed != "" || Importer.rolling != "" || Budgets.open || Goals.dialog != GoalDialog.none || Contracts.dialog != ContractDialog.none
+        || Settings.dialog != SettingsDialog.none || Importer.doomed != "" || Importer.rolling != "" || Budgets.open || Rates.open || Goals.dialog != GoalDialog.none || Contracts.dialog != ContractDialog.none
         || Overview.configuring >= 0;
     changed asked => {
         if !self.asked { root.home(); }
@@ -434,6 +439,8 @@ export component MainWindow inherits TouchArea {
                         Goals.cancel();
                     } else if Overview.configuring >= 0 {
                         Overview.configuring = -1;
+                    } else if Rates.open {
+                        Rates.cancel();
                     } else if Budgets.open {
                         Budgets.cancel();
                     } else if Importer.doomed != "" || Importer.rolling != "" {
@@ -550,6 +557,7 @@ export component MainWindow inherits TouchArea {
         if Editor.open: EditorDialog { layer: 4; }
         if Editor.open && Editor.asking: DropFilesQuestion { layer: 5; }
         if Accounts.dialog == AccountDialog.form: AccountForm { }
+        if Accounts.dialog == AccountDialog.values: ValuesDialog { }
         if Accounts.dialog == AccountDialog.archive || Accounts.dialog == AccountDialog.delete: AccountQuestion { }
         if Categories.dialog == CategoryDialog.form: CategoryForm { }
         if Categories.dialog != CategoryDialog.none && Categories.dialog != CategoryDialog.form: CategoryQuestion { }
@@ -558,6 +566,7 @@ export component MainWindow inherits TouchArea {
         if Importer.doomed != "": ProfileQuestion { }
         if Importer.rolling != "": RollBackQuestion { }
         if Budgets.open: BudgetForm { }
+        if Rates.open: RateForm { }
         // From 8 on the cards are the user's own.
         if Overview.configuring >= 0 && Overview.configuring < Overview.own-cards: CardSettings { }
         if Overview.configuring >= Overview.own-cards && Overview.configuring >= 0: CustomCardDialog { }

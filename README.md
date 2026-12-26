@@ -13,7 +13,7 @@ Folio operates on Linux, macOS and Windows. The user interface is in English and
 3. [Make a workspace](#3-make-a-workspace)
 4. [Open and close a workspace](#4-open-and-close-a-workspace)
 5. [The main window](#5-the-main-window)
-6. [Accounts](#6-accounts)
+6. [Wealth](#6-wealth)
 7. [Categories](#7-categories)
 8. [Transactions](#8-transactions)
 9. [Import a bank statement](#9-import-a-bank-statement)
@@ -148,28 +148,35 @@ The navigation bar on the left side opens the pages:
 
 - **Overview**, **Transactions** and **Reports**
 - **Planning**: **Calendar**, **Budgets**, **Goals** and **Bills & subscriptions**
-- **Manage**: **Accounts** and **Categories**
+- **Manage**: **Wealth** and **Categories**
 - **Settings**.
 
 To add a transaction from all pages, click **New transaction** at the top of the navigation bar.
 
 To close a dialog and discard the changes, click **Cancel** or **X**, or push `Esc`.
 
-## 6. Accounts
+## 6. Wealth
 
-An account is a bank account, a card, a savings account or cash. Each account has one currency.
-Folio does not change amounts from one currency to a different currency.
+The page **Wealth** shows what you own and owe: bank accounts, cards, savings and cash,
+investments, property and valuables, and loans. Each has one currency. The **Net worth** adds them
+up in one currency. A different currency counts only when the workspace has an exchange rate for it.
 
-### 6.1 Add an account
+### 6.1 Add an account, investment, asset or loan
 
-1. Go to **Accounts**.
-2. Click **New account**.
-3. Type a **Name**.
-4. Select the **Type**: **Checking**, **Savings**, **Cash** or **Credit card**.
+1. Go to **Wealth**.
+2. Click **Add**.
+3. Select the **Type**: **Checking**, **Credit card**, **Savings**, **Cash**, **Investment**,
+   **Asset** or **Loan**.
+4. Type a **Name**.
 5. Select the **Currency**.
-6. Type the **Opening balance**. For a debt, type a minus sign before the amount.
-7. Optional: type the **IBAN or account number** as your bank export shows it.
-8. Click **Create account**.
+6. Type the amount:
+   - For an account, the **Opening balance**. For a debt, type a minus sign before the amount.
+   - For an investment or an asset, the **Value**, and select the date of this value (**Value on**).
+   - For a loan, the **Amount owed**, without a minus sign.
+7. Optional: for an asset, type the **Change in value per year**, for example `-15` for a car.
+   Folio then estimates the value.
+8. Optional: type the **IBAN or account number** as your bank export shows it.
+9. Click **Add**.
 
 **CAUTION:** Make sure that the currency is correct. You cannot change the currency after you make
 the account.
@@ -177,9 +184,17 @@ the account.
 **NOTE:** When an account has an IBAN or an account number, the import selects this account
 automatically. Payments to this account become transfers.
 
+**NOTE:** To put money into an investment or to repay a loan, add a transfer. It does not count as
+an expense.
+
+**Value over time:** click an investment or an asset to see what it was worth and to add a value.
+You can change or delete each value.
+
+**Exchange rates:** go to **Settings**, then **Currencies and rates**, and click **Add rate**.
+
 ### 6.2 Edit, archive or delete an account
 
-When you click an account, Folio shows its transactions. To edit an account, open the menu
+When you click an account or a loan, Folio shows its transactions. To edit an account, open the menu
 **More** (`…`) of the account, click **Edit**, change the values and click **Save**.
 
 Archive an account that you do not use at this time, for example a closed bank account. In the

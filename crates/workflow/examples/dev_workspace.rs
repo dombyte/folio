@@ -107,13 +107,24 @@ impl Lcg {
     }
 }
 
-/// A workspace with three accounts and `n` entries over ten years: everyday spending at a few hundred
+/// What is owned and owed beside the money accounts.
+fn wealth(v: &mut wf::Workspace) {
+    let today = OffsetDateTime::now_utc().date();
+    let ago = |days| today - Days::days(days);
+    let broker = wf::create_valued_account(v, "Depot", AccountKind::Investment, Currency::EUR, 2_350_000, ago(270), None).unwrap();
+    wf::run_command(v, &wf::Command::Values { account_id: broker, set: vec![(ago(6), Some(2_846_000))] }).unwrap();
+    wf::create_valued_account(v, "Auto", AccountKind::Asset, Currency::EUR, 2_400_000, ago(400), Some(-1500)).unwrap();
+    wf::create_account(v, "Autokredit", AccountKind::Loan, Currency::EUR, -900_000, Some("DE00 0000 0000 0000 0090 01")).unwrap();
+}
+
+/// A workspace with accounts and `n` entries over ten years: everyday spending at a few hundred
 /// shops, salary and rent, monthly subscriptions, transfers to savings, cancellations and edits.
 pub fn seed_at(path: &Path, n: usize) {
     let mut v = wf::create_workspace(path).unwrap();
     let giro = wf::create_account(&mut v, "Girokonto", AccountKind::Checking, Currency::EUR, 250_000, None).unwrap();
     let card = wf::create_account(&mut v, "Kreditkarte", AccountKind::CreditCard, Currency::EUR, 0, None).unwrap();
     let spar = wf::create_account(&mut v, "Tagesgeld", AccountKind::Savings, Currency::EUR, 1_200_000, None).unwrap();
+    wealth(&mut v);
     let colour = |hex: &str| Some(hex.parse().unwrap());
     let food = wf::create_category(&mut v, "Lebensmittel", None, (colour("#1D6FD6"), Some("cart".into()))).unwrap();
     let home = wf::create_category(&mut v, "Wohnen", None, (colour("#B7791F"), Some("home".into()))).unwrap();

@@ -117,9 +117,9 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     assert_eq!(lock(&shell.0).prefs.sidebar, 2);
     press(app, "Expand sidebar");
     app.window().set_size(slint::LogicalSize::new(600., 900.));
-    assert!(!shows(app, "Accounts"), "a narrow window hides the sidebar");
+    assert!(!shows(app, "Wealth"), "a narrow window hides the sidebar");
     press(app, "Menu");
-    press(app, "Accounts");
+    press(app, "Wealth");
     assert!(main.get_page() == Page::Accounts && !main.get_drawer());
     app.window().set_size(slint::LogicalSize::new(1100., 1600.));
 
@@ -129,7 +129,7 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
 
     // The shortcuts still work after the focused control is gone with its notice. On an empty page
     // the notice is the last thing the keyboard reaches.
-    press(app, "Accounts");
+    press(app, "Wealth");
     turn().await;
     chord(app, &[Key::Backtab.into()]);
     chord(app, &[Key::Return.into()]);
@@ -1179,11 +1179,11 @@ async fn accounts(app: &App) {
     let names = |m: slint::ModelRc<folio_ui::AccountRow>| {
         (0..m.row_count()).filter_map(|i| m.row_data(i)).map(|r| format!("{} {}", r.name, r.balance)).collect::<Vec<_>>()
     };
-    press(app, "Accounts");
+    press(app, "Wealth");
     until("accounts", || page.get_state() == AccountsState::Ready).await;
     assert_eq!(names(page.get_cards()).len(), 1);
     turn().await;
-    press(app, "New account");
+    press(app, "Add to wealth");
     turn().await;
     assert!(!page.get_valid(), "a name is needed");
     // Typing goes on in the field while the window is narrowed.
