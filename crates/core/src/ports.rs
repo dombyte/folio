@@ -11,8 +11,9 @@ use uuid::Uuid;
 use crate::budget::Budget;
 use crate::goal::SavingsGoal;
 use crate::import::{BankProfile, ImportRule, ImportRun};
-use crate::model::{Account, Attachment, Category, Entry, Posting};
+use crate::model::{Account, Attachment, Category, Currency, Entry, Posting};
 use crate::recurring::Recurring;
+use crate::worth::{Rate, Valuation};
 
 /// Failure of a repository backend.
 #[derive(Debug)]
@@ -159,6 +160,24 @@ pub trait BudgetRepository {
     fn delete_budget(&mut self, category_id: Uuid, valid_from: time::Date) -> RepoResult<()>;
 }
 
+/// What investments and assets were worth, one per account and day.
+pub trait ValuationRepository {
+    /// All, by account and then date.
+    fn valuations(&mut self) -> RepoResult<Vec<Valuation>>;
+    /// Inserts the value, replacing the one of the same account and day.
+    fn save_valuation(&mut self, valuation: &Valuation) -> RepoResult<()>;
+    fn delete_valuation(&mut self, account_id: Uuid, date: time::Date) -> RepoResult<()>;
+}
+
+/// Exchange rates against the euro, one per currency and day.
+pub trait RateRepository {
+    /// All, by currency and then date.
+    fn rates(&mut self) -> RepoResult<Vec<Rate>>;
+    /// Inserts or replaces the rate of this currency and day; a downloaded one never replaces one by hand.
+    fn save_rate(&mut self, rate: &Rate) -> RepoResult<()>;
+    fn delete_rate(&mut self, currency: Currency, date: time::Date) -> RepoResult<()>;
+}
+
 /// Savings goals.
 pub trait GoalRepository {
     /// All goals, ordered by name.
@@ -197,6 +216,8 @@ pub trait Ledger:
     + GoalRepository
     + RecurringRepository
     + SettingRepository
+    + ValuationRepository
+    + RateRepository
 {
 }
 impl<
@@ -208,7 +229,9 @@ impl<
         + BudgetRepository
         + GoalRepository
         + RecurringRepository
-        + SettingRepository,
+        + SettingRepository
+        + ValuationRepository
+        + RateRepository,
 > Ledger for T
 {
 }

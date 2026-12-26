@@ -759,6 +759,7 @@ mod tests {
             number: None,
             bank_profile_id: None,
             archived: false,
+            yearly_rate_bp: None,
         };
         let mut draft = Draft {
             id: None,

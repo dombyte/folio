@@ -18,7 +18,16 @@ use crate::format;
 
 /// The currencies a new account can have, in the order of the form's list; more with exchange rates.
 const NAMED: [&str; 2] = ["EUR", "USD"];
-const KINDS: [AccountKind; 4] = [AccountKind::Checking, AccountKind::CreditCard, AccountKind::Savings, AccountKind::Cash];
+// The form offers the first four; the others are listed with the savings until the page has its groups.
+const KINDS: [AccountKind; 7] = [
+    AccountKind::Checking,
+    AccountKind::CreditCard,
+    AccountKind::Savings,
+    AccountKind::Cash,
+    AccountKind::Investment,
+    AccountKind::Asset,
+    AccountKind::Loan,
+];
 
 pub(super) fn kind_code(kind: AccountKind) -> i32 {
     match kind {
@@ -26,6 +35,9 @@ pub(super) fn kind_code(kind: AccountKind) -> i32 {
         AccountKind::CreditCard => 1,
         AccountKind::Savings => 2,
         AccountKind::Cash => 3,
+        AccountKind::Investment => 4,
+        AccountKind::Asset => 5,
+        AccountKind::Loan => 6,
     }
 }
 
@@ -241,7 +253,10 @@ fn save(shared: &Shared, app: &App) {
     let target = lock(shared).accounts.target;
     match target {
         Some(id) => {
-            let job = move |v: &mut wf::Workspace| wf::edit_account(v, id, &name, kind, opening, Some(&number));
+            // Not on the form yet: kept as it is, and dropped with the type that takes it.
+            let rate = lock(shared).accounts.rows.iter().find(|(a, _)| a.id == id).and_then(|(a, _)| a.yearly_rate_bp);
+            let rate = rate.filter(|_| kind == AccountKind::Asset);
+            let job = move |v: &mut wf::Workspace| wf::edit_account(v, id, &name, kind, opening, Some(&number), rate);
             change(shared, app, ToastKind::AccountSaved, job, nothing);
         }
         None => {

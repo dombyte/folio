@@ -170,6 +170,67 @@ fn migration_writes_a_version_first() {
     assert_matches!(Db::open(&layout), Err(Error::SchemaTooNew { found, supported }) if (found, supported) == (n + 1, n));
 }
 
+/// A workspace as v0.1.0 left it, filled in every table that names an account.
+#[test]
+fn migrating_from_v0_1_keeps_every_account_and_what_names_it() {
+    let (_dir, layout) = setup();
+    let id = |n: u8| format!("x'{}'", format!("{n:02}").repeat(16));
+    let (bank, giro, card, run, cat) = (id(1), id(2), id(3), id(4), id(5));
+    let old = crate::db::connect(layout.db(), OpenFlags::default()).unwrap();
+    old.execute_batch(&format!(
+        "PRAGMA page_size = 16384; {v1}
+         INSERT INTO bank_profile VALUES ({bank}, 'Bank 1', ';', 'utf-8', ',', 'd.m.y', 1, '{{}}', 1);
+         INSERT INTO account VALUES ({giro}, 'Giro', 'checking', 'EUR', 100, 0, {bank}, 'DE00');
+         INSERT INTO account VALUES ({card}, 'Card', 'credit_card', 'EUR', -5, 1, NULL, NULL);
+         INSERT INTO category VALUES ({cat}, 'Food', NULL, NULL, NULL, 0);
+         INSERT INTO import_run VALUES ({run}, 'hash', {bank}, '2026-01-01T00:00:00Z', 1);
+         INSERT INTO entry VALUES (1, {e}, {e}, 2461000, 'EUR', 'x', NULL, NULL, NULL, NULL, {run}, NULL);
+         INSERT INTO line VALUES ({e}, 0, 2461000, 'EUR', {giro}, NULL, -7, -7, 'k');
+         INSERT INTO line VALUES ({e}, 1, 2461000, 'EUR', NULL, {cat}, 7, 7, NULL);
+         INSERT INTO recurring VALUES ({r}, {giro}, -1, 'monthly', 2461000, NULL, NULL, 'Rent', NULL, '', NULL);
+         INSERT INTO savings_goal VALUES ({g}, 'Trip', 100, NULL, 2461000, {giro}, NULL);
+         INSERT INTO import_rule VALUES ({i}, NULL, 0, 'description', 'contains', 'y', NULL, NULL, 'transfer', {card});
+         PRAGMA user_version = 1;",
+        v1 = MIGRATIONS[0],
+        e = id(6),
+        r = id(7),
+        g = id(8),
+        i = id(9),
+    ))
+    .unwrap();
+    drop(old);
+
+    let mut db = Db::open(&layout).unwrap();
+    assert_eq!(db.schema_version().unwrap(), MIGRATIONS.len() as i64);
+    let accounts = db.transaction(|tx| tx.accounts()).unwrap();
+    assert_eq!(
+        accounts.iter().map(|a| (a.name.as_str(), a.opening_balance_cents, a.archived)).collect::<Vec<_>>(),
+        [("Card", -5, true), ("Giro", 100, false)]
+    );
+    let broken: i64 = db.conn.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0)).unwrap();
+    assert_eq!(broken, 0);
+    for table in ["line", "recurring", "savings_goal", "import_rule"] {
+        let n: i64 = db.conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap();
+        assert!(n > 0, "{table}");
+    }
+    assert_eq!(Db::checker(&layout).unwrap().run().unwrap(), None);
+    // The new kinds are taken, and the old version can still be gone back to.
+    let loan = Account::new("Loan", AccountKind::Loan, Currency::EUR, -1).unwrap();
+    db.transaction(|tx| tx.insert_account(&loan)).unwrap();
+    let all = version::versions(&layout).unwrap();
+    assert_eq!(all.iter().map(|v| v.reason).collect::<Vec<_>>(), [Reason::Migration]);
+    version::verify_version(&all[0].path).unwrap();
+}
+
+#[test]
+fn a_released_migration_never_changes() {
+    // Add the hash of a migration when it is released; never change one.
+    let released = [(0, "b32af6a5fb2990c527e0a3234da7603497c99f18c61d935e0ec853d18ecb01a0")];
+    for (i, hash) in released {
+        assert_eq!(folio_fs::sha256_hex(MIGRATIONS[i].as_bytes()), hash, "migration {i} is released");
+    }
+}
+
 #[test]
 fn a_blob_is_stored_once_and_checked_against_its_name() {
     let (_dir, layout) = setup();

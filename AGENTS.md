@@ -58,6 +58,10 @@ flowchart TD
   in one transaction and sets `replaces`. `entry.cancels` is UNIQUE. All versions and reversals share a
   `thread` (the first version's id). Deleting removes a thread with its attachments, or a reversal alone;
   accounts delete with their entries (one an edit moved to another account stays, without its history), categories unassign theirs. The UI lists only the latest version.
+- Accounts are money accounts (checking, savings, cash, credit card, loan) or valued ones (investment, asset). Lines
+  always count cents, so paying into a valued account is a transfer. A balance is what was recorded; the value of a valued
+  account is its last `valuation` entered by hand plus the entries after that day, moved on by an asset's yearly rate
+  (`core::worth`). Exchange rates are units per euro in 1e-8; a downloaded one never replaces one entered by hand.
 - A budget is a change row per category and month that holds until a later one; removing it drops the later
   ones. A parent's limit is its own amount or the sum of its sub-categories' budgets, whichever is more, worked
   out on read (`core::budget`).
@@ -211,10 +215,17 @@ language is picked in the settings.
 
 ## Adding a schema change
 
-The schema version is `PRAGMA user_version`. Before v1, change the schema in place in `V1` in
-`crates/storage/src/schema.rs`; dev workspaces are recreated, and there is no upgrade code for old workspaces.
-From v1 on, append a migration string to `MIGRATIONS` and never edit a shipped one; opening an older
+The schema version is `PRAGMA user_version`. Migrations are in `MIGRATIONS` (`crates/storage/src/schema.rs`), at most
+one per release and named after it (`V0_1`, `V0_2`); a release without a schema change has none. Opening an older
 database writes a version (reason `migration`) before migrating.
+
+- The migration of the next release is edited in place until it ships. Recreate dev workspaces then: one made with an
+  earlier state of it keeps the old tables, and is only refused when a table, index, trigger or view is missing or new.
+- A released migration is never changed. At each release add its hash to the test `a_released_migration_never_changes`.
+- Every migration has a test that migrates a filled workspace of the release before it.
+- Old migrations may be merged into one starting schema at a major release. It keeps the number it leads to (numbers are
+  never reused), older workspaces are refused with a message naming the last version that reads them, and the release
+  notes say so.
 
 ## Commands
 

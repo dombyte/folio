@@ -264,6 +264,7 @@ mod overview;
 mod profile;
 mod recurring;
 mod undo;
+mod worth;
 pub use copies::{
     BACKUP_KEEP_DEFAULT, BackupFrequency, BackupSettings, VersionInfo, backup_list, backup_mirror, backup_settings, catch_up_backup,
     check_backup, check_version, restore_backup, roll_back_to_version, save_backup, set_backup_mirror, set_backup_settings, version_list,
@@ -294,6 +295,7 @@ pub use recurring::{
     subscription_hints, ticked_off,
 };
 pub use undo::{Command, budgets, uncancel_command};
+pub use worth::{Worth, account_values, create_valued_account, rates, valuations};
 
 /// Deletes an account with all its entries and their attachments after a safety version;
 /// returns the entry count.

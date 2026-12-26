@@ -3,17 +3,18 @@
 
 //! Undo and redo through command objects: running a [`Command`] returns its inverse, so
 //! the app keeps two stacks and moves commands between them. Covered: cancellation and category merge
-//! and budget changes. Every run is one transaction. A command whose entries or
+//! budget changes, values and exchange rates. Every run is one transaction. A command whose entries or
 //! categories were changed elsewhere in the meantime fails and changes nothing.
 
 use folio_core::ports::{BudgetRepository, CategoryRepository, CategoryUse, EntryRepository, Ledger, UnitOfWork};
-use folio_core::{Budget, Category, DomainError, EntryDraft, GoalSource, budget};
+use folio_core::{Budget, Category, Currency, DomainError, EntryDraft, GoalSource, budget};
 use std::collections::HashSet;
 use time::Date;
 use uuid::Uuid;
 
 use crate::entry::{cancel_entry, category_of, delete_all};
 use crate::recurring::{hide_hint, settle, unsettle};
+use crate::worth::{set_rate, set_value};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,6 +35,10 @@ pub enum Command {
     Settle { id: Uuid, due: Date, draft: Option<Box<EntryDraft>> },
     /// Takes that back; `recorded` is the transaction it made and what it was made from.
     Unsettle { id: Uuid, due: Date, before: Option<Date>, recorded: Option<(Uuid, Box<EntryDraft>)> },
+    /// What an investment or asset was worth on a day; none removes that value.
+    Value { account_id: Uuid, date: Date, value_cents: Option<i64> },
+    /// An exchange rate of a day, per euro and whether by hand; none removes it.
+    Rate { currency: Currency, date: Date, rate: Option<(i64, bool)> },
     /// Dismisses a subscription hint, or shows it again.
     Hint { key: String, hide: bool },
 }
@@ -81,6 +86,8 @@ impl Command {
                 uow.transaction(|tx| unsettle(tx, *id, *due, *before, recorded.as_ref().map(|(entry, _)| *entry)))?;
                 Ok(Self::Settle { id: *id, due: *due, draft: recorded.as_ref().map(|(_, draft)| draft.clone()) })
             }
+            Self::Value { account_id, date, value_cents } => set_value(uow, *account_id, *date, *value_cents),
+            Self::Rate { currency, date, rate } => set_rate(uow, *currency, *date, *rate),
             Self::Hint { key, hide } => {
                 uow.transaction(|tx| hide_hint(tx, key, *hide))?;
                 Ok(Self::Hint { key: key.clone(), hide: !hide })

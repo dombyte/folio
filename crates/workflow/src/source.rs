@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use folio_core::ports::{
     AccountRepository, AttachmentRepository, BudgetRepository, CategoryRepository, EntryRepository, GoalRepository, ImportRepository,
-    RecurringRepository, SettingRepository, UnitOfWork,
+    RateRepository, RecurringRepository, SettingRepository, UnitOfWork, ValuationRepository,
 };
 use folio_core::{Attachment, DomainError, Entry};
 use folio_export::archive::{self, WorkspaceData};
@@ -18,6 +18,7 @@ use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use crate::export::{LOCAL_SETTINGS, export_error, workspace_data};
+use crate::worth::yearly_rate;
 use crate::{Error, MAX_ATTACHMENT_BYTES, Result, Workspace};
 
 /// What kind of source a path is.
@@ -95,6 +96,21 @@ fn validate(d: &WorkspaceData) -> Result<()> {
             return Err(DomainError::EmptyName.into());
         }
         folio_core::check_amount(a.opening_balance_cents)?;
+        yearly_rate(a.kind, a.yearly_rate_bp)?;
+    }
+    let mut days = std::collections::HashSet::new();
+    for v in &d.valuations {
+        folio_core::Valuation::new(v.account_id, v.date, v.value_cents)?;
+        if !accounts.contains_key(&v.account_id) || !days.insert((v.account_id, v.date)) {
+            return Err(bad("value"));
+        }
+    }
+    let mut days = std::collections::HashSet::new();
+    for r in &d.rates {
+        r.check()?;
+        if !days.insert((r.currency, r.date)) {
+            return Err(bad("rate"));
+        }
     }
     // The same rules as for attaching a file; the name itself is cleaned on import.
     for r in &d.attachments {
@@ -290,6 +306,12 @@ pub fn import_workspace(source: &Path, root: &Path) -> Result<Imported> {
         for a in &data.accounts {
             tx.insert_account(a)?;
         }
+        for v in &data.valuations {
+            tx.save_valuation(v)?;
+        }
+        for r in &data.rates {
+            tx.save_rate(r)?;
+        }
         for g in &data.goals {
             tx.save_goal(g)?;
         }
@@ -409,6 +431,18 @@ mod tests {
                 }),
             },
             date!(2026 - 11 - 24),
+        )
+        .unwrap();
+        let car =
+            crate::create_valued_account(&mut v, "Auto", AccountKind::Asset, Currency::EUR, 900_000, date!(2026 - 03 - 01), Some(-1500));
+        crate::run_command(
+            &mut v,
+            &crate::Command::Value { account_id: car.unwrap(), date: date!(2026 - 11 - 01), value_cents: Some(700_000) },
+        )
+        .unwrap();
+        crate::run_command(
+            &mut v,
+            &crate::Command::Rate { currency: "USD".parse().unwrap(), date: date!(2026 - 11 - 01), rate: Some((107_060_000, true)) },
         )
         .unwrap();
         v.transaction(|tx| Ok::<_, Error>(tx.write_setting("overview", "cards")?)).unwrap();
@@ -548,9 +582,11 @@ mod tests {
             "import_rule",
             "import_run",
             "line",
+            "rate",
             "recurring",
             "savings_goal",
             "setting",
+            "valuation",
         ];
         let dir = tempfile::tempdir().unwrap();
         create_workspace(dir.path()).unwrap();
