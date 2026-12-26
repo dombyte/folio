@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Savings goals: a target amount, an optional target date, and progress
-//! from one account's balance or from the entries of one category.
+//! from what one account is worth, from the entries of one category or from net worth.
 
 use serde::{Deserialize, Serialize};
 use time::Date;
@@ -17,6 +17,8 @@ pub enum GoalSource {
     Account(Uuid),
     /// What was recorded to the category and its sub-categories: money put aside counts as saved.
     Category(Uuid),
+    /// Net worth in the main currency.
+    NetWorth,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

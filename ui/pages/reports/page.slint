@@ -176,6 +176,7 @@ export component ReportsPage inherits VerticalLayout {
                     Eyebrow { name: @tr("Net worth"); horizontal-stretch: 1; }
                     Selectable { text: Reports.balance; font-weight: Theme.semibold; wrap: no-wrap; }
                 }
+                if Reports.missing != "": Caption { text: @tr("Net worth leaves out {}: there is no exchange rate.", Reports.missing); color: Theme.warn; wrap: word-wrap; min-width: 0; }
                 TrendChart { name: @tr("Net worth"); plot: Reports.worth; }
             }
         }

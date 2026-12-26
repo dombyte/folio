@@ -126,8 +126,8 @@ msgstr "Letzte Version wiederherstellen"
 msgid "Stays on your computer"
 msgstr "Deine Daten bleiben lokal"
 
-msgid "No account, no cloud, no network connection."
-msgstr "Kein Konto, keine Cloud, keine Netzwerkverbindung."
+msgid "No account, no cloud. Offline unless you download exchange rates."
+msgstr "Kein Konto, keine Cloud. Offline, solange du keine Wechselkurse lädst."
 
 msgid "Automatic versions and backups"
 msgstr "Automatische Versionen und Sicherungen"
@@ -849,8 +849,8 @@ msgstr "Kontoauszug importieren"
 msgid "Month"
 msgstr "Monat"
 
-msgid "Net worth"
-msgstr "Nettovermögen"
+msgid "Total in accounts"
+msgstr "Summe der Konten"
 
 msgid "No expenses in this period."
 msgstr "Keine Ausgaben in diesem Zeitraum."
@@ -1023,9 +1023,6 @@ msgstr "Konto wiederhergestellt."
 msgid "Account saved."
 msgstr "Konto gespeichert."
 
-msgid "Add the accounts you want to keep track of, such as your checking account or cash."
-msgstr "Lege die Konten an, die du im Blick behalten willst, etwa Girokonto oder Bargeld."
-
 msgid "Archive"
 msgstr "Archivieren"
 
@@ -1039,22 +1036,13 @@ msgid "As your bank’s export shows it. Folio then picks this account when you 
 msgstr "So, wie sie im Export deiner Bank steht. Beim Import wählt Folio dann dieses Konto."
 
 msgid "Assets"
-msgstr "Vermögen"
+msgstr "Besitz"
 
 msgid "Checking and cards"
 msgstr "Giro und Karten"
 
-msgid "Create account"
-msgstr "Konto anlegen"
-
 msgid "Debts"
 msgstr "Schulden"
-
-msgid "Delete account “{}”?"
-msgstr "Konto „{}“ löschen?"
-
-msgid "Edit account"
-msgstr "Konto bearbeiten"
 
 msgid "IBAN or account number"
 msgstr "IBAN oder Kontonummer"
@@ -1064,9 +1052,6 @@ msgstr "Mehr zu {}"
 
 msgid "Name"
 msgstr "Name"
-
-msgid "New account"
-msgstr "Neues Konto"
 
 msgid "No accounts yet"
 msgstr "Noch keine Konten"
@@ -1092,14 +1077,8 @@ msgstr "Das Konto behält Buchungen und Saldo, nimmt aber keine neuen Buchungen 
 msgid "The currency cannot be changed later. For debt, enter the opening balance with a minus sign."
 msgstr "Die Währung lässt sich später nicht ändern. Bei Schulden den Anfangssaldo mit Minus eingeben."
 
-msgid "Totals are in {0}. Other currencies are not converted: {1}."
-msgstr "Summen in {0}. Andere Währungen werden nicht umgerechnet: {1}."
-
 msgid "Type “{}” to confirm"
 msgstr "Zum Bestätigen „{}“ eingeben"
-
-msgid "Account balances, including all transactions."
-msgstr "Kontostände einschließlich aller Buchungen."
 
 msgid "e.g. Checking, Credit card"
 msgstr "z. B. Girokonto, Kreditkarte"
@@ -1367,8 +1346,8 @@ msgstr "Dialog schließen"
 msgid "Esc"
 msgstr "Esc"
 
-msgid "Version {} · Local, no network."
-msgstr "Version {} · Lokal, ohne Netzwerk."
+msgid "Version {} · Local, offline by default."
+msgstr "Version {} · Lokal, ab Werk offline."
 
 msgid "Folio is licensed under the Apache License 2.0 and comes without any warranty. It builds on {} open-source components by other authors."
 msgstr "Folio steht unter der Apache License 2.0 und wird ohne Gewährleistung bereitgestellt. Es verwendet {} Open-Source-Komponenten von Drittanbietern."
@@ -2574,15 +2553,6 @@ msgstr "Höchste Ausgaben im {0} ({1}), niedrigste im {2} ({3})."
 msgid "Largest category: {0} with {1} % of expenses."
 msgstr "Größte Kategorie: {0} mit {1} % der Ausgaben."
 
-msgid "Net worth grew by {0} to {1}."
-msgstr "Das Nettovermögen ist um {0} auf {1} gestiegen."
-
-msgid "Net worth fell by {0} to {1}."
-msgstr "Das Nettovermögen ist um {0} auf {1} gesunken."
-
-msgid "Net worth stayed at {}."
-msgstr "Das Nettovermögen ist bei {} geblieben."
-
 msgid "Year by year"
 msgstr "Jahr für Jahr"
 
@@ -2902,3 +2872,279 @@ msgstr "Es endet im {}."
 
 msgid "From {0} on, {1} is already set."
 msgstr "Ab {0} ist bereits {1} festgelegt."
+
+msgid "Wealth"
+msgstr "Vermögen"
+
+msgid "What you own and owe, including all transactions."
+msgstr "Was du besitzt und schuldest, einschließlich aller Buchungen."
+
+msgid "Net worth"
+msgstr "Nettovermögen"
+
+msgid "Add to wealth"
+msgstr "Zum Vermögen hinzufügen"
+
+msgid "{} gain"
+msgstr "{} Gewinn"
+
+msgid "{} loss"
+msgstr "{} Verlust"
+
+msgid "estimated"
+msgstr "geschätzt"
+
+msgid "{} % a year"
+msgstr "{} % im Jahr"
+
+msgid "no value yet"
+msgstr "noch kein Wert"
+
+msgid "value of {}"
+msgstr "Wert vom {}"
+
+msgid "Investments"
+msgstr "Geldanlagen"
+
+msgid "Property and valuables"
+msgstr "Immobilien und Wertsachen"
+
+msgid "Loans"
+msgstr "Kredite"
+
+msgid "Investment"
+msgstr "Geldanlage"
+
+msgid "Asset"
+msgstr "Sachwert"
+
+msgid "Loan"
+msgstr "Kredit"
+
+msgid "{} is left out: there is no exchange rate."
+msgstr "{} fehlt: Es gibt keinen Wechselkurs."
+
+msgid "Amount owed"
+msgstr "Offener Betrag"
+
+msgid "Value on"
+msgstr "Wert am"
+
+msgid "Change in value per year, optional"
+msgstr "Wertänderung im Jahr, optional"
+
+msgid "Folio estimates the value from the last one you entered. Leave empty to keep it unchanged."
+msgstr "Folio schätzt den Wert ausgehend vom letzten, den du eingetragen hast. Leer lassen, damit er gleich bleibt."
+
+msgid "The currency cannot be changed later."
+msgstr "Die Währung lässt sich später nicht ändern."
+
+msgid "In {0}. {n} account in {1} is converted with the rate of {2}."
+msgid_plural "In {0}. {n} accounts in {1} are converted with the rate of {2}."
+msgstr[0] "In {0}. {n} Konto in {1} ist mit dem Kurs vom {2} umgerechnet."
+msgstr[1] "In {0}. {n} Konten in {1} sind mit dem Kurs vom {2} umgerechnet."
+
+msgid "Value saved."
+msgstr "Wert gespeichert."
+
+msgid "Value removed."
+msgstr "Wert entfernt."
+
+msgid "Rate saved."
+msgstr "Kurs gespeichert."
+
+msgid "Rate removed."
+msgstr "Kurs entfernt."
+
+msgid "Nothing here yet"
+msgstr "Noch nichts erfasst"
+
+msgid "Add what you own and owe, such as your checking account, cash, a car or a loan."
+msgstr "Füge hinzu, was du besitzt und schuldest, etwa dein Girokonto, Bargeld, ein Auto oder einen Kredit."
+
+msgid "Update value"
+msgstr "Wert aktualisieren"
+
+msgid "Value over time"
+msgstr "Wertverlauf"
+
+msgid "Value today, estimated"
+msgstr "Wert heute, geschätzt"
+
+msgid "Paid in"
+msgstr "Eingezahlt"
+
+msgid "Change"
+msgstr "Veränderung"
+
+msgid "Gain"
+msgstr "Gewinn"
+
+msgid "Value on that day"
+msgstr "Wert an diesem Tag"
+
+msgid "Save value"
+msgstr "Wert speichern"
+
+msgid "Add value"
+msgstr "Wert hinzufügen"
+
+msgid "first value"
+msgstr "erster Wert"
+
+msgid "entered by you"
+msgstr "von dir eingetragen"
+
+msgid "Edit value of {}"
+msgstr "Wert vom {} bearbeiten"
+
+msgid "Delete value of {}"
+msgstr "Wert vom {} löschen"
+
+msgid "A value you enter replaces the estimate from its date. The history keeps every value you entered."
+msgstr "Ein eingetragener Wert ersetzt ab seinem Datum die Schätzung. Der Verlauf behält jeden Wert."
+
+msgid "Money moved in or out after the newest value is added to it until you enter the next one."
+msgstr "Geld, das nach dem letzten Wert zu- oder abfließt, zählt dazu, bis du den nächsten einträgst."
+
+msgid "Currencies and rates"
+msgstr "Währungen und Kurse"
+
+msgid "No rates yet. Add one, so that other currencies count towards the total."
+msgstr "Noch keine Kurse. Füge einen hinzu, damit andere Währungen in die Summe einfließen."
+
+msgid "by hand, never overwritten"
+msgstr "von Hand, wird nie überschrieben"
+
+msgid "downloaded"
+msgstr "heruntergeladen"
+
+msgid "Edit rate {}"
+msgstr "Kurs {} bearbeiten"
+
+msgid "Delete rate {}"
+msgstr "Kurs {} löschen"
+
+msgid "Add rate"
+msgstr "Kurs hinzufügen"
+
+msgid "Edit rate"
+msgstr "Kurs bearbeiten"
+
+msgid "1 {} in €"
+msgstr "1 {} in €"
+
+msgid "Cash and accounts"
+msgstr "Konten und Bargeld"
+
+msgctxt "owned"
+msgid "Assets"
+msgstr "Sachwerte"
+
+msgid "What you own"
+msgstr "Was du besitzt"
+
+msgid "owned"
+msgstr "Besitz"
+
+msgid "Debts as a share of what you own."
+msgstr "Schulden im Verhältnis zu deinem Besitz."
+
+msgid "The rate for {0} is from {1}."
+msgstr "Der Kurs für {0} ist vom {1}."
+
+msgid "The value of {0} is from {1}."
+msgstr "Der Wert von {0} ist vom {1}."
+
+msgid "Net worth grew by {0} to {1}."
+msgstr "Das Nettovermögen ist um {0} auf {1} gestiegen."
+
+msgid "Net worth fell by {0} to {1}."
+msgstr "Das Nettovermögen ist um {0} auf {1} gesunken."
+
+msgid "Net worth stayed at {}."
+msgstr "Das Nettovermögen blieb bei {}."
+
+msgid "Progress is your net worth."
+msgstr "Der Fortschritt ist dein Nettovermögen."
+
+msgid "Main currency"
+msgstr "Hauptwährung"
+
+msgid "Net worth is shown in it."
+msgstr "Das Nettovermögen wird darin angezeigt."
+
+msgid "Net worth leaves out {}: there is no exchange rate."
+msgstr "Im Nettovermögen fehlt {}: Es gibt keinen Wechselkurs."
+
+msgid "Download exchange rates"
+msgstr "Wechselkurse herunterladen"
+
+msgid "Sends your IP address, the currencies and dates. Never amounts."
+msgstr "Gesendet werden deine IP-Adresse, die Währungen und Tage. Nie Beträge."
+
+msgid "Off"
+msgstr "Aus"
+
+msgid "Custom"
+msgstr "Eigene Quelle"
+
+msgid "Address"
+msgstr "Adresse"
+
+msgid "You can use your own Frankfurter server."
+msgstr "Du kannst einen eigenen Frankfurter-Server verwenden."
+
+msgid "Path to the dates"
+msgstr "Pfad zu den Tagen"
+
+msgid "Path to the rates"
+msgstr "Pfad zu den Kursen"
+
+msgid "A rate is what 1 {0} is worth in {1}."
+msgstr "Ein Kurs gibt an, wie viel 1 {0} in {1} wert ist."
+
+msgid "Not updated yet"
+msgstr "Noch nicht aktualisiert"
+
+msgid "Last update: {}"
+msgstr "Zuletzt aktualisiert: {}"
+
+msgid "At most once a day, when a workspace opens."
+msgstr "Höchstens einmal am Tag, beim Öffnen eines Arbeitsbereichs."
+
+msgid "Test"
+msgstr "Testen"
+
+msgid "Update now"
+msgstr "Jetzt aktualisieren"
+
+msgid "Test worked: 1 {0} = {1} € ({2})."
+msgstr "Test erfolgreich: 1 {0} = {1} € ({2})."
+
+msgid "The address must start with https:// or http://."
+msgstr "Die Adresse muss mit https:// oder http:// beginnen."
+
+msgid "The server could not be reached."
+msgstr "Der Server ist nicht erreichbar."
+
+msgid "The server answered with error {}."
+msgstr "Der Server hat mit Fehler {} geantwortet."
+
+msgid "The answer is too large."
+msgstr "Die Antwort ist zu groß."
+
+msgid "The answer has no rates where they were expected."
+msgstr "Die Antwort enthält keine Kurse an der erwarteten Stelle."
+
+msgid "Exchange rates updated."
+msgstr "Wechselkurse aktualisiert."
+
+msgid "Exchange rates could not be downloaded. Try “Test” in the settings."
+msgstr "Die Wechselkurse konnten nicht geladen werden. Probiere „Testen“ in den Einstellungen."
+
+msgid "Setup steps"
+msgstr "Erste Schritte"
+
+msgid "The guide through the first steps, on the overview."
+msgstr "Die Anleitung durch die ersten Schritte, auf der Übersicht."

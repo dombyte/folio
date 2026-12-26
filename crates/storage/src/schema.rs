@@ -6,12 +6,12 @@
 //! Table and column names follow `core`
 //! (account, entry, attachment, cancels, …).
 //!
-//! Before v1 the schema is changed in place in V1 and dev workspaces are recreated; from v1 on every
-//! change is a new entry appended to `MIGRATIONS`.
+//! There is at most one migration per release, named after it. The one of the next release is edited in
+//! place until it ships (recreate dev workspaces then); a shipped one is never changed (a test holds its hash).
 
-pub(crate) const MIGRATIONS: &[&str] = &[V1];
+pub(crate) const MIGRATIONS: &[&str] = &[V0_1, V0_2];
 
-const V1: &str = r"
+const V0_1: &str = r"
 CREATE TABLE setting (
     key   TEXT PRIMARY KEY,
     value TEXT NOT NULL
@@ -227,4 +227,44 @@ CREATE TRIGGER entry_fts_delete AFTER DELETE ON entry BEGIN
     INSERT INTO entry_fts (entry_fts, rowid, description, counterparty, counterparty_iban)
         VALUES ('delete', old.seq, old.description, old.counterparty, old.counterparty_iban);
 END;
+";
+
+// SQLite cannot widen a CHECK, so `account` is made again. Dropping it leaves its references open until the
+// rows are back, which only a deferred check allows.
+const V0_2: &str = r"
+PRAGMA defer_foreign_keys = ON;
+CREATE TEMP TABLE account_keep AS SELECT * FROM account;
+DROP TABLE account;
+CREATE TABLE account (
+    id                    BLOB PRIMARY KEY,
+    name                  TEXT NOT NULL,
+    kind                  TEXT NOT NULL CHECK (kind IN ('checking', 'savings', 'cash', 'credit_card', 'investment', 'asset', 'loan')),
+    currency              TEXT NOT NULL,
+    opening_balance_cents INTEGER NOT NULL,
+    archived              INTEGER NOT NULL DEFAULT 0 CHECK (archived IN (0, 1)),
+    bank_profile_id       BLOB REFERENCES bank_profile (id),
+    -- IBAN, account or card number; picks the account on import.
+    number                TEXT,
+    -- Assets: how the value changes a year, in hundredths of a percent.
+    yearly_rate_bp        INTEGER CHECK (yearly_rate_bp BETWEEN -10000 AND 10000)
+) STRICT;
+INSERT INTO account SELECT *, NULL FROM account_keep;
+DROP TABLE account_keep;
+
+-- What an investment or asset was worth at the end of a day, entered by hand.
+CREATE TABLE valuation (
+    account_id  BLOB NOT NULL REFERENCES account (id),
+    date        INTEGER NOT NULL,
+    value_cents INTEGER NOT NULL CHECK (value_cents >= 0),
+    PRIMARY KEY (account_id, date)
+) STRICT, WITHOUT ROWID;
+
+-- How much of a currency one euro buys on a day, in 1e-8.
+CREATE TABLE rate (
+    currency TEXT NOT NULL,
+    date     INTEGER NOT NULL,
+    per_eur  INTEGER NOT NULL CHECK (per_eur > 0),
+    by_hand  INTEGER NOT NULL CHECK (by_hand IN (0, 1)),
+    PRIMARY KEY (currency, date)
+) STRICT, WITHOUT ROWID;
 ";

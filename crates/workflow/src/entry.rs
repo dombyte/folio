@@ -4,6 +4,7 @@
 //! Entry use cases. Each call is exactly one transaction.
 
 use crate::recurring::settle;
+use crate::worth::yearly_rate;
 use folio_core::ledger;
 use folio_core::ports::{AccountRepository, AttachmentRepository, CategoryRepository, EntryRepository, Ledger, UnitOfWork};
 use folio_core::{Account, AccountKind, Attachment, Category, Color, Currency, DomainError, Entry, EntryDraft, TransferDraft};
@@ -17,9 +18,9 @@ pub(crate) fn account_of(tx: &mut impl Ledger, id: Uuid) -> Result<Account> {
     tx.account(id)?.ok_or(Error::NotFound(id))
 }
 
-/// The number as typed, trimmed; none for cash, which no bank exports.
+/// The number as typed, trimmed; none for cash and assets, which no bank exports.
 fn account_number(kind: AccountKind, number: Option<&str>) -> Option<String> {
-    number.map(str::trim).filter(|n| !n.is_empty() && kind != AccountKind::Cash).map(str::to_owned)
+    number.map(str::trim).filter(|n| !n.is_empty() && !matches!(kind, AccountKind::Cash | AccountKind::Asset)).map(str::to_owned)
 }
 
 /// Creates an account and returns its id.
@@ -38,8 +39,8 @@ pub fn create_account<U: UnitOfWork>(
     })
 }
 
-/// Changes name, type and opening balance of an account. The currency stays, because the
-/// entries carry it.
+/// Changes name, type, opening balance and an asset's yearly rate. The currency stays, because the entries
+/// carry it. Values of an account that stops taking them are kept, unused.
 pub fn edit_account<U: UnitOfWork>(
     uow: &mut U,
     id: Uuid,
@@ -47,12 +48,14 @@ pub fn edit_account<U: UnitOfWork>(
     kind: AccountKind,
     opening_balance_cents: i64,
     number: Option<&str>,
+    yearly_rate_bp: Option<i32>,
 ) -> Result<Uuid> {
     let name = name.trim();
     if name.is_empty() {
         return Err(DomainError::EmptyName.into());
     }
     folio_core::check_amount(opening_balance_cents)?;
+    let yearly_rate_bp = yearly_rate(kind, yearly_rate_bp)?;
     uow.transaction(|tx| {
         let account = account_of(tx, id)?;
         tx.update_account(&Account {
@@ -60,6 +63,7 @@ pub fn edit_account<U: UnitOfWork>(
             kind,
             opening_balance_cents,
             number: account_number(kind, number),
+            yearly_rate_bp,
             ..account
         })?;
         Ok(id)
@@ -379,7 +383,7 @@ pub fn account_balances<U: UnitOfWork>(uow: &mut U) -> Result<Vec<(Account, i64)
 
 /// Opening balance plus every entry, cancellations and old versions included, summed by the
 /// database instead of over loaded rows.
-fn balance_in(tx: &mut impl Ledger, account: &Account) -> Result<i64> {
+pub(crate) fn balance_in(tx: &mut impl Ledger, account: &Account) -> Result<i64> {
     Ok(account.opening_balance_cents.checked_add(tx.amount_total(account.id)?).ok_or(DomainError::Overflow)?)
 }
 
@@ -390,10 +394,12 @@ pub(crate) mod tests {
     use std::assert_matches;
 
     use folio_core::ports::{
-        AttachmentRepository, BudgetRepository, GoalRepository, ImportRepository, RecurringRepository, RepoError, RepoResult,
+        AttachmentRepository, BudgetRepository, GoalRepository, ImportRepository, RateRepository, RecurringRepository, RepoError,
+        RepoResult, ValuationRepository,
     };
     use folio_core::{
-        Attachment, BankProfile, Budget, DomainError, EntryKind, GoalSource, ImportRule, ImportRun, Posting, Recurring, SavingsGoal,
+        Attachment, BankProfile, Budget, DomainError, EntryKind, GoalSource, ImportRule, ImportRun, Posting, Rate, Recurring, SavingsGoal,
+        Valuation,
     };
     use proptest::prelude::*;
     use time::macros::date;
@@ -414,6 +420,8 @@ pub(crate) mod tests {
         pub(crate) budgets: Vec<Budget>,
         pub(crate) goals: Vec<SavingsGoal>,
         pub(crate) recurring: Vec<Recurring>,
+        pub(crate) valuations: Vec<Valuation>,
+        pub(crate) rates: Vec<Rate>,
         pub(crate) settings: std::collections::BTreeMap<String, String>,
     }
 
@@ -454,6 +462,43 @@ pub(crate) mod tests {
         }
         fn delete_recurring(&mut self, id: Uuid) -> RepoResult<()> {
             self.recurring.retain(|r| r.id != id);
+            Ok(())
+        }
+    }
+
+    impl ValuationRepository for Mem {
+        fn valuations(&mut self) -> RepoResult<Vec<Valuation>> {
+            let mut all = self.valuations.clone();
+            all.sort_by_key(|v| (v.account_id, v.date));
+            Ok(all)
+        }
+        fn save_valuation(&mut self, v: &Valuation) -> RepoResult<()> {
+            self.delete_valuation(v.account_id, v.date)?;
+            self.valuations.push(*v);
+            Ok(())
+        }
+        fn delete_valuation(&mut self, account_id: Uuid, date: time::Date) -> RepoResult<()> {
+            self.valuations.retain(|v| (v.account_id, v.date) != (account_id, date));
+            Ok(())
+        }
+    }
+
+    impl RateRepository for Mem {
+        fn rates(&mut self) -> RepoResult<Vec<Rate>> {
+            let mut all = self.rates.clone();
+            all.sort_by_key(|r| (r.currency, r.date));
+            Ok(all)
+        }
+        fn save_rate(&mut self, rate: &Rate) -> RepoResult<()> {
+            if !rate.by_hand && self.rates.iter().any(|r| (r.currency, r.date) == (rate.currency, rate.date) && r.by_hand) {
+                return Ok(());
+            }
+            self.delete_rate(rate.currency, rate.date)?;
+            self.rates.push(*rate);
+            Ok(())
+        }
+        fn delete_rate(&mut self, currency: Currency, date: time::Date) -> RepoResult<()> {
+            self.rates.retain(|r| (r.currency, r.date) != (currency, date));
             Ok(())
         }
     }
@@ -583,6 +628,7 @@ pub(crate) mod tests {
                 return Err(RepoError::Conflict("account in use".into()));
             }
             self.accounts.retain(|a| a.id != id);
+            self.valuations.retain(|v| v.account_id != id);
             self.goals.retain(|g| g.source != GoalSource::Account(id));
             self.recurring.retain(|r| r.account_id != id);
             Ok(())
@@ -632,6 +678,13 @@ pub(crate) mod tests {
         }
         fn amount_until(&mut self, account_id: Uuid, until: Date) -> RepoResult<i64> {
             Ok(self.rows().iter().filter(|b| b.account_id == account_id && b.date <= until).map(|b| b.amount_cents).sum())
+        }
+        fn account_days(&mut self, until: Date) -> RepoResult<Vec<(Uuid, Date, i64)>> {
+            let mut days = std::collections::BTreeMap::new();
+            for b in self.rows().iter().filter(|b| b.date <= until) {
+                *days.entry((b.account_id, b.date)).or_insert(0) += b.amount_cents;
+            }
+            Ok(days.into_iter().map(|((account, date), cents)| (account, date, cents)).collect())
         }
         fn delete_entry(&mut self, id: Uuid) -> RepoResult<()> {
             // Mirrors the foreign keys on attachment, cancels and replaces.
@@ -957,10 +1010,10 @@ pub(crate) mod tests {
         let mut m = Mem::default();
         let a = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 1000, None).unwrap();
         create_entry(&mut m, draft(a, EntryKind::Expense, 300)).unwrap();
-        edit_account(&mut m, a, " Haushalt ", AccountKind::Cash, 500, None).unwrap();
+        edit_account(&mut m, a, " Haushalt ", AccountKind::Cash, 500, None, None).unwrap();
         assert_eq!((m.accounts[0].name.as_str(), m.accounts[0].kind), ("Haushalt", AccountKind::Cash));
         assert_eq!(balances(&mut m), [200], "the new opening balance counts");
-        assert_matches!(edit_account(&mut m, a, " ", AccountKind::Cash, 0, None), Err(Error::Domain(DomainError::EmptyName)));
+        assert_matches!(edit_account(&mut m, a, " ", AccountKind::Cash, 0, None, None), Err(Error::Domain(DomainError::EmptyName)));
 
         set_account_archived(&mut m, a, true).unwrap();
         assert_matches!(create_entry(&mut m, draft(a, EntryKind::Expense, 1)), Err(Error::Domain(DomainError::AccountArchived(_))));

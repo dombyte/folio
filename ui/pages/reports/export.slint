@@ -44,6 +44,7 @@ export component ReportExport inherits Dialog {
             root.facts.worth-way == 1 ? @tr("Net worth grew by {0} to {1}.", root.facts.worth-change, root.facts.worth)
                 : root.facts.worth-way == 2 ? @tr("Net worth fell by {0} to {1}.", root.facts.worth-change, root.facts.worth)
                 : @tr("Net worth stayed at {}.", root.facts.worth),
+            Reports.missing == "" ? "" : @tr("Net worth leaves out {}: there is no exchange rate.", Reports.missing),
         ],
         categories: @tr("Spending by category"),
         spent: @tr("spent"),

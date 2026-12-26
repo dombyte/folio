@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 dombyte
 // SPDX-License-Identifier: Apache-2.0
 
-//! The printed report as a PDF, always light: the figures, the cash flow and net worth charts and a
+//! The printed report as a PDF, always light: the figures, the cash flow and total in accounts charts and a
 //! short summary on the first page; categories, payees and the table by month or year after it.
 
 use slint::Model;
@@ -39,7 +39,7 @@ pub struct Page {
     pub subtitle: String,
     pub footer: String,
     pub figures: Vec<Figure>,
-    /// Section titles: cash flow, net worth, in short, categories, payees, month by month.
+    /// Section titles: cash flow, total in accounts, in short, categories, payees, month by month.
     pub sections: [String; 6],
     /// Income, expenses, net.
     pub legend: [String; 3],

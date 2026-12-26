@@ -45,8 +45,8 @@ ignore = true
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
-# No network code and no telemetry.
-deny = [{ name = "reqwest" }, { name = "hyper" }, { name = "ureq" }, { name = "curl" }]
+# No telemetry, and no network code but folio-quotes' downloads, which the user turns on.
+deny = [{ name = "reqwest" }, { name = "hyper" }, { name = "ureq", wrappers = ["folio-quotes"] }, { name = "curl" }]
 
 [sources]
 unknown-registry = "deny"

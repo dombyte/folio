@@ -1,25 +1,42 @@
 // What the accounts page shows. Rust passes values, codes and formatted amounts, never texts.
 
+import { Month, LinePlot } from "../../design/index.slint";
+
 export enum AccountsState { loading, ready, failed }
 
-export enum AccountDialog { none, form, archive, delete }
+export enum AccountDialog { none, form, archive, delete, values }
 
-// `kind`: 0 checking, 1 credit card, 2 savings, 3 cash. `tail`: the last digits of its number.
-export struct AccountRow { id: string, name: string, kind: int, currency: string, tail: string, balance: string, negative: bool }
+// One value entered by hand. `key`: its day; `first`: the oldest one.
+export struct ValueRow { key: int, date: string, value: string, first: bool }
+
+// `kind`: 0 checking, 1 credit card, 2 savings, 3 cash, 4 investment, 5 asset, 6 loan. `tail`: the last digits
+// of its number. `balance`: what it is worth. `valued-on` and `rate`: the day of the value and an asset's yearly
+// change, empty without. `note`: 0 none, 1 a gain, 2 a loss, 3 `figure` in the main currency, 4 an estimate, 5 no value yet.
+export struct AccountRow {
+    id: string, name: string, kind: int, currency: string, tail: string, balance: string, negative: bool,
+    valued-on: string, rate: string, note: int, figure: string,
+}
+
+// Accounts in another currency, counted with its rate of `date`.
+export struct Converted { currency: string, count: int, date: string }
 
 export global Accounts {
     in property <AccountsState> state;
     in property <string> error;
-    // Totals of the main currency; `others` lists what is not converted, empty if nothing.
+    // Totals in the main currency; `missing` lists currencies left out for want of a rate.
     in property <string> main-currency;
     in property <string> assets;
     in property <string> debts;
     in property <string> net-worth;
     in property <bool> in-debt;
     in property <bool> below-zero;
-    in property <string> others;
+    in property <[Converted]> converted;
+    in property <[string]> missing;
     in property <[AccountRow]> cards;
     in property <[AccountRow]> savings;
+    in property <[AccountRow]> investments;
+    in property <[AccountRow]> assets-held;
+    in property <[AccountRow]> loans;
     in property <[AccountRow]> archived;
     in-out property <bool> archive-open;
 
@@ -28,7 +45,13 @@ export global Accounts {
     in property <int> kind;
     in-out property <string> name;
     in-out property <string> number;
+    // The opening balance, the value or the amount owed, by the kind.
     in-out property <string> opening;
+    in-out property <string> change;
+    in property <string> date;
+    in property <Month> month;
+    in property <int> today;
+    in property <int> selected;
     // The codes after the currencies named here.
     in property <[string]> other-currencies;
     in property <int> currency;
@@ -42,6 +65,24 @@ export global Accounts {
     in property <int> doomed;
     in-out property <string> typed-name;
 
+    // The value-over-time dialog of an investment or asset.
+    in property <[ValueRow]> history;
+    in property <LinePlot> value-plot;
+    in property <string> value-now;
+    in property <string> paid-in;
+    in property <string> gain;
+    in property <int> gain-tone;
+    in property <string> yearly;
+    in property <bool> estimated;
+    // A value of the history is being changed.
+    in property <bool> changing;
+
+    callback show-values(string);
+    callback typed-value();
+    callback add-value();
+    callback edit-value(int);
+    callback keep-value();
+    callback remove-value(int);
     callback shown();
     callback add();
     callback edit(string);
@@ -52,6 +93,9 @@ export global Accounts {
     callback pick-kind(int);
     callback pick-currency(int);
     callback typed();
+    callback open-date();
+    callback page-date(int);
+    callback pick-date(int);
     callback save();
     callback confirm();
     callback cancel();

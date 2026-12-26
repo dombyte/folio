@@ -1,8 +1,64 @@
-import { TextBlock, LicenseRow } from "../../design/index.slint";
+import { TextBlock, LicenseRow, Month } from "../../design/index.slint";
 
 // What the settings show. Theme and language are the start screens' (`Gate`); Rust passes values and codes.
 
-export enum SettingsSection { appearance, workspace, backups, export, shortcuts, about }
+export enum SettingsSection { appearance, workspace, currencies, backups, export, shortcuts, about }
+
+// An exchange rate of a day. `value`: what one unit is worth in euros.
+export struct RateRow { title: string, by-hand: bool, value: string }
+
+// Exchange rates entered by hand or downloaded, and the dialog that adds or changes one.
+export global Rates {
+    in property <[RateRow]> rows;
+    // The currencies net worth can be shown in, and the one picked.
+    in property <[string]> currencies;
+    in property <int> main;
+    callback pick-main(int);
+    in property <bool> open;
+    // The currency and the day of an existing rate are fixed.
+    in property <bool> editing;
+    in-out property <string> currency;
+    in-out property <string> amount;
+    in property <string> date;
+    in property <Month> month;
+    in property <int> today;
+    in property <int> selected;
+    in property <bool> valid;
+
+    // Downloading: 0 off, 1 Frankfurter, 2 a custom address.
+    in property <int> source;
+    in-out property <string> server;
+    in-out property <string> url;
+    in-out property <string> dates-path;
+    in-out property <string> rates-path;
+    // When rates were last downloaded; empty for never.
+    in property <string> checked;
+    in property <bool> busy;
+    // What a test found: 0 nothing to say, 1 a rate, 2 bad address, 3 no connection, 4 refused with
+    // `test-status`, 5 too large, 6 no rates in the answer.
+    in-out property <int> test;
+    in property <int> test-status;
+    in property <string> test-currency;
+    in property <string> test-value;
+    in property <string> test-date;
+    callback pick-source(int);
+    callback typed-server(string);
+    callback typed-url(string);
+    callback typed-dates(string);
+    callback typed-rates(string);
+    callback run-test();
+    callback update();
+    callback shown();
+    callback add();
+    callback edit(int);
+    callback remove(int);
+    callback typed();
+    callback save();
+    callback cancel();
+    callback open-date();
+    callback page-date(int);
+    callback pick-date(int);
+}
 
 export enum SettingsDialog { none, licenses, restore-version, restore-backup, export-zip, profile, remove-mirror }
 
@@ -65,6 +121,7 @@ export global Settings {
     public function show(section: SettingsSection) {
         self.section = section;
         if section == SettingsSection.backups { self.show-backups(); }
+        if section == SettingsSection.currencies { Rates.shown(); }
     }
 
     // The app profile's parts: which are picked, and which an imported file brings.

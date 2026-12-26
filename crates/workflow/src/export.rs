@@ -10,7 +10,7 @@ use std::path::Path;
 
 use folio_core::ports::{
     AccountRepository, AttachmentRepository, BudgetRepository, CategoryRepository, EntryRepository, GoalRepository, ImportRepository,
-    RecurringRepository, SettingRepository, UnitOfWork,
+    RateRepository, RecurringRepository, SettingRepository, UnitOfWork, ValuationRepository,
 };
 use folio_core::{Category, Entry, Posting};
 use folio_export::archive::{self, CsvRow, CsvStyle, WorkspaceData};
@@ -103,6 +103,8 @@ pub(crate) fn workspace_data<U: UnitOfWork>(uow: &mut U) -> Result<WorkspaceData
             budgets: tx.budgets()?,
             goals: tx.goals()?,
             recurring: tx.recurring()?,
+            valuations: tx.valuations()?,
+            rates: tx.rates()?,
             settings: tx.settings()?.into_iter().filter(|(k, _)| !LOCAL_SETTINGS.contains(&k.as_str())).collect(),
         })
     })

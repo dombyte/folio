@@ -42,6 +42,7 @@ mod import;
 mod main_window;
 mod overview;
 mod profiles;
+mod rates;
 mod reports;
 mod rows;
 mod settings;
@@ -91,6 +92,7 @@ struct State {
     /// The account last recorded on; the next transaction starts with it.
     last_account: Option<uuid::Uuid>,
     accounts: accounts::Kept,
+    rates: rates::Kept,
     categories: categories::Kept,
     budgets: budgets::Kept,
     contracts: contracts::Kept,
@@ -296,6 +298,10 @@ fn begin(shared: &Shared, app: &App, path: PathBuf, workspace: wf::Workspace) ->
 
 /// Ends the session: its runner writes a version and releases the workspace on a thread of its own.
 fn end_session(state: &mut State) {
+    // The download settings are kept as typed and written here.
+    if state.session.is_some() {
+        save_prefs(state);
+    }
     forget_shown(state);
     if let Some(session) = state.session.take() {
         let earlier = state.closing.take();
@@ -519,6 +525,7 @@ fn enter(shared: &Shared, app: &App, from: Screen, load: impl FnOnce(&mut wf::Wo
                         overview::read(shared, app, |shared, app| {
                             app.global::<Gate>().set_step(4);
                             main_window::show(app);
+                            rates::update(shared, app, false);
                             let announce = lock(shared).announce.take();
                             if let Some(kind) = announce {
                                 detail::toast(app, kind, 0, false, "");
@@ -558,6 +565,7 @@ fn forget_shown(state: &mut State) {
     state.editor = None;
     state.last_account = None;
     state.accounts = Default::default();
+    state.rates = Default::default();
     state.categories = Default::default();
     state.budgets = Default::default();
     state.contracts = Default::default();
@@ -575,6 +583,12 @@ fn go_back_to(shared: &Shared, app: &App, version: PathBuf, copy: bool) {
     {
         let mut state = lock(shared);
         forget_shown(&mut state);
+        // The older state may lack rates already downloaded: they are due again.
+        let open = state.session.as_ref().map(|s| s.path.clone());
+        if let Some(recent) = state.prefs.recent.iter_mut().find(|r| Some(&r.path) == open.as_ref()) {
+            (recent.rates_checked, recent.rates_tried) = (0, 0);
+            save_prefs(&state);
+        }
         state.announce = Some(ToastKind::VersionRestored);
     }
     main_window::reset(app);
@@ -698,6 +712,7 @@ fn wire(shared: &Shared, app: &App) {
         transactions::retranslate(&app);
         overview::retranslate(shared, &app);
         accounts::retranslate(shared, &app);
+        rates::retranslate(shared, &app);
         import::retranslate(shared, &app);
         budgets::retranslate(shared, &app);
         contracts::retranslate(shared, &app);

@@ -15,7 +15,8 @@ use std::io::{Read, Seek, Write};
 use std::path::{Path, PathBuf};
 
 use folio_core::{
-    Account, Attachment, BankProfile, Budget, Category, Entry, EntryKind, ImportRule, ImportRun, Posting, Recurring, SavingsGoal,
+    Account, Attachment, BankProfile, Budget, Category, Entry, EntryKind, ImportRule, ImportRun, Posting, Rate, Recurring, SavingsGoal,
+    Valuation,
 };
 use folio_fs::sha256_hex;
 use serde::{Deserialize, Serialize};
@@ -24,10 +25,14 @@ use uuid::Uuid;
 use crate::{Error, put_in_place};
 
 const FORMAT: &str = "folio-export";
-const VERSION: u32 = 2;
+const VERSION: u32 = 3;
+/// Still read: it has no values and no rates.
+const WITHOUT_VALUES: u32 = 2;
 pub(crate) const MANIFEST: &str = "manifest.json";
 const README: &str = "README.txt";
 const ACCOUNTS: &str = "data/accounts.json";
+const VALUATIONS: &str = "data/valuations.json";
+const RATES: &str = "data/rates.json";
 const CATEGORIES: &str = "data/categories.json";
 const TRANSACTIONS: &str = "data/transactions.jsonl";
 const ATTACHMENT_LIST: &str = "data/attachments.json";
@@ -43,6 +48,8 @@ const README_TEXT: &str = "Folio export. Plain, unencrypted files.
 
 transactions.csv           transactions, for spreadsheets
 data/accounts.json         accounts
+data/valuations.json       what investments and assets were worth, in cents
+data/rates.json            exchange rates: units for one euro, in 1e-8
 data/categories.json       categories
 data/transactions.jsonl    one transaction per line, with its lines; amounts in cents,
                            the lines of a transaction add up to zero
@@ -83,6 +90,8 @@ pub struct WorkspaceData {
     pub budgets: Vec<Budget>,
     pub goals: Vec<SavingsGoal>,
     pub recurring: Vec<Recurring>,
+    pub valuations: Vec<Valuation>,
+    pub rates: Vec<Rate>,
     pub settings: BTreeMap<String, String>,
 }
 
@@ -307,6 +316,8 @@ pub fn write_export(
         for (name, bytes) in [
             (README, README_TEXT.as_bytes().to_vec()),
             (ACCOUNTS, json(&data.accounts)?),
+            (VALUATIONS, json(&data.valuations)?),
+            (RATES, json(&data.rates)?),
             (CATEGORIES, json(&data.categories)?),
             (TRANSACTIONS, transactions),
             (ATTACHMENT_LIST, json(&list)?),
@@ -374,7 +385,7 @@ pub fn check<R: Read + Seek>(reader: R, max_attachment: u64) -> Result<Checked<R
         return Err(Error::Damaged);
     }
     let manifest: Manifest = serde_json::from_slice(&read_entry(&mut archive, MANIFEST, MAX_MANIFEST)?).map_err(Error::Json)?;
-    if manifest.format != FORMAT || manifest.version != VERSION {
+    if manifest.format != FORMAT || ![WITHOUT_VALUES, VERSION].contains(&manifest.version) {
         return Err(Error::Damaged);
     }
     let mut sizes = HashMap::new();
@@ -400,7 +411,14 @@ pub fn check<R: Read + Seek>(reader: R, max_attachment: u64) -> Result<Checked<R
     let imports: Imports<Vec<BankProfile>, Vec<ImportRule>, Vec<ImportRun>> =
         serde_json::from_slice(&file(IMPORT)?).map_err(Error::Json)?;
     let transactions = file(TRANSACTIONS)?;
+    let (valuations, rates) = if manifest.version == WITHOUT_VALUES {
+        (Vec::new(), Vec::new())
+    } else {
+        (serde_json::from_slice(&file(VALUATIONS)?).map_err(Error::Json)?, serde_json::from_slice(&file(RATES)?).map_err(Error::Json)?)
+    };
     let data = WorkspaceData {
+        valuations,
+        rates,
         accounts: serde_json::from_slice(&file(ACCOUNTS)?).map_err(Error::Json)?,
         categories: serde_json::from_slice(&file(CATEGORIES)?).map_err(Error::Json)?,
         entries: transactions
@@ -493,6 +511,28 @@ mod tests {
         headers: ["Datum", "Konto", "Art", "Betrag", "Währung", "Beschreibung", "Kategorie", "Gegenpartei", "IBAN", "ID", "Storno von"],
         kinds: ["Einnahme", "Ausgabe", "Umbuchung"],
     };
+
+    /// What Folio 0.1.0 wrote: format 2, without values and rates.
+    #[test]
+    fn an_export_without_values_and_rates_is_still_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let (data, plain) = sample();
+        let mut new = zip::ZipArchive::new(File::open(export(dir.path(), &data, &plain)).unwrap()).unwrap();
+        let mut old = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let mut manifest: Manifest = serde_json::from_slice(&read_entry(&mut new, MANIFEST, MAX_MANIFEST).unwrap()).unwrap();
+        manifest.version = WITHOUT_VALUES;
+        manifest.files.retain(|f| f.path != VALUATIONS && f.path != RATES);
+        let options = zip::write::SimpleFileOptions::default();
+        for f in &manifest.files {
+            old.start_file(&f.path, options).unwrap();
+            old.write_all(&read_entry(&mut new, &f.path, f.size).unwrap()).unwrap();
+        }
+        old.start_file(MANIFEST, options).unwrap();
+        old.write_all(&serde_json::to_vec(&manifest).unwrap()).unwrap();
+        let checked = check(old.finish().unwrap(), 1 << 20).unwrap();
+        assert_eq!((checked.data.accounts, checked.data.entries), (data.accounts, data.entries));
+        assert!(checked.data.valuations.is_empty() && checked.data.rates.is_empty());
+    }
 
     #[test]
     fn report_csv_writes_tables_with_titles_and_guards_formulas() {

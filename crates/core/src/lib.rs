@@ -38,6 +38,7 @@ pub mod model;
 pub mod ports;
 pub mod recurring;
 pub mod subscription;
+pub mod worth;
 
 pub use budget::Budget;
 pub use goal::{GoalSource, SavingsGoal};
@@ -47,6 +48,7 @@ pub use model::{
     normalize_number,
 };
 pub use recurring::{Contract, ContractStatus, Interval, NoticeUnit, Recurring};
+pub use worth::{Rate, Valuation};
 
 /// The largest single amount: 100 billion. Sums of any realistic number of them stay within `i64`.
 pub const MAX_CENTS: i64 = 10_000_000_000_000;
@@ -60,6 +62,10 @@ pub fn check_amount(cents: i64) -> Result<(), DomainError> {
 pub enum DomainError {
     /// Beyond [`MAX_CENTS`].
     AmountTooLarge,
+    /// An exchange rate of the euro, or an exchange or yearly rate out of range.
+    InvalidRate,
+    /// A value or yearly rate on an account that takes none.
+    NotValued,
     InvalidCurrency(String),
     UnknownVariant {
         kind: &'static str,
@@ -113,6 +119,8 @@ impl fmt::Display for DomainError {
             Self::CannotCancelReversal => f.write_str("a reversal cannot itself be cancelled"),
             Self::Overflow => f.write_str("amount overflow"),
             Self::AmountTooLarge => f.write_str("amount too large"),
+            Self::InvalidRate => f.write_str("invalid rate"),
+            Self::NotValued => f.write_str("this account takes no value or yearly rate"),
             Self::InvalidColor(c) => write!(f, "invalid colour {c:?}, expected #RRGGBB"),
             Self::CategoryTooDeep => f.write_str("a sub-category cannot have sub-categories"),
             Self::CategoryArchived(id) => write!(f, "category {id} is archived"),

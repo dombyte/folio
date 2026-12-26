@@ -25,7 +25,7 @@ pub struct Parts {
 }
 
 /// The first number of the cards the user adds; those below are the standard ones.
-pub const OWN_CARDS: u8 = 8;
+pub const OWN_CARDS: u8 = cards::FIRST_OWN;
 
 fn same(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
@@ -174,7 +174,7 @@ pub fn import_app_profile<U: UnitOfWork>(uow: &mut U, profile: &AppProfile, part
             let mut kept = cards::decode(&tx.read_setting(KEY)?.unwrap_or_default());
             let arranged = !kept.is_empty();
             for e in entries {
-                let own = e.card.card >= OWN_CARDS;
+                let own = e.card.card >= OWN_CARDS || cards::is_old_own(&e.card);
                 if arranged && (!own || kept.iter().any(|c| !c.removed && c.card >= OWN_CARDS && same(&c.name, &e.card.name))) {
                     continue;
                 }
@@ -291,7 +291,7 @@ mod tests {
         import_app_profile(&mut fresh, &exported, ALL).unwrap();
         let new_food = fresh.categories[0].id;
         let got = read(&fresh);
-        assert_eq!(got.iter().map(|c| c.card).collect::<Vec<_>>(), [8, 5, 9], "the order stays, own cards are numbered anew");
+        assert_eq!(got.iter().map(|c| c.card).collect::<Vec<_>>(), [9, 5, 10], "the order stays, own cards are numbered anew");
         assert_eq!((&got[0].picked, &got[1].categories_off), (&vec![new_food], &vec![new_food]));
         assert!(got[1].accounts_off.is_empty() && got[2].picked.is_empty());
 

@@ -10,7 +10,7 @@ use super::german;
 use super::showing;
 use super::with_picked;
 
-use folio_core::{Account, Category, Currency};
+use folio_core::{Category, Currency};
 use folio_ui::{
     App, BarPair, Main, Page, PayeeRow, PeriodRow, PlainExport, RangePick, ReportShare, ReportSummary, ReportWords, Reports, ReportsState,
     Slice, ToastKind,
@@ -59,10 +59,13 @@ struct Data {
     before: (Date, Date),
     currency: Currency,
     currencies: Vec<Currency>,
-    accounts: Vec<(Account, i64)>,
     categories: Vec<Category>,
     /// Per day and currency from the start of `before` on, newest first.
     days: Vec<wf::DaySum>,
+    /// Net worth in `currency` at the end of each day from the one before `from` to `to`.
+    worth: Vec<i64>,
+    /// Currencies net worth leaves out for want of a rate.
+    missing: Vec<Currency>,
     spending: Vec<wf::CategorySum>,
     payees: Vec<wf::Payee>,
 }
@@ -71,7 +74,16 @@ fn load(workspace: &mut wf::Workspace, range: Period, wanted: Option<Currency>) 
     let (from, to) = range.days(today());
     let accounts = wf::account_balances(workspace)?;
     let currencies = figures::currencies(&accounts);
-    let currency = wanted.filter(|c| currencies.contains(c)).or_else(|| currencies.first().copied()).unwrap_or(Currency::EUR);
+    let main = wf::main_currency(workspace)?;
+    let first = if currencies.contains(&main) { Some(main) } else { currencies.first().copied() };
+    let currency = wanted.filter(|c| currencies.contains(c)).or(first).unwrap_or(Currency::EUR);
+    // A picked range past today: up to today, so that the figure is the one the Overview shows, and level after it.
+    let first_day = from.previous_day().unwrap_or(from);
+    let worth = wf::net_worth(workspace, first_day, to.min(today()).max(first_day), Some(currency), &[], to >= today())?;
+    let missing = worth.missing;
+    let mut worth: Vec<i64> = worth.days.iter().map(wf::DayWorth::total).collect();
+    let days = usize::try_from((to - first_day).whole_days()).unwrap_or(0) + 1;
+    worth.resize(days, worth.last().copied().unwrap_or(0));
     let before = range.before(today());
     let since = wf::ListFilter { from: Some(before.0), ..wf::ListFilter::default() };
     Ok(Data {
@@ -80,11 +92,12 @@ fn load(workspace: &mut wf::Workspace, range: Period, wanted: Option<Currency>) 
         before,
         currency,
         days: wf::transaction_days(workspace, &since)?,
+        worth,
+        missing,
         spending: wf::category_spending(workspace, from, to)?,
         payees: wf::top_payees(workspace, currency, from, to, PAYEES)?,
         categories: wf::categories(workspace)?,
         currencies,
-        accounts,
     })
 }
 
@@ -113,13 +126,6 @@ fn stretches(days: &[wf::DaySum], currency: Currency, from: Date, to: Date) -> (
         start = after;
     }
     (out, yearly)
-}
-
-/// The balance of the accounts in the currency at the end of each day of the period.
-fn balances(d: &Data) -> Vec<i64> {
-    let balance = d.accounts.iter().filter(|(a, _)| a.currency == d.currency).fold(0i64, |s, (_, b)| s.saturating_add(*b));
-    // Days after the period are taken off the balance of today too.
-    figures::balances(&d.days, d.currency, balance, d.from, d.to)
 }
 
 /// Nothing in the period at all (1), or only in other currencies (2).
@@ -244,7 +250,9 @@ fn publish(state: &State, app: &App) {
     });
     ui.set_payees(model(payees.collect()));
 
-    let values = balances(d);
+    let left_out: Vec<&str> = d.missing.iter().map(Currency::as_str).collect();
+    ui.set_missing(left_out.join(", ").into());
+    let values = d.worth.clone();
     ui.set_worth(chart::worth_plot(&values, d.from, d.currency, german));
     ui.set_from(key(d.from));
     ui.set_to(key(d.to));
@@ -276,7 +284,7 @@ fn summary(d: &Data, range: Period, german: bool) -> ReportSummary {
     let spent = all.iter().fold(0i64, |s, r| s.saturating_add(r.2));
     // "No category" is none to name.
     let top = all.iter().find(|r| r.0 == 0);
-    let values = balances(d);
+    let values = d.worth.clone();
     let (start, end) = (values.first().copied().unwrap_or(0), values.last().copied().unwrap_or(0));
     let whole_year = matches!(range, Period::ThisYear | Period::LastYear);
     ReportSummary {
@@ -327,7 +335,7 @@ fn page(d: &Data, words: &ReportWords, german: bool) -> page::Page {
         tone,
         note: note.into(),
     };
-    let values = balances(d);
+    let values = d.worth.clone();
     // The first value is the day before the period.
     let first = d.from.previous_day().unwrap_or(d.from);
     let at = |date: Date| usize::try_from((date - first).whole_days()).ok().and_then(|i| values.get(i).copied()).unwrap_or(0);
@@ -430,7 +438,7 @@ fn tables(d: &Data, words: &[SharedString], german: bool) -> [ReportTable; 4] {
         })
         .collect();
     let payees = d.payees.iter().map(|p| vec![text(p.name.clone()), ReportCell::Count(p.payments), ReportCell::Cents(p.cents)]).collect();
-    let values = balances(d);
+    let values = d.worth.clone();
     // The first value is the day before the period.
     let first = d.from.previous_day().unwrap_or(d.from);
     let balance = parts
@@ -621,10 +629,18 @@ mod tests {
             before: (date!(2025 - 01 - 01), date!(2025 - 02 - 28)),
             currency: Currency::EUR,
             currencies: vec![Currency::EUR],
-            accounts: Vec::new(),
             categories: Vec::new(),
             days,
+            // The day before the period, January, February.
+            worth: (0..60)
+                .map(|i| match i {
+                    0 => -700,
+                    1..=31 => 300,
+                    _ => 0,
+                })
+                .collect(),
             spending: Vec::new(),
+            missing: Vec::new(),
             payees: Vec::new(),
         };
         let words: Vec<SharedString> = (0..17).map(|i| i.to_string().into()).collect();

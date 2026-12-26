@@ -117,19 +117,30 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     assert_eq!(lock(&shell.0).prefs.sidebar, 2);
     press(app, "Expand sidebar");
     app.window().set_size(slint::LogicalSize::new(600., 900.));
-    assert!(!shows(app, "Accounts"), "a narrow window hides the sidebar");
+    assert!(!shows(app, "Wealth"), "a narrow window hides the sidebar");
     press(app, "Menu");
-    press(app, "Accounts");
+    press(app, "Wealth");
     assert!(main.get_page() == Page::Accounts && !main.get_drawer());
-    app.window().set_size(slint::LogicalSize::new(1100., 1600.));
+    // Tall enough for every card: what is below the window cannot be pressed.
+    app.window().set_size(slint::LogicalSize::new(1100., 2600.));
 
     reopen(shell, app).await;
     assert!(main.get_page() == Page::Overview, "a new session starts on the overview");
     assert_eq!(main.get_notices().row_count(), 1, "the reminder returns");
 
+    // Without a transaction the steps fill the page; once hidden, its controls are there.
+    let page = app.global::<Overview>();
+    until("an empty overview", || page.get_state() == OverviewState::Ready && page.get_empty()).await;
+    assert!(!shows(app, "Customize overview"));
+    page.invoke_dismiss_steps();
+    turn().await;
+    assert!(shows(app, "Customize overview"));
+    page.invoke_show_steps();
+    turn().await;
+
     // The shortcuts still work after the focused control is gone with its notice. On an empty page
     // the notice is the last thing the keyboard reaches.
-    press(app, "Accounts");
+    press(app, "Wealth");
     turn().await;
     chord(app, &[Key::Backtab.into()]);
     chord(app, &[Key::Return.into()]);
@@ -427,6 +438,15 @@ async fn settings(shell: &Shell, app: &App, dir: &Path) {
     turn().await;
     press(app, "Check now");
     until("checked", || ui.get_check() != DataCheck::Running).await;
+    // Hidden setup steps can be brought back.
+    assert!(!shows(app, "Show again"), "nothing to bring back");
+    app.global::<Overview>().invoke_dismiss_steps();
+    turn().await;
+    press(app, "Show again");
+    assert!(!app.global::<Overview>().get_steps_hidden() && !lock(&shell.0).prefs.overview_steps_hidden);
+    assert!(app.global::<Main>().get_page() == Page::Overview);
+    press(app, "Settings");
+    turn().await;
     app.global::<Settings>().invoke_show(folio_ui::SettingsSection::About);
     turn().await;
     press(app, "Show licenses");
@@ -1047,7 +1067,7 @@ async fn arranging(shell: &Shell, app: &App) {
     press(app, "Add card");
     let settings = || page.get_settings();
     // Without a name it cannot be added.
-    assert!(page.get_configuring() == 8 && settings().adding && !settings().valid);
+    assert!(page.get_configuring() == 9 && settings().adding && !settings().valid);
     fill(app, "Name", "Pocket");
     assert!(settings().valid);
     until("preview", || settings().preview.row_count() == 1).await;
@@ -1056,22 +1076,24 @@ async fn arranging(shell: &Shell, app: &App) {
     press(app, "Bars");
     until("its preview", || settings().preview.row_data(0).is_some_and(|p| p.shows == 0 && p.flow.columns.row_count() > 0)).await;
     activate_last(app, "Add card");
-    until("added", || card(8).is_some_and(|c| c.name == "Pocket") && page.get_customs().row_count() == 1).await;
-    until("stacked with it", stacked).await;
+    until("added", || card(9).is_some_and(|c| c.name == "Pocket") && page.get_customs().row_count() == 1).await;
+    // Looking for it creates the new card, as drawing a window would.
+    until("stacked with it", || shows(app, "Pocket") && stacked()).await;
     press(app, "Customize card: Pocket");
     turn().await;
     assert!(!settings().adding);
     activate_last(app, "Remove card");
-    until("removed", || card(8).is_none() && page.get_customs().row_count() == 0).await;
-    until("kept", || kept().iter().any(|c| c.card == 8 && c.removed)).await;
+    until("removed", || card(9).is_none() && page.get_customs().row_count() == 0).await;
+    until("kept", || kept().iter().any(|c| c.card == 9 && c.removed)).await;
     press(app, "Add card");
-    assert_eq!(page.get_configuring(), 9);
+    assert_eq!(page.get_configuring(), 10);
     turn().await;
     activate_last(app, "Cancel");
     turn().await;
     press(app, "Done");
     assert!(!page.get_customizing());
-    app.window().set_size(slint::LogicalSize::new(1100., 1600.));
+    // Tall enough for every card: what is below the window cannot be pressed.
+    app.window().set_size(slint::LogicalSize::new(1100., 2600.));
     turn().await;
 }
 
@@ -1179,11 +1201,11 @@ async fn accounts(app: &App) {
     let names = |m: slint::ModelRc<folio_ui::AccountRow>| {
         (0..m.row_count()).filter_map(|i| m.row_data(i)).map(|r| format!("{} {}", r.name, r.balance)).collect::<Vec<_>>()
     };
-    press(app, "Accounts");
+    press(app, "Wealth");
     until("accounts", || page.get_state() == AccountsState::Ready).await;
     assert_eq!(names(page.get_cards()).len(), 1);
     turn().await;
-    press(app, "New account");
+    press(app, "Add to wealth");
     turn().await;
     assert!(!page.get_valid(), "a name is needed");
     // Typing goes on in the field while the window is narrowed.
@@ -1859,7 +1881,8 @@ async fn start_screens(dir: PathBuf) {
 
     let app = App::new().unwrap();
     // Tall enough for the longest form: elements scrolled out of view are not found.
-    app.window().set_size(slint::LogicalSize::new(1100., 1600.));
+    // Tall enough for every card: what is below the window cannot be pressed.
+    app.window().set_size(slint::LogicalSize::new(1100., 2600.));
     app.show().unwrap();
     let shell = Shell::new(&app, Some(prefs_file.clone()));
     let screen = || app.global::<Gate>().get_screen();
@@ -1904,7 +1927,8 @@ async fn start_screens(dir: PathBuf) {
     press(&app, "Close workspace");
 
     // Plural forms of the bundled German translation.
-    let day = |days: u64| prefs::Recent { path: workspace_path.clone(), used: prefs::now() - days * 86_400 };
+    let day =
+        |days: u64| prefs::Recent { path: workspace_path.clone(), used: prefs::now() - days * 86_400, rates_checked: 0, rates_tried: 0 };
     lock(&shell.0).prefs.recent = vec![day(1), day(3)];
     show_recent(&lock(&shell.0), &app);
     slint::select_bundled_translation("de").unwrap();

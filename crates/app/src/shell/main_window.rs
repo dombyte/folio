@@ -15,7 +15,7 @@ use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode};
 use super::chart::model;
 use super::{
     Shared, accounts, back, budgets, calendar, categories, contracts, dates, detail, editor, export, goals, import, lock, overview,
-    profiles, reports, save_prefs, settings, transactions,
+    profiles, rates, reports, save_prefs, settings, transactions,
 };
 use crate::format;
 
@@ -194,6 +194,7 @@ pub fn reset(app: &App) {
     transactions::reset(app);
     overview::reset(app);
     accounts::reset(app);
+    rates::reset(app);
     categories::reset(app);
     budgets::reset(app);
     contracts::reset(app);
@@ -211,6 +212,7 @@ pub fn changed(shared: &Shared, app: &App) {
     transactions::reload(shared, app);
     overview::reload(shared, app);
     accounts::reload(shared, app);
+    rates::reload(shared, app);
     categories::reload(shared, app);
     budgets::reload(shared, app);
     contracts::reload(shared, app);
@@ -253,6 +255,7 @@ pub fn wire(shared: &Shared, app: &App) -> Rc<Timer> {
     transactions::wire(shared, app);
     overview::wire(shared, app);
     accounts::wire(shared, app);
+    rates::wire(shared, app);
     categories::wire(shared, app);
     budgets::wire(shared, app);
     contracts::wire(shared, app);

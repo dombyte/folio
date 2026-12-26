@@ -1,0 +1,159 @@
+import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, RowList, ListRow, FormDialog, Field, Labelled, DateField, SelectMenu, SettingCard, SettingRow, Segmented } from "../../design/index.slint";
+import { Rates, RateRow } from "state.slint";
+
+export component RatesSection inherits VerticalLayout {
+    in property <bool> narrow;
+    spacing: Theme.space-s;
+    SettingCard {
+        SettingRow {
+            first: true;
+            narrow: root.narrow;
+            title: @tr("Main currency");
+            hint: @tr("Net worth is shown in it.");
+            SelectMenu {
+                width: Theme.setting-control;
+                label: @tr("Main currency");
+                items: Rates.currencies;
+                current: Rates.main;
+                picked(index) => { Rates.pick-main(index); }
+            }
+        }
+    }
+    SettingCard {
+        SettingRow {
+            first: true;
+            narrow: root.narrow;
+            title: @tr("Download exchange rates");
+            hint: @tr("Sends your IP address, the currencies and dates. Never amounts.");
+            Segmented {
+                width: Theme.setting-segments;
+                label: @tr("Download exchange rates");
+                options: [@tr("Off"), "Frankfurter", @tr("Custom")];
+                current: Rates.source;
+                picked(index) => { Rates.pick-source(index); }
+            }
+        }
+        if Rates.source == 1: VerticalLayout {
+            spacing: Theme.space-s;
+            Field {
+                label: @tr("Address");
+                text <=> Rates.server;
+                edited(text) => { Rates.typed-server(text); }
+            }
+            Caption { text: @tr("You can use your own Frankfurter server."); wrap: word-wrap; min-width: 0; }
+        }
+        if Rates.source == 2: VerticalLayout {
+            spacing: Theme.space-s;
+            Field {
+                label: @tr("Address");
+                placeholder: "https://example.com/rates?base={base}&quote={quote}&from={from}&to={to}";
+                text <=> Rates.url;
+                edited(text) => { Rates.typed-url(text); }
+            }
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                Field {
+                    label: @tr("Path to the dates");
+                    placeholder: "data[*].date";
+                    text <=> Rates.dates-path;
+                    edited(text) => { Rates.typed-dates(text); }
+                }
+                Field {
+                    label: @tr("Path to the rates");
+                    placeholder: "data[*].rate";
+                    text <=> Rates.rates-path;
+                    edited(text) => { Rates.typed-rates(text); }
+                }
+            }
+            Caption { text: @tr("A rate is what 1 {0} is worth in {1}.", "{base}", "{quote}"); wrap: word-wrap; min-width: 0; }
+        }
+        if Rates.source > 0: SettingRow {
+            narrow: root.narrow;
+            title: Rates.checked == "" ? @tr("Not updated yet") : @tr("Last update: {}", Rates.checked);
+            hint: @tr("At most once a day, when a workspace opens.");
+            Button { text: @tr("Test"); kind: secondary; enabled: !Rates.busy; clicked => { Rates.run-test(); } }
+            Button { text: @tr("Update now"); kind: secondary; enabled: !Rates.busy; clicked => { Rates.update(); } }
+        }
+        if Rates.source > 0 && Rates.test > 0: Caption {
+            text: Rates.test == 1 ? @tr("Test worked: 1 {0} = {1} € ({2}).", Rates.test-currency, Rates.test-value, Rates.test-date)
+                : Rates.test == 2 ? @tr("The address must start with https:// or http://.")
+                : Rates.test == 3 ? @tr("The server could not be reached.")
+                : Rates.test == 4 ? @tr("The server answered with error {}.", Rates.test-status)
+                : Rates.test == 5 ? @tr("The answer is too large.")
+                : @tr("The answer has no rates where they were expected.");
+            color: Rates.test == 1 ? Theme.pos : Theme.neg;
+            wrap: word-wrap;
+            min-width: 0;
+        }
+    }
+    if Rates.rows.length == 0: Card {
+        VerticalLayout {
+            spacing: Theme.space-s;
+            Caption { text: @tr("No rates yet. Add one, so that other currencies count towards the total."); wrap: word-wrap; min-width: 0; }
+        }
+    }
+    if Rates.rows.length > 0: RowList {
+        for rate[index] in Rates.rows: ListRow {
+            inert: true;
+            icon: Icons.globe;
+            title: rate.title;
+            meta: rate.by-hand ? @tr("by hand, never overwritten") : @tr("downloaded");
+            value: rate.value;
+            VerticalLayout {
+                alignment: center;
+                Button { width: Theme.control; icon: Icons.edit; label: @tr("Edit rate {}", rate.title); kind: ghost; clicked => { Rates.edit(index); } }
+            }
+            VerticalLayout {
+                alignment: center;
+                Button { width: Theme.control; icon: Icons.x; label: @tr("Delete rate {}", rate.title); kind: ghost; clicked => { Rates.remove(index); } }
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Button { icon: Icons.plus; text: @tr("Add rate"); kind: secondary; clicked => { Rates.add(); } }
+    }
+}
+
+/// A new or changed rate: currency and day side by side, then what one unit is worth.
+export component RateForm inherits FormDialog {
+    title: Rates.editing ? @tr("Edit rate") : @tr("Add rate");
+    save-enabled: Rates.valid;
+    dismissed => { Rates.cancel(); }
+    save => { Rates.save(); }
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        if !Rates.editing: Field {
+            label: @tr("Currency");
+            placeholder: "USD";
+            text <=> Rates.currency;
+            autofocus: true;
+            edited => { Rates.typed(); }
+            accepted => { root.submit(); }
+        }
+        if Rates.editing: Labelled {
+            label: @tr("Currency");
+            Body { text: Rates.currency; height: Theme.control; vertical-alignment: center; }
+        }
+        Labelled {
+            label: @tr("Date");
+            if Rates.editing: Body { text: Rates.date; height: Theme.control; vertical-alignment: center; }
+            if !Rates.editing: DateField {
+                label: @tr("Date");
+                text: Rates.date;
+                month: Rates.month;
+                today: Rates.today;
+                selected: Rates.selected;
+                opening => { Rates.open-date(); }
+                page(by) => { Rates.page-date(by); }
+                picked(key) => { Rates.pick-date(key); }
+            }
+        }
+    }
+    Field {
+        label: @tr("1 {} in €", Rates.currency == "" ? "…" : Rates.currency.to-uppercase());
+        text <=> Rates.amount;
+        edited => { Rates.typed(); }
+        accepted => { root.submit(); }
+    }
+}

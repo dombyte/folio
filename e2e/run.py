@@ -49,8 +49,8 @@ def create_workspace(app, name):
 
 
 def new_account(app, name, opening):
-    app.press("Accounts")
-    app.press("New account")
+    app.press("Wealth")
+    app.press("Add to wealth")
     app.fill("Name", name)
     app.fill("Opening balance", opening)
     app.key(RETURN)
@@ -175,7 +175,7 @@ def safety_copies(app, workspace):
     app.wait("Go back to this version?")
     app.press("Restore", last=True)
     app.gone("Go back to this version?")
-    app.press("Accounts")
+    app.press("Wealth")
     app.wait("Giro")
     app.gone("Temporary")
     app.press("Settings")

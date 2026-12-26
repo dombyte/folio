@@ -26,6 +26,7 @@ pub fn save_goal<U: UnitOfWork>(uow: &mut U, goal: SavingsGoal) -> Result<Uuid> 
                     return Err(DomainError::AccountArchived(id).into());
                 }
             }
+            GoalSource::NetWorth => {}
             GoalSource::Category(id) => {
                 if category_of(tx, id)?.archived && !kept {
                     return Err(DomainError::CategoryArchived(id).into());

@@ -462,7 +462,7 @@ mod tests {
         import_statement(&mut m, giro, profile.id, &preview).unwrap();
         let coffee = m.entries.iter().find(|e| e.description == "Kaffee").unwrap();
         assert_eq!(coffee.counterparty_iban.as_deref(), Some("DE444444"), "the IBAN is kept with the entry");
-        crate::edit_account(&mut m, spar, "Spar", AccountKind::Savings, 0, Some(" ")).unwrap();
+        crate::edit_account(&mut m, spar, "Spar", AccountKind::Savings, 0, Some(" "), None).unwrap();
         assert_eq!(m.accounts.iter().find(|a| a.id == spar).unwrap().number, None, "an empty number clears it");
     }
 

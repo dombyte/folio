@@ -5,11 +5,11 @@
 
 use folio_core::ports::{
     AccountRepository, AttachmentRepository, BudgetRepository, CategoryRepository, CategoryUse, EntryRepository, GoalRepository,
-    ImportRepository, RecurringRepository, RepoError, RepoResult, SettingRepository,
+    ImportRepository, RateRepository, RecurringRepository, RepoError, RepoResult, SettingRepository, ValuationRepository,
 };
 use folio_core::{
     Account, AccountKind, Attachment, BankProfile, Budget, Category, Color, Contract, Currency, Entry, EntryKind, GoalSource, ImportRule,
-    ImportRun, Interval, Line, NoticeUnit, Posting, Recurring, RuleField, RuleOperator, SavingsGoal, Split,
+    ImportRun, Interval, Line, NoticeUnit, Posting, Rate, Recurring, RuleField, RuleOperator, SavingsGoal, Split, Valuation,
 };
 use rusqlite::types::{Type, ValueRef};
 use rusqlite::{Connection, OptionalExtension, Row, params};
@@ -116,7 +116,7 @@ fn parse_opt_date(r: &Row<'_>, i: usize) -> rusqlite::Result<Option<Date>> {
     if r.get_ref(i)? == ValueRef::Null { Ok(None) } else { parse_date(r, i).map(Some) }
 }
 
-const ACCOUNT_COLUMNS: &str = "id, name, kind, currency, opening_balance_cents, archived, bank_profile_id, number";
+const ACCOUNT_COLUMNS: &str = "id, name, kind, currency, opening_balance_cents, archived, bank_profile_id, number, yearly_rate_bp";
 
 fn account_from_row(r: &Row<'_>) -> rusqlite::Result<Account> {
     Ok(Account {
@@ -128,6 +128,7 @@ fn account_from_row(r: &Row<'_>) -> rusqlite::Result<Account> {
         archived: r.get(5)?,
         bank_profile_id: parse_opt(r, 6)?,
         number: r.get(7)?,
+        yearly_rate_bp: r.get(8)?,
     })
 }
 
@@ -189,17 +190,28 @@ pub(crate) fn attach_splits(conn: &Connection, entries: &mut [Posting]) -> rusql
 impl AccountRepository for Tx<'_> {
     fn insert_account(&mut self, a: &Account) -> RepoResult<()> {
         self.exec(
-            &format!("INSERT INTO account ({ACCOUNT_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
-            params![a.id, a.name, a.kind.as_str(), a.currency.as_str(), a.opening_balance_cents, a.archived, a.bank_profile_id, a.number,],
+            &format!("INSERT INTO account ({ACCOUNT_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"),
+            params![
+                a.id,
+                a.name,
+                a.kind.as_str(),
+                a.currency.as_str(),
+                a.opening_balance_cents,
+                a.archived,
+                a.bank_profile_id,
+                a.number,
+                a.yearly_rate_bp
+            ],
         )
         .map(drop)
     }
 
     fn update_account(&mut self, a: &Account) -> RepoResult<()> {
         let changed = self.exec(
-                "UPDATE account SET name = ?2, kind = ?3, opening_balance_cents = ?4, archived = ?5, bank_profile_id = ?6, number = ?7 WHERE id = ?1",
-                params![a.id, a.name, a.kind.as_str(), a.opening_balance_cents, a.archived, a.bank_profile_id, a.number],
-            )?;
+            "UPDATE account SET name = ?2, kind = ?3, opening_balance_cents = ?4, archived = ?5, bank_profile_id = ?6, number = ?7, \
+                 yearly_rate_bp = ?8 WHERE id = ?1",
+            params![a.id, a.name, a.kind.as_str(), a.opening_balance_cents, a.archived, a.bank_profile_id, a.number, a.yearly_rate_bp],
+        )?;
         if changed != 1 {
             return Err(RepoError::Conflict(format!("account {} not found", a.id)));
         }
@@ -214,6 +226,7 @@ impl AccountRepository for Tx<'_> {
         // A transfer rule to this account falls back to income or expense by sign.
         self.exec("UPDATE import_rule SET transfer_account_id = NULL, kind = NULL WHERE transfer_account_id = ?1", [id])?;
         self.delete("savings_goal", "account_id", id)?;
+        self.delete("valuation", "account_id", id)?;
         self.exec("DELETE FROM contract WHERE recurring_id IN (SELECT id FROM recurring WHERE account_id = ?1)", [id])?;
         self.delete("recurring", "account_id", id)?;
         self.delete("account", "id", id)
@@ -303,6 +316,15 @@ impl EntryRepository for Tx<'_> {
     fn amount_until(&mut self, account_id: Uuid, until: Date) -> RepoResult<i64> {
         let sql = "SELECT COALESCE(SUM(quantity), 0) FROM line WHERE account_id = ?1 AND date <= ?2";
         self.tx.query_row(sql, params![account_id, until.to_julian_day()], |r| r.get(0)).map_err(repo)
+    }
+
+    fn account_days(&mut self, until: Date) -> RepoResult<Vec<(Uuid, Date, i64)>> {
+        self.all(
+            "SELECT account_id, date, SUM(quantity) FROM line WHERE account_id IS NOT NULL AND date <= ?1
+             GROUP BY account_id, date ORDER BY account_id, date",
+            [until.to_julian_day()],
+            |r| Ok((parse(r, 0)?, parse_date(r, 1)?, r.get(2)?)),
+        )
     }
 
     fn delete_entry(&mut self, id: Uuid) -> RepoResult<()> {
@@ -414,7 +436,7 @@ impl GoalRepository for Tx<'_> {
             let source = match (parse_opt(r, 4)?, parse_opt(r, 5)?) {
                 (Some(a), _) => GoalSource::Account(a),
                 (None, Some(c)) => GoalSource::Category(c),
-                (None, None) => return Err(rusqlite::Error::InvalidColumnType(4, "source".into(), Type::Null)),
+                (None, None) => GoalSource::NetWorth,
             };
             let start = parse_date(r, 6)?;
             Ok(SavingsGoal { id: parse(r, 0)?, name: r.get(1)?, target_cents: r.get(2)?, target_date: date, source, start })
@@ -430,6 +452,7 @@ impl GoalRepository for Tx<'_> {
         let (account, category) = match g.source {
             GoalSource::Account(a) => (Some(a), None),
             GoalSource::Category(c) => (None, Some(c)),
+            GoalSource::NetWorth => (None, None),
         };
         self.exec(
                 "INSERT INTO savings_goal (id, name, target_cents, target_date, account_id, category_id, start_date)
@@ -757,5 +780,47 @@ impl ImportRepository for Tx<'_> {
 
     fn delete_import_run(&mut self, run_id: Uuid) -> RepoResult<()> {
         self.delete("import_run", "id", run_id)
+    }
+}
+
+impl ValuationRepository for Tx<'_> {
+    fn valuations(&mut self) -> RepoResult<Vec<Valuation>> {
+        self.all("SELECT account_id, date, value_cents FROM valuation ORDER BY account_id, date", [], |r| {
+            Ok(Valuation { account_id: parse(r, 0)?, date: parse_date(r, 1)?, value_cents: r.get(2)? })
+        })
+    }
+
+    fn save_valuation(&mut self, v: &Valuation) -> RepoResult<()> {
+        self.exec(
+            "INSERT OR REPLACE INTO valuation (account_id, date, value_cents) VALUES (?1, ?2, ?3)",
+            params![v.account_id, v.date.to_julian_day(), v.value_cents],
+        )
+        .map(drop)
+    }
+
+    fn delete_valuation(&mut self, account_id: Uuid, date: Date) -> RepoResult<()> {
+        self.exec("DELETE FROM valuation WHERE account_id = ?1 AND date = ?2", params![account_id, date.to_julian_day()]).map(drop)
+    }
+}
+
+impl RateRepository for Tx<'_> {
+    fn rates(&mut self) -> RepoResult<Vec<Rate>> {
+        self.all("SELECT currency, date, per_eur, by_hand FROM rate ORDER BY currency, date", [], |r| {
+            Ok(Rate { currency: parse(r, 0)?, date: parse_date(r, 1)?, per_eur: r.get(2)?, by_hand: r.get(3)? })
+        })
+    }
+
+    fn save_rate(&mut self, rate: &Rate) -> RepoResult<()> {
+        self.exec(
+            "INSERT INTO rate (currency, date, per_eur, by_hand) VALUES (?1, ?2, ?3, ?4) \
+             ON CONFLICT (currency, date) DO UPDATE SET per_eur = excluded.per_eur, by_hand = excluded.by_hand \
+             WHERE excluded.by_hand OR NOT rate.by_hand",
+            params![rate.currency.as_str(), rate.date.to_julian_day(), rate.per_eur, rate.by_hand],
+        )
+        .map(drop)
+    }
+
+    fn delete_rate(&mut self, currency: Currency, date: Date) -> RepoResult<()> {
+        self.exec("DELETE FROM rate WHERE currency = ?1 AND date = ?2", params![currency.as_str(), date.to_julian_day()]).map(drop)
     }
 }

@@ -104,8 +104,22 @@ pub enum AccountKind {
     Cash,
     /// Kreditkarte.
     CreditCard,
+    /// Shares, funds and the like, as one value.
+    Investment,
+    /// Property, a car or another thing of value.
+    Asset,
+    /// Money owed: a negative balance.
+    Loan,
 }
-text_enum!(AccountKind { Checking => "checking", Savings => "savings", Cash => "cash", CreditCard => "credit_card" });
+
+impl AccountKind {
+    /// Whether its worth is what the user says, not only what was paid in.
+    pub fn is_valued(self) -> bool {
+        matches!(self, Self::Investment | Self::Asset)
+    }
+}
+text_enum!(AccountKind { Checking => "checking", Savings => "savings", Cash => "cash", CreditCard => "credit_card",
+    Investment => "investment", Asset => "asset", Loan => "loan" });
 
 /// Entry type.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -133,6 +147,9 @@ pub struct Account {
     /// IBAN, account or (masked) card number as the bank's exports print it; picks the account
     /// for an import and turns payments to it into transfers. Never cash.
     pub number: Option<String>,
+    /// How an asset's value changes a year, in hundredths of a percent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub yearly_rate_bp: Option<i32>,
 }
 
 impl Account {
@@ -143,7 +160,17 @@ impl Account {
             return Err(DomainError::EmptyName);
         }
         crate::check_amount(opening_balance_cents)?;
-        Ok(Self { id: Uuid::now_v7(), name, kind, currency, opening_balance_cents, archived: false, bank_profile_id: None, number: None })
+        Ok(Self {
+            id: Uuid::now_v7(),
+            name,
+            kind,
+            currency,
+            opening_balance_cents,
+            archived: false,
+            bank_profile_id: None,
+            number: None,
+            yearly_rate_bp: None,
+        })
     }
 }
 

@@ -39,18 +39,20 @@ pub(super) fn main_currency(accounts: &[(Account, i64)]) -> Currency {
     currencies(accounts).first().copied().unwrap_or(Currency::EUR)
 }
 
-/// What a goal holds so far and in which currency: its account's balance, or what went into its category (`sums`),
-/// which counts in `main` only.
+/// What a goal holds so far and in which currency: what its account is worth, what went into its category (`sums`),
+/// which counts in `main` only, or net worth (`net`).
 pub(super) fn saved(
     goal: &SavingsGoal,
     accounts: &[(Account, i64)],
     categories: &[Category],
     sums: &HashMap<Uuid, Vec<wf::CategorySum>>,
     main: Currency,
+    net: (i64, Currency),
 ) -> (i64, Currency) {
     match goal.source {
         GoalSource::Account(id) => accounts.iter().find(|(a, _)| a.id == id).map_or((0, main), |(a, balance)| (*balance, a.currency)),
         // shortcut: the main currency only, like the budgets; a currency per goal if several are really used.
+        GoalSource::NetWorth => net,
         GoalSource::Category(id) => (sums.get(&goal.id).map_or(0, |s| sum_within(s, categories, id, main)), main),
     }
 }

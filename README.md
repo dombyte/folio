@@ -2,7 +2,7 @@
 
 Folio is a personal finance manager for the desktop. It keeps your accounts, transactions,
 budgets and receipts on your computer, not encrypted. Folio has no user account and
-no cloud storage, and it does not connect to a network.
+no cloud storage, and it does not connect to a network unless you turn on the download of exchange rates.
 
 Folio operates on Linux, macOS and Windows. The user interface is in English and in German.
 
@@ -13,7 +13,7 @@ Folio operates on Linux, macOS and Windows. The user interface is in English and
 3. [Make a workspace](#3-make-a-workspace)
 4. [Open and close a workspace](#4-open-and-close-a-workspace)
 5. [The main window](#5-the-main-window)
-6. [Accounts](#6-accounts)
+6. [Wealth](#6-wealth)
 7. [Categories](#7-categories)
 8. [Transactions](#8-transactions)
 9. [Import a bank statement](#9-import-a-bank-statement)
@@ -148,28 +148,37 @@ The navigation bar on the left side opens the pages:
 
 - **Overview**, **Transactions** and **Reports**
 - **Planning**: **Calendar**, **Budgets**, **Goals** and **Bills & subscriptions**
-- **Manage**: **Accounts** and **Categories**
+- **Manage**: **Wealth** and **Categories**
 - **Settings**.
 
 To add a transaction from all pages, click **New transaction** at the top of the navigation bar.
 
 To close a dialog and discard the changes, click **Cancel** or **X**, or push `Esc`.
 
-## 6. Accounts
+## 6. Wealth
 
-An account is a bank account, a card, a savings account or cash. Each account has one currency.
-Folio does not change amounts from one currency to a different currency.
+The page **Wealth** shows what you own and owe: bank accounts, cards, savings and cash,
+investments, property and valuables, and loans. Each has one currency. The **Net worth** adds them
+up in the **Main currency**. A different currency counts only when the workspace has an exchange rate
+for it. Archived accounts do not count. To select the main currency, go to **Settings**, then
+**Currencies and rates**.
 
-### 6.1 Add an account
+### 6.1 Add an account, investment, asset or loan
 
-1. Go to **Accounts**.
-2. Click **New account**.
-3. Type a **Name**.
-4. Select the **Type**: **Checking**, **Savings**, **Cash** or **Credit card**.
+1. Go to **Wealth**.
+2. Click **Add**.
+3. Select the **Type**: **Checking**, **Credit card**, **Savings**, **Cash**, **Investment**,
+   **Asset** or **Loan**.
+4. Type a **Name**.
 5. Select the **Currency**.
-6. Type the **Opening balance**. For a debt, type a minus sign before the amount.
-7. Optional: type the **IBAN or account number** as your bank export shows it.
-8. Click **Create account**.
+6. Type the amount:
+   - For an account, the **Opening balance**. For a debt, type a minus sign before the amount.
+   - For an investment or an asset, the **Value**, and select the date of this value (**Value on**).
+   - For a loan, the **Amount owed**, without a minus sign.
+7. Optional: for an asset, type the **Change in value per year**, for example `-15` for a car.
+   Folio then estimates the value.
+8. Optional: type the **IBAN or account number** as your bank export shows it.
+9. Click **Add**.
 
 **CAUTION:** Make sure that the currency is correct. You cannot change the currency after you make
 the account.
@@ -177,9 +186,17 @@ the account.
 **NOTE:** When an account has an IBAN or an account number, the import selects this account
 automatically. Payments to this account become transfers.
 
+**NOTE:** To put money into an investment or to repay a loan, add a transfer. It does not count as
+an expense.
+
+**Value over time:** click an investment or an asset to see what it was worth and to add a value.
+You can change or delete each value.
+
+**Exchange rates:** see 6.3.
+
 ### 6.2 Edit, archive or delete an account
 
-When you click an account, Folio shows its transactions. To edit an account, open the menu
+When you click an account or a loan, Folio shows its transactions. To edit an account, open the menu
 **More** (`…`) of the account, click **Edit**, change the values and click **Save**.
 
 Archive an account that you do not use at this time, for example a closed bank account. In the
@@ -195,6 +212,29 @@ To delete an account:
 1. In the menu of the account, click **Delete**.
 2. Type the name of the account.
 3. Click **Delete permanently**.
+
+### 6.3 Exchange rates
+
+Go to **Settings**, then **Currencies and rates**.
+
+To enter a rate, click **Add rate**. A rate that you enter stays: a download does not overwrite it.
+
+To download rates, below **Download exchange rates** select **Frankfurter** or **Custom**. The
+download is **Off** until you select one.
+
+- **Frankfurter**: a free service with the rates of central banks. You can type the address of your own
+  Frankfurter server.
+- **Custom**: type the address of a service. Folio replaces `{base}` with `EUR`, `{quote}` with a currency
+  code, and `{from}` and `{to}` with dates (`2026-01-31`). The answer must be JSON. Type where it has the
+  dates and the rates, for example `data[*].date` and `data[*].rate`. A rate is what 1 `{base}` is worth
+  in `{quote}`. If the address holds a key, use `https`, so that others on the network cannot read it.
+
+Click **Test** to see if the download works. Folio downloads at most once a day, when a workspace opens,
+and when you click **Update now**. It downloads only the currencies that your accounts use. Folio downloads only the days that are new. The first time, and after you change the source, it also
+downloads the last six years: from Frankfurter one rate a month for the time more than 90 days ago.
+
+These settings apply to this computer only. They are not part of a workspace, an export or an app profile.
+The list of rates shows the rates that you entered and the newest downloaded rate of each currency.
 
 ## 7. Categories
 
@@ -429,8 +469,13 @@ import the same file again.
 ## 10. Overview and reports
 
 The page **Overview** shows cards, for example **Net worth**, **Savings rate** and
-**Recent**. The savings rate is the part of your income that stays after your
-expenses.
+**Recent**. The **Net worth** card shows how your net worth changed. It names
+currencies without an exchange rate, and rates and values that are old. The card **What you own**
+shows a ring of the cash and accounts, investments and assets you have today, and lists your debts. Point at a part
+to see its amount. The savings rate is the part of your income that stays after your expenses.
+
+The **Get started** steps lead you through a new workspace. Click **X** to hide them on this computer.
+To show them again, go to **Settings**, then **Workspace**, and click **Show again**.
 
 To change the overview:
 
@@ -490,6 +535,7 @@ The suggested amount is the median of the 6 full months before the month that th
    - **Account**: the balance of the account.
    - **Category**: income in the category adds to the goal. Expenses in the category decrease
      the goal. **Count from** sets the first day that counts.
+   - **Net worth**: your net worth.
 6. Click **Create goal**.
 
 When the goal has a target date, Folio shows the monthly sum that is necessary.
@@ -564,6 +610,8 @@ contain accounts or transactions. Use it to copy these items to a different work
 
 When the workspace has a category or a bank profile with the same name, Folio does not change it.
 
+A newer Folio reads the profiles of an older one. Folio 0.1.0 does not read newer profiles.
+
 ## 14. Versions and backups
 
 ### 14.1 Local versions
@@ -633,8 +681,10 @@ The new workspace has no second location. Set one again.
 
 ## 16. Data protection
 
-Folio keeps your data in a workspace folder on your computer. Folio has no user account, no server
-and no network code. Folio sends no data.
+Folio keeps your data in a workspace folder on your computer. Folio has no user account and no server.
+
+Folio sends no data, unless you turn on the download of exchange rates (6.3). Then the rate server gets
+your IP address, the currency codes and the dates. It never gets amounts, names or transactions.
 
 Folio does not encrypt your data. The file permissions of your system and disk encryption protect
 it. A person or a program that can read the folder can read the data.

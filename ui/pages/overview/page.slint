@@ -33,7 +33,7 @@ export component OverviewActions inherits HorizontalLayout {
             Overview.customizing = true;
         }
     }
-    if Overview.customizing: Button { text: @tr("Add card"); icon: Icons.plus; kind: secondary; enabled: !Overview.full; clicked => { Overview.add-card(); } }
+    if Overview.customizing: Button { text: @tr("Add card"); icon: Icons.plus; kind: secondary; enabled: !Overview.full && Overview.currencies > 0; clicked => { Overview.add-card(); } }
     if Overview.customizing: Button { text: @tr("Standard"); kind: ghost; clicked => { Overview.standard-cards(); } }
     if Overview.customizing: Button {
         text: @tr("Done");
@@ -103,8 +103,8 @@ export component OverviewPage inherits VerticalLayout {
         Overview.set-columns(self.columns);
     }
     spacing: Theme.space-m;
-    if root.narrow && Overview.state == OverviewState.ready && !Overview.empty: OverviewActions { narrow: true; }
-    if Overview.state == OverviewState.ready && !Overview.empty && Overview.customizing: Caption {
+    if root.narrow && Overview.controls: OverviewActions { narrow: true; }
+    if Overview.controls && Overview.customizing: Caption {
         text: @tr("Drag a card by its grip to move it and by the bottom-right corner to resize it; the eye hides it. The dots open its settings. Kept in this workspace.");
         wrap: word-wrap;
         min-width: 0;
@@ -115,8 +115,16 @@ export component OverviewPage inherits VerticalLayout {
         Spinner { }
     }
     if Overview.state == OverviewState.failed: LoadFailed { error: Overview.error; retry => { Overview.shown(); } }
-    if Overview.state == OverviewState.ready && Overview.empty: Card {
-        Eyebrow { name: @tr("Get started"); }
+    if Overview.state == OverviewState.ready && Overview.empty && !Overview.steps-hidden: Card {
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Eyebrow { name: @tr("Get started"); }
+            }
+            Button { width: Theme.control; icon: Icons.x; label: @tr("Dismiss"); kind: ghost; clicked => { Overview.dismiss-steps(); } }
+        }
         Title { text: @tr("Set up your workspace"); min-width: 0; }
         Body { text: @tr("Complete these steps to see your overview."); color: Theme.mut; min-width: 0; }
         HorizontalLayout {

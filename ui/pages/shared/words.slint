@@ -21,7 +21,8 @@ export global Words {
             : day == 4 ? @tr("Thu") : day == 5 ? @tr("Fri") : day == 6 ? @tr("Sat") : @tr("Sun");
     }
     public pure function account-kind(kind: int) -> string {
-        return kind == 0 ? @tr("Checking") : kind == 1 ? @tr("Credit card") : kind == 2 ? @tr("Savings") : @tr("Cash");
+        return kind == 0 ? @tr("Checking") : kind == 1 ? @tr("Credit card") : kind == 2 ? @tr("Savings") : kind == 4 ? @tr("Investment")
+            : kind == 5 ? @tr("Asset") : kind == 6 ? @tr("Loan") : @tr("Cash");
     }
     // How a row of a reversed pair is marked; empty for any other.
     public pure function reversal-state(reversed: bool, reversal: bool) -> string {

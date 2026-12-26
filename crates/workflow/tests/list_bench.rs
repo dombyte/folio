@@ -11,6 +11,7 @@ mod seed;
 
 use std::time::Instant;
 
+use folio_workflow::net_worth;
 use folio_workflow::*;
 use time::{Duration, OffsetDateTime};
 
@@ -71,6 +72,8 @@ fn the_pages_at_scale() {
     let today = OffsetDateTime::now_utc().date();
     let ago = |days| today - Duration::days(days);
     time(n, "subscription hints", || subscription_hints(&mut v, today).unwrap());
+    time(n, "net worth, a year", || net_worth(&mut v, ago(365), today, None, &[], true).unwrap());
+    time(n, "net worth, today", || net_worth(&mut v, today, today, None, &[], true).unwrap());
     let month = ListFilter { from: Some(ago(31)), to: Some(today), ..ListFilter::default() };
     time(n, "calendar, one month with its rows", || {
         let count = transaction_days(&mut v, &month).unwrap().iter().map(|d| d.count).sum();

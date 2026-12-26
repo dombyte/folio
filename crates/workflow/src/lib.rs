@@ -264,6 +264,7 @@ mod overview;
 mod profile;
 mod recurring;
 mod undo;
+mod worth;
 pub use copies::{
     BACKUP_KEEP_DEFAULT, BackupFrequency, BackupSettings, VersionInfo, backup_list, backup_mirror, backup_settings, catch_up_backup,
     check_backup, check_version, restore_backup, roll_back_to_version, save_backup, set_backup_mirror, set_backup_settings, version_list,
@@ -273,6 +274,7 @@ pub use entry::{
     delete_entry, edit_account, edit_category, set_account_archived, set_category_archived,
 };
 pub use export::{export_transactions_csv, export_workspace, transaction_lines, write_report_csv};
+pub use folio_core::worth::DayWorth;
 pub use folio_export::archive::{CsvStyle, ReportCell, ReportTable};
 pub use folio_export::cards::Card;
 pub use folio_export::profile::{AppProfile, Settings};
@@ -294,6 +296,10 @@ pub use recurring::{
     subscription_hints, ticked_off,
 };
 pub use undo::{Command, budgets, uncancel_command};
+pub use worth::{
+    FirstValue, NetWorth, Worth, account_values, create_valued_account, edit_valued_account, main_currency, net_worth, rates,
+    save_downloaded_rates, set_main_currency, valuations, wanted_rates,
+};
 
 /// Deletes an account with all its entries and their attachments after a safety version;
 /// returns the entry count.
