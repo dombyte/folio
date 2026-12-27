@@ -101,11 +101,17 @@ pub fn account_in_file<'a>(bytes: &[u8], numbers: impl IntoIterator<Item = (Uuid
 pub fn parse(bytes: &[u8], profile: &BankProfile, rules: &[ImportRule]) -> Result<(Vec<ImportRow>, Vec<SkippedRow>), Error> {
     let (mut rows, mut skipped, mut zero) = (Vec::new(), Vec::new(), Vec::new());
     let header = usize::try_from(profile.header_lines).unwrap_or(usize::MAX);
-    for (i, record) in records(bytes, profile)?.into_iter().enumerate().skip(header) {
+    let records = records(bytes, profile)?;
+    let named = header.checked_sub(1).and_then(|h| records.get(h)).map_or(0, Vec::len);
+    // A field that ends a quote and goes on with the separator, in a line short of columns, took its neighbour in.
+    let glued = format!("\"{}", profile.delimiter);
+    for (i, record) in records.into_iter().enumerate().skip(header) {
         if record.iter().all(String::is_empty) {
             continue;
         }
-        if let Some(value) = swallowed(&record, profile) {
+        let first = |f: &String| f.lines().next().unwrap_or_default().to_owned();
+        let joined = record.iter().find(|f| record.len() < named && f.contains(&glued)).map(first);
+        if let Some(value) = joined.or_else(|| swallowed(&record, profile)) {
             skipped.push(SkippedRow { line: i + 1, field: SkippedField::Quote, value });
             continue;
         }
@@ -133,10 +139,16 @@ pub fn parse(bytes: &[u8], profile: &BankProfile, rules: &[ImportRule]) -> Resul
 /// The first line of a field that holds further rows: the CSV reader takes everything after an
 /// unclosed quote as one field, without an error.
 fn swallowed(record: &[String], profile: &BankProfile) -> Option<String> {
-    // A date where the date stands, and a separator: a line of a text may well mention a date, not as a column.
+    // Where the date stands, a date that starts the column, and then either an amount that reads as one or a
+    // column without a leading space, or the quote that closed the next text: a text may mention a date, "am 03.12.2026; Karte" or "03.12.2026, 14:30".
     let is_row = |l: &str| {
-        let date = l.split(profile.delimiter).nth(profile.columns.date).map(|f| f.trim_matches('"'));
-        l.contains(profile.delimiter) && date.and_then(|d| parse_date(d, &profile.date_format)).is_some()
+        let column = |i: usize| l.split(profile.delimiter).nth(i).map(|f| f.trim_matches('"'));
+        let date = column(profile.columns.date).map(str::trim_start).filter(|f| f.starts_with(|c: char| c.is_ascii_digit()));
+        let padded = column(profile.columns.date + 1).is_some_and(|next| next.starts_with(' '));
+        let amount = || column(profile.columns.amount).and_then(|a| parse_amount(a, profile.decimal_separator));
+        l.contains(profile.delimiter)
+            && date.and_then(|d| parse_date(d, &profile.date_format)).is_some()
+            && (!padded || amount().is_some() || l.ends_with('"'))
     };
     let rows = |f: &&String| f.lines().skip(1).any(is_row);
     record.iter().find(rows).map(|f| f.lines().next().unwrap_or_default().to_owned())
@@ -332,12 +344,15 @@ pub const TRANSFER_DAYS: i64 = 3;
 /// Each half counts once.
 pub fn mark_transfer_counterparts(rows: &mut [ImportRow], halves: impl IntoIterator<Item = (Date, i64)>) {
     let mut left: Vec<(Date, i64)> = halves.into_iter().collect();
-    for row in rows.iter_mut().filter(|r| !r.duplicate) {
+    left.sort_unstable();
+    // Oldest first on both sides, each row taking the oldest half in reach: whichever way the file is
+    // sorted, as many pair up as can.
+    let mut open: Vec<&mut ImportRow> = rows.iter_mut().filter(|r| !r.duplicate).collect();
+    open.sort_by_key(|r| r.date);
+    for row in open {
         let near = |h: &(Date, i64)| h.1 == row.amount_cents && (h.0 - row.date).whole_days().abs() <= TRANSFER_DAYS;
-        // The nearest one, so that a row further off still finds its own.
-        let nearest = (0..left.len()).filter(|i| near(&left[*i])).min_by_key(|i| (left[*i].0 - row.date).whole_days().abs());
-        if let Some(i) = nearest {
-            left.swap_remove(i);
+        if let Some(i) = left.iter().position(near) {
+            left.remove(i);
             row.duplicate = true;
             row.include = false;
         }
@@ -373,6 +388,34 @@ mod tests {
         let file = b"01.12.2026;\"Monitor 27\"\";-300,00;EUR\n03.12.2026;\"Netto\";-4,00;EUR\n";
         let (rows, skipped) = super::parse(file, &profile, &[]).unwrap();
         assert_eq!((rows.len(), skipped.len()), (0, 1), "{rows:?}");
+        profile.columns.amount = 1;
+        for text in ["am 03.12.2026; Karte 1234", "03.12.2026, 14:30 Uhr; Filiale", "03.12.2026; Karte 1234"] {
+            assert_eq!(super::swallowed(&[format!("Kartenzahlung\n{text}")], &profile), None, "{text}");
+        }
+        // A bank may pad its columns: the amount still reads as one.
+        profile.columns.amount = 1;
+        profile.header_lines = 0;
+        let file = b"01.12.2026; -300,00;\"Monitor 27\"\";EUR\n03.12.2026;   -4,00;\"Netto\";EUR\n";
+        let (rows, skipped) = super::parse(file, &profile, &[]).unwrap();
+        assert_eq!((rows.len(), skipped.len()), (0, 1), "{rows:?}");
+        // Padded, and cut off before its amount: the closing quote of the next text ends the line.
+        profile.columns.amount = 3;
+        profile.header_lines = 1;
+        let file = b"Datum;Code;Text;Betrag\n01.12.2026;  105;\"Monitor 27\"\";-300,00\n03.12.2026;  805;\"Netto\";-4,00\n";
+        let (rows, skipped) = super::parse(file, &profile, &[]).unwrap();
+        assert_eq!((rows.len(), skipped.len()), (0, 1), "{rows:?}");
+        profile.columns.amount = 1;
+        profile.header_lines = 0;
+        // A stray quote can also pull the next column into its own: fewer columns than the header names.
+        profile.header_lines = 1;
+        let file = b"date;text;amount;balance\n\"01.12.2026\";\"Monitor 27\"\";\"-300,00\";\"1.000,00\"\n";
+        profile.columns.amount = 2;
+        let (rows, skipped) = super::parse(file, &profile, &[]).unwrap();
+        assert_eq!((rows.len(), skipped.len()), (0, 1), "{rows:?}");
+        // The message names the first line, not the whole rest of the file.
+        let file = b"date;text;amount;balance\n\"01.12.2026\";\"Monitor 27\"\";-300,00;EUR\n02.12.2026;Miete;-900,00;EUR\n";
+        let (_, skipped) = super::parse(file, &profile, &[]).unwrap();
+        assert!(!skipped.is_empty() && skipped.iter().all(|s| !s.value.contains('\n')), "{skipped:?}");
     }
 
     use folio_core::Columns;
@@ -501,7 +544,10 @@ mod tests {
         let at = |date| ImportRow { date, duplicate: false, include: true, ..rows[0].clone() };
         let mut two = [at(date!(2026 - 10 - 19)), at(date!(2026 - 10 - 14))];
         mark_transfer_counterparts(&mut two, [(date!(2026 - 10 - 16), -1780), (date!(2026 - 10 - 19), -1780)]);
-        assert!(two.iter().all(|r| r.duplicate), "each takes the nearest half");
+        assert!(two.iter().all(|r| r.duplicate), "each finds its own half, listed newest first");
+        let mut two = [at(date!(2026 - 10 - 15)), at(date!(2026 - 10 - 18))];
+        mark_transfer_counterparts(&mut two, [(date!(2026 - 10 - 16), -1780), (date!(2026 - 10 - 13), -1780)]);
+        assert!(two.iter().all(|r| r.duplicate), "and oldest first, booked days later");
     }
 
     #[test]
