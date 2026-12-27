@@ -147,6 +147,10 @@ fn uncancel<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<Command> {
     uow.transaction(|tx| {
         let reversed = tx.entry(id)?.ok_or(Error::NotFound(id))?;
         let original = reversed.cancels.ok_or(DomainError::CannotCancelReversal)?;
+        // The reversal an edit made: without it both versions would count.
+        if tx.replaced_by(original)?.is_some() {
+            return Err(DomainError::RecordedChanged.into());
+        }
         delete_all(tx, vec![reversed])?;
         Ok(Command::Cancel(original))
     })
@@ -264,11 +268,33 @@ mod tests {
 
     use super::*;
     use crate::entry::tests::Mem;
-    use crate::testing::create_entry;
+    use crate::testing::{create_entry, edit_entry};
     use crate::{create_account, create_category, save_bank_profile, set_category_archived};
 
     fn balance(m: &Mem) -> i64 {
         m.rows().iter().map(|b| b.amount_cents).sum()
+    }
+
+    #[test]
+    fn the_reversal_an_edit_made_stays() {
+        let mut m = Mem::default();
+        let account_id = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        let draft = EntryDraft {
+            account_id,
+            date: date!(2026 - 11 - 02),
+            kind: EntryKind::Expense,
+            amount_cents: 5,
+            description: String::new(),
+            category_id: None,
+            counterparty: None,
+            counterparty_iban: None,
+            splits: Vec::new(),
+        };
+        let old = create_entry(&mut m, draft.clone()).unwrap();
+        edit_entry(&mut m, old, EntryDraft { amount_cents: 6, ..draft }).unwrap();
+        let undo = uncancel_command(&mut m, old).unwrap();
+        assert_matches!(undo.run(&mut m), Err(Error::Domain(DomainError::RecordedChanged)));
+        assert_eq!(balance(&m), -6);
     }
 
     /// Cancellation and merge undo and redo, any number of times.
