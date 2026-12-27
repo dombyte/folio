@@ -112,8 +112,8 @@ impl Kept {
     }
 
     /// Takes the file; the account whose number it names is picked.
-    fn take(&mut self, name: String, bytes: Vec<u8>) {
-        self.detected = wf::account_in_file(&bytes, self.accounts.iter().map(|(a, _)| a));
+    fn take(&mut self, name: String, bytes: Vec<u8>, detected: Option<Uuid>) {
+        self.detected = detected;
         self.account = self.detected.or(self.account);
         self.file = Some((name, Arc::new(bytes)));
         self.files += 1;
@@ -405,15 +405,19 @@ pub(super) fn take_file(shared: &Shared, app: &App, path: PathBuf) {
     detail::run(
         shared,
         app,
-        move |_| Ok(read_statement(&path)?),
+        move |workspace| {
+            let accounts = wf::account_balances(workspace)?;
+            // Searching a large file for an account number takes a while: not on the UI thread.
+            Ok(read_statement(&path)?.map(|bytes| (wf::account_in_file(&bytes, accounts.iter().map(|(a, _)| a)), bytes)))
+        },
         move |shared, app, outcome| {
             let ui = app.global::<Importer>();
             ui.set_busy(false);
             ui.set_failure(ImportFailure::None);
             match outcome {
-                Ok(Some(bytes)) => {
+                Ok(Some((detected, bytes))) => {
                     let mut state = lock(shared);
-                    state.import.take(name, bytes);
+                    state.import.take(name, bytes, detected);
                     publish(&state, app);
                     drop(state);
                     count_rows(shared, app);
@@ -520,12 +524,26 @@ fn unassigned(row: &ImportRow) -> bool {
 
 /// The rows under review that say nothing yet take what a new rule says.
 fn apply_to_review(shared: &Shared, app: &App, rule: &ImportRule) {
-    let rows = lock(shared).import.preview.as_ref().map(|p| p.rows.clone()).unwrap_or_default();
-    for (i, _) in rows.iter().enumerate().filter(|(_, row)| unassigned(row) && wf::rule_matches(rule, row)) {
-        change(shared, app, i32::try_from(i).unwrap_or(-1), |_, row| {
-            (row.category_id, row.transfer_account_id) = (rule.category_id, rule.transfer_account_id);
-        });
+    let german = german(app);
+    let mut state = lock(shared);
+    let kept = &mut state.import;
+    let Some(preview) = &mut kept.preview else { return };
+    let mut taken = Vec::new();
+    for (i, row) in preview.rows.iter_mut().enumerate().filter(|(_, row)| unassigned(row) && wf::rule_matches(rule, row)) {
+        (row.category_id, row.transfer_account_id) = (rule.category_id, rule.transfer_account_id);
+        taken.push(i);
     }
+    // One pass over what is shown, however many rows the rule takes.
+    let rows = app.global::<Importer>().get_rows();
+    for (at, shown) in rows.iter().enumerate() {
+        let Ok(i) = usize::try_from(shown.index) else { continue };
+        if taken.binary_search(&i).is_ok()
+            && let Some(row) = kept.preview.as_ref().and_then(|p| p.rows.get(i))
+        {
+            rows.set_row_data(at, review_row(kept, i, row, german));
+        }
+    }
+    publish_sums(kept, app);
 }
 
 /// A rule for rows like this one, added to the profile's own: on the payee, else on the description.
