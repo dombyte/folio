@@ -114,7 +114,7 @@ pub(crate) fn checked_entry(tx: &mut impl Ledger, draft: EntryDraft, old: Option
 }
 
 /// What a transaction dialog holds.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TransactionDraft {
     Entry(EntryDraft),
     Transfer(TransferDraft),

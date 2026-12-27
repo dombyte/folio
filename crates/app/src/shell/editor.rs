@@ -37,6 +37,8 @@ struct Part {
 pub struct Draft {
     /// The transaction being edited.
     editing: Option<Uuid>,
+    /// What saving it would write before anything is changed.
+    original: Option<wf::TransactionDraft>,
     /// The recurring item and due date being recorded.
     due: Option<(Uuid, Date)>,
     kind: i32,
@@ -271,6 +273,7 @@ fn draft(opened: Opened, due: Option<&(Recurring, Date)>, preferred: Option<Uuid
     let today = dates::today();
     let mut draft = Draft {
         editing: None,
+        original: None,
         due: None,
         kind: EXPENSE,
         accounts,
@@ -384,6 +387,7 @@ fn open(shared: &Shared, app: &App, edit: Option<Uuid>, seed: Option<Seed>) {
             if let Some(day) = day {
                 (draft.date, draft.month) = (day, day);
             }
+            draft.original = draft.editing.and_then(|_| draft.complete(&amount, &payee, &description));
             ui.set_amount(amount.into());
             ui.set_payee(payee.into());
             ui.set_description(description.into());
@@ -468,7 +472,12 @@ fn save(shared: &Shared, app: &App, again: bool, confirmed: bool) {
     let Some(saved) = draft.complete(&ui.get_amount(), &ui.get_payee(), &ui.get_description()) else { return };
     let (editing, due, files, account) = (draft.editing, draft.due, draft.files.clone(), draft.account);
     let remove: Vec<Uuid> = draft.kept.iter().filter(|k| k.1).map(|k| k.0.id).collect();
+    // Nothing changed: writing it would add a reversal and a new version for nothing.
+    let unchanged = draft.original.as_ref() == Some(&saved) && files.is_empty() && remove.is_empty();
     drop(state);
+    if unchanged {
+        return close(shared, app);
+    }
     let again = again && editing.is_none() && due.is_none();
     if !remove.is_empty() && !confirmed {
         return ui.set_asking(true);

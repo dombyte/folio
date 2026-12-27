@@ -1288,6 +1288,17 @@ async fn editing(shell: &Shell, app: &App) {
     turn().await;
     assert!(!shows(app, "Zebra, −12.34 €") && shows(app, "Zebra, −20.00 €"));
 
+    // Saving without a change writes nothing.
+    let shown = detail.get_selected();
+    press(app, "Edit");
+    until("edit, nothing to change", || editor.get_open()).await;
+    turn().await;
+    press(app, "Save");
+    assert!(!editor.get_open() && !editor.get_saving());
+    settle().await;
+    assert!(detail.get_selected() == shown && total() == before + 3);
+    turn().await;
+
     // An edit cannot be undone, so "Undo" must not take back the step before it instead.
     press(app, "Reverse");
     turn().await;
