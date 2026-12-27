@@ -334,7 +334,9 @@ pub fn mark_transfer_counterparts(rows: &mut [ImportRow], halves: impl IntoItera
     let mut left: Vec<(Date, i64)> = halves.into_iter().collect();
     for row in rows.iter_mut().filter(|r| !r.duplicate) {
         let near = |h: &(Date, i64)| h.1 == row.amount_cents && (h.0 - row.date).whole_days().abs() <= TRANSFER_DAYS;
-        if let Some(i) = left.iter().position(near) {
+        // The nearest one, so that a row further off still finds its own.
+        let nearest = (0..left.len()).filter(|i| near(&left[*i])).min_by_key(|i| (left[*i].0 - row.date).whole_days().abs());
+        if let Some(i) = nearest {
             left.swap_remove(i);
             row.duplicate = true;
             row.include = false;
@@ -495,6 +497,11 @@ mod tests {
         );
         let marked: Vec<bool> = rows.iter().map(|r| r.duplicate && !r.include).collect();
         assert_eq!(marked, [true, false, false]);
+
+        let at = |date| ImportRow { date, duplicate: false, include: true, ..rows[0].clone() };
+        let mut two = [at(date!(2026 - 10 - 19)), at(date!(2026 - 10 - 14))];
+        mark_transfer_counterparts(&mut two, [(date!(2026 - 10 - 16), -1780), (date!(2026 - 10 - 19), -1780)]);
+        assert!(two.iter().all(|r| r.duplicate), "each takes the nearest half");
     }
 
     #[test]
