@@ -84,7 +84,13 @@ pub(super) fn change(now: i64, was: i64, german: bool) -> Option<(i64, String)> 
 /// Accounts that hold `now` together, over `from` to `to`: what they hold at its end (today while it runs), what it
 /// changed by from the day before it, and the balance of each of those days.
 pub(super) fn standing(days: &[wf::DaySum], currency: Currency, now: i64, from: Date, to: Date, today: Date) -> (i64, i64, Vec<i64>) {
-    let series = balances(days, currency, now, from, to);
+    let mut series = balances(days, currency, now, from, to);
+    // While the period runs its last point is what is there, later-dated entries included, as of the net worth.
+    if to >= today
+        && let Some(last) = series.last_mut()
+    {
+        *last = now;
+    }
     let change = series.last().zip(series.first()).map_or(0, |(last, first)| last.saturating_sub(*first));
     // A period that is over shows what was there at its end.
     let amount = if to < today { series.last().copied().unwrap_or(now) } else { now };
@@ -188,6 +194,21 @@ mod tests {
         let accounts = [account("CHF", true), account("CHF", true), account("EUR", false)];
         assert_eq!(main_currency(&accounts), Currency::EUR);
         assert_eq!(currencies(&accounts).len(), 2, "still listed");
+    }
+
+    #[test]
+    fn a_running_period_ends_on_what_is_there() {
+        let today = date!(2026 - 06 - 10);
+        let tomorrow = wf::DaySum {
+            date: date!(2026 - 06 - 11),
+            currency: Currency::EUR,
+            count: 1,
+            income_cents: 0,
+            expense_cents: -200,
+            transfer_cents: 0,
+        };
+        let (amount, change, series) = standing(&[tomorrow], Currency::EUR, 800, date!(2026 - 06 - 09), today, today);
+        assert_eq!((amount, change, series.last()), (800, -200, Some(&800)));
     }
 
     #[test]
