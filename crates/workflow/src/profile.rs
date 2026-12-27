@@ -123,6 +123,9 @@ pub fn import_app_profile<U: UnitOfWork>(uow: &mut U, profile: &AppProfile, part
         if !DATE_FORMATS.contains(&e.date_format.as_str()) {
             return Err(Error::DateFormat(e.date_format.clone()));
         }
+        if !e.columns.in_reach() {
+            return Err(Error::Profile(folio_export::Error::Damaged));
+        }
         crate::read_records(&[], &BankProfile { encoding: e.encoding.clone(), ..BankProfile::new("") }).map(drop)
     };
     if parts.bank_profiles {
@@ -372,6 +375,9 @@ mod tests {
         bad.bank_profiles.as_mut().unwrap()[0] =
             BankProfileEntry { encoding: "klingon".into(), ..exported.bank_profiles.clone().unwrap()[0].clone() };
         assert!(import_app_profile(&mut c, &bad, ALL).is_err());
+        bad.bank_profiles.as_mut().unwrap()[0] = exported.bank_profiles.clone().unwrap()[0].clone();
+        bad.bank_profiles.as_mut().unwrap()[0].columns.date = 1_000_000_000;
+        assert_matches!(import_app_profile(&mut c, &bad, ALL), Err(Error::Profile(_)));
         assert!(c.categories.is_empty(), "a rejected profile writes nothing");
     }
 }

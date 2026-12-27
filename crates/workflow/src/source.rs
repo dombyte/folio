@@ -91,6 +91,9 @@ fn validate(d: &WorkspaceData) -> Result<()> {
     let accounts: HashMap<_, _> = d.accounts.iter().map(|a| (a.id, a)).collect();
     let entries: HashMap<_, _> = d.entries.iter().map(|b| (b.id, b)).collect();
     let category = |id| d.categories.iter().any(|c| c.id == id);
+    if !d.bank_profiles.iter().all(|p| p.columns.in_reach()) {
+        return Err(bad("a bank profile names a column no file has"));
+    }
     for a in &d.accounts {
         if a.name.trim().is_empty() {
             return Err(DomainError::EmptyName.into());
