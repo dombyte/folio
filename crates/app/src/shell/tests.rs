@@ -834,7 +834,7 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     ui.invoke_rule_from(0);
     until("rule saved", || app.global::<Main>().get_toast().kind == ToastKind::RuleAdded).await;
     until("rule read", || ui.get_profiles().row_data(at).is_some_and(|p| p.rules == 2)).await;
-    let saved = on_workspace(shell, app, |v| Ok(wf::bank_profiles(v)?)).await;
+    let saved = on_workspace(shell, app, wf::bank_profiles).await;
     let rules = &saved.iter().find(|(p, _)| p.name == "Testbank").expect("the profile").1;
     assert_eq!(rules.iter().map(|r| r.pattern.as_str()).collect::<Vec<_>>(), ["Cafe", "caf"], "the new rule wins");
     assert_eq!((ui.get_selected(), ui.get_rows().row_data(0).unwrap().category), (2, 1), "the picks stay");
@@ -910,7 +910,7 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     until("saved", || ui.get_editor() == ProfileEditor::None).await;
     assert!(ui.get_step() == ImportStep::Profile && ui.get_rows().row_count() == 0);
     // The statement picked for the import is another bank's as far as a saved profile knows: it keeps its names.
-    let saved = on_workspace(shell, app, |v| Ok(wf::bank_profiles(v)?)).await;
+    let saved = on_workspace(shell, app, wf::bank_profiles).await;
     let testbank = &saved.iter().find(|(p, _)| p.name == "Testbank").expect("the profile").0;
     assert_eq!(testbank.columns.header, Vec::<String>::new());
     bank_profiles(shell, app).await;
