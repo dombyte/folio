@@ -1,9 +1,9 @@
 import { PeriodNames } from "../shared/periods.slint";
-import { Theme, Icons, Body, Caption, Title, Button, ButtonKind, MenuButton, Card, Icon, Meter, Spinner, Callout, Tone, Totals, DragGhost, Eyebrow, LoadFailed } from "../../design/index.slint";
+import { Theme, Icons, Body, Caption, Title, Button, ButtonKind, MenuButton, Card, Icon, Meter, Spinner, Totals, DragGhost, Eyebrow, LoadFailed } from "../../design/index.slint";
 import { Importer } from "../import/state.slint";
 import { Main, Page } from "../shell/state.slint";
 import { Overview, OverviewState } from "state.slint";
-import { Board, Cards, HiddenCard } from "cards.slint";
+import { Board, HiddenCard } from "cards.slint";
 
 export component PeriodPicker inherits MenuButton {
     private property <[string]> names: PeriodNames.all;
