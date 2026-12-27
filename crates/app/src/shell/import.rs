@@ -400,6 +400,10 @@ pub(super) fn read_statement(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 
 /// Reads a picked file into the wizard.
 pub(super) fn take_file(shared: &Shared, app: &App, path: PathBuf) {
+    // A second file dialog that answers late: what is under review belongs to the first file.
+    if app.global::<Importer>().get_step() != ImportStep::File {
+        return;
+    }
     let name = super::name_of(&path);
     app.global::<Importer>().set_busy(true);
     detail::run(

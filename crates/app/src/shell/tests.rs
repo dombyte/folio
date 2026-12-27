@@ -836,10 +836,16 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     until("rule read", || ui.get_profiles().row_data(at).is_some_and(|p| p.rules == 2)).await;
     let saved = on_workspace(shell, app, wf::bank_profiles).await;
     let rules = &saved.iter().find(|(p, _)| p.name == "Testbank").expect("the profile").1;
-    assert_eq!(rules.iter().map(|r| r.pattern.as_str()).collect::<Vec<_>>(), ["Cafe", "caf"], "the new rule wins");
+    assert_eq!(rules.iter().map(|r| r.pattern.as_str()).collect::<Vec<_>>(), ["Cafe", "Kaffee"], "the new rule wins");
     assert_eq!((ui.get_selected(), ui.get_rows().row_data(0).unwrap().category), (2, 1), "the picks stay");
     assert_eq!(ui.get_rows().row_data(2).unwrap().category, 1, "the new rule fills the other row of the payee");
+    // A second file dialog that answers now does not take over what is under review.
+    let other = dir.join("other.csv");
+    std::fs::copy(&file, &other).unwrap();
+    super::import::take_file(&shell.0, app, other);
+    settle().await;
     turn().await;
+    assert_eq!(ui.get_file_name(), "statement.csv");
     press(app, "Import 2 transactions");
     until("imported", || ui.get_step() == ImportStep::Done).await;
     assert_eq!(ui.get_imported(), 2);
