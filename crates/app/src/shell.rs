@@ -712,7 +712,11 @@ fn wire(shared: &Shared, app: &App) {
         app.global::<Gate>().set_folder(folder.display().to_string().into());
         lock(shared).folder = folder;
     }));
-    gate.on_target(|folder, name| Path::new(folder.as_str()).join(name.trim()).display().to_string().into());
+    // Empty for a blank name: the pages keep their button off.
+    gate.on_target(|folder, name| match name.trim() {
+        "" => SharedString::default(),
+        name => Path::new(folder.as_str()).join(name).display().to_string().into(),
+    });
     on!(on_create, |shared, app, name| create(shared, &app, &name));
     on!(on_go_back_to_version, |shared, app| {
         enter(shared, &app, Screen::Damaged, |workspace| wf::restore_version(workspace, None));

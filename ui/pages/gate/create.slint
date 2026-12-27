@@ -3,7 +3,7 @@ import { Gate, Screen } from "state.slint";
 import { Back, Problem } from "shared.slint";
 
 export component CreatePage inherits GateCard {
-    property <bool> ready: name.text != "" && !Gate.busy;
+    property <bool> ready: Gate.target(Gate.folder, name.text) != "" && !Gate.busy;
     function submit() {
         if root.ready {
             Gate.create(name.text);
@@ -20,7 +20,7 @@ export component CreatePage inherits GateCard {
         clicked => { Gate.choose-folder(); }
     }
     name := Field { label: @tr("Workspace name"); placeholder: @tr("e.g. Household"); autofocus: true; accepted => { root.submit(); } }
-    if name.text != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); }
+    if Gate.target(Gate.folder, name.text) != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); }
     Callout { text: @tr("The workspace is not encrypted. Use disk encryption to protect it."); }
     Problem { }
     if Gate.busy: HorizontalLayout { alignment: center; Spinner { } }
