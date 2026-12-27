@@ -9,6 +9,7 @@ use super::chart::model;
 use super::german;
 use super::showing;
 use super::with_picked;
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -527,13 +528,13 @@ fn unassigned(row: &ImportRow) -> bool {
 }
 
 /// The rows under review that say nothing yet take what a new rule says.
-fn apply_to_review(shared: &Shared, app: &App, rule: &ImportRule) {
+fn apply_to_review(shared: &Shared, app: &App, rule: &ImportRule, lines: &HashSet<usize>) {
     let german = german(app);
     let mut state = lock(shared);
     let kept = &mut state.import;
     let Some(preview) = &mut kept.preview else { return };
     let mut taken = Vec::new();
-    for (i, row) in preview.rows.iter_mut().enumerate().filter(|(_, row)| unassigned(row) && wf::rule_matches(rule, row)) {
+    for (i, row) in preview.rows.iter_mut().enumerate().filter(|(_, row)| unassigned(row) && lines.contains(&row.line)) {
         (row.category_id, row.transfer_account_id) = (rule.category_id, rule.transfer_account_id);
         taken.push(i);
     }
@@ -552,7 +553,7 @@ fn apply_to_review(shared: &Shared, app: &App, rule: &ImportRule) {
 
 /// A rule for rows like this one, added to the profile's own: on the payee, else on the description.
 fn rule_from(shared: &Shared, app: &App, index: i32) {
-    let (profile, rule, row) = {
+    let (profile, row, bytes) = {
         let kept = &lock(shared).import;
         let row = usize::try_from(index).ok().and_then(|i| kept.preview.as_ref()?.rows.get(i));
         let (Some(row), Some(profile)) = (row, kept.profile) else { return };
@@ -560,24 +561,9 @@ fn rule_from(shared: &Shared, app: &App, index: i32) {
         if unassigned(row) {
             return;
         }
-        let (field, pattern) = match &row.counterparty {
-            Some(c) => (RuleField::Counterparty, c.clone()),
-            None => (RuleField::Description, row.description.clone()),
-        };
-        let pattern = stem(&pattern).to_owned();
-        if pattern.trim().is_empty() {
-            return;
-        }
-        let rule = ImportRule {
-            field,
-            pattern,
-            category_id: row.category_id,
-            transfer_account_id: row.transfer_account_id,
-            ..profiles::new_rule(Some(profile))
-        };
-        (profile, rule, row.clone())
+        let Some(bytes) = kept.file_bytes() else { return };
+        (profile, row.clone(), bytes)
     };
-    let (pattern, applied) = (rule.pattern.clone(), rule.clone());
     detail::run(
         shared,
         app,
@@ -585,17 +571,38 @@ fn rule_from(shared: &Shared, app: &App, index: i32) {
             // Read here, so nothing saved meanwhile is lost.
             let (found, mut rules) =
                 wf::bank_profiles(v)?.into_iter().find(|(b, _)| b.id == profile).ok_or(wf::Error::NotFound(profile))?;
-            // Before the first one that would take the row from it.
-            let at = rules.iter().position(|r| wf::rule_matches(r, &row)).unwrap_or(rules.len());
-            rules.insert(at, rule);
-            wf::save_bank_profile(v, found, rules)
+            // As the file has it: a rule under review may have replaced the text, which no rule would find again.
+            let raw = wf::sample_rows(&bytes, &found, &[], usize::MAX)?.0;
+            let own = raw.iter().find(|r| r.line == row.line).unwrap_or(&row);
+            let (field, pattern) = match &own.counterparty {
+                Some(c) => (RuleField::Counterparty, c),
+                None => (RuleField::Description, &own.description),
+            };
+            let pattern = stem(pattern).to_owned();
+            if pattern.trim().is_empty() {
+                return Ok(None);
+            }
+            let rule = ImportRule {
+                field,
+                pattern,
+                category_id: row.category_id,
+                transfer_account_id: row.transfer_account_id,
+                ..profiles::new_rule(Some(profile))
+            };
+            // The lines it decides, and its place: before the first one that would take the row from it.
+            let lines: HashSet<usize> = raw.iter().filter(|r| wf::rule_matches(&rule, r)).map(|r| r.line).collect();
+            let at = rules.iter().position(|r| wf::rule_matches(r, own)).unwrap_or(rules.len());
+            rules.insert(at, rule.clone());
+            wf::save_bank_profile(v, found, rules)?;
+            Ok(Some((rule, lines)))
         },
-        move |shared, app, outcome| match outcome {
-            Ok(_) => {
-                detail::toast(app, ToastKind::RuleAdded, 0, false, &pattern);
-                apply_to_review(shared, app, &applied);
+        |shared, app, outcome| match outcome {
+            Ok(Some((rule, lines))) => {
+                detail::toast(app, ToastKind::RuleAdded, 0, false, &rule.pattern);
+                apply_to_review(shared, app, &rule, &lines);
                 reload(shared, app);
             }
+            Ok(None) => {}
             Err(e) => detail::failed(app, &e),
         },
     );

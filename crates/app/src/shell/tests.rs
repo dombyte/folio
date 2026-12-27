@@ -779,15 +779,15 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     let ui = app.global::<Importer>();
     let mut profile = folio_core::BankProfile::new("Testbank");
     profile.columns = folio_core::Columns { date: 0, amount: 1, description: vec![2], counterparty: vec![3], ..Default::default() };
-    // It matches the rows of the café and says nothing about them, so it stands in the way of a later rule.
+    // It matches a café row, rewrites its text and says nothing else, so it stands in the way of a later rule.
     let earlier = folio_core::ImportRule {
         id: uuid::Uuid::now_v7(),
         bank_profile_id: Some(profile.id),
         position: 0,
-        field: folio_core::RuleField::Counterparty,
+        field: folio_core::RuleField::Description,
         operator: folio_core::RuleOperator::Contains,
-        pattern: "caf".into(),
-        description: None,
+        pattern: "Kaffee".into(),
+        description: Some("Coffee".into()),
         category_id: None,
         transfer_account_id: None,
         kind: None,
