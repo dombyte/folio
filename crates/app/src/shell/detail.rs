@@ -360,15 +360,15 @@ fn unreadable(shared: &Shared, app: &App, file: Uuid, issue: &wf::AttachmentIssu
     refresh(shared, app);
 }
 
-/// Puts the attachment into the session's private folder and opens it. The file is named after
-/// the id: the attachment's own name never goes on a command line.
+/// Puts the attachment into the session's private folder and opens it, under a new name each time: a
+/// viewer may still hold the last one. The attachment's own name never goes on a command line.
 fn open_view(shared: &Shared, app: &App, file: &Attachment, plain: &[u8]) -> std::io::Result<()> {
     let suffix = match file.mime.as_str() {
         "application/pdf" => "pdf",
         "image/png" => "png",
         _ => "jpg",
     };
-    open_private(app, &mut lock(shared), &format!("{}.{suffix}", file.id), plain)
+    open_private(app, &mut lock(shared), &format!("{}.{suffix}", Uuid::now_v7()), plain)
 }
 
 fn view(shared: &Shared, app: &App, index: i32) {
