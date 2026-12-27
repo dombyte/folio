@@ -90,7 +90,7 @@ export component EditorDialog inherits FormDialog {
     if Editor.entry-kind != 2: Switch {
         text: @tr("switch" => "Split into categories");
         checked: Editor.split;
-        toggled => { Editor.toggle-split(); }
+        toggled => { Editor.toggle-split(); KeyReturn.wanted += 1; }
     }
     if Editor.split && Editor.entry-kind != 2: VerticalLayout {
         spacing: Theme.space-s;
