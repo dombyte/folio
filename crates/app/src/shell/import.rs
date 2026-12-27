@@ -526,7 +526,7 @@ fn apply_to_review(shared: &Shared, app: &App, rule: &ImportRule) {
 
 /// A rule for rows like this one, added to the profile's own: on the payee, else on the description.
 fn rule_from(shared: &Shared, app: &App, index: i32) {
-    let (profile, rule) = {
+    let (profile, rule, row) = {
         let kept = &lock(shared).import;
         let row = usize::try_from(index).ok().and_then(|i| kept.preview.as_ref()?.rows.get(i));
         let (Some(row), Some(profile)) = (row, kept.profile) else { return };
@@ -549,7 +549,7 @@ fn rule_from(shared: &Shared, app: &App, index: i32) {
             transfer_account_id: row.transfer_account_id,
             ..profiles::new_rule(Some(profile))
         };
-        (profile, rule)
+        (profile, rule, row.clone())
     };
     let (pattern, applied) = (rule.pattern.clone(), rule.clone());
     detail::run(
@@ -559,7 +559,9 @@ fn rule_from(shared: &Shared, app: &App, index: i32) {
             // Read here, so nothing saved meanwhile is lost.
             let (found, mut rules) =
                 wf::bank_profiles(v)?.into_iter().find(|(b, _)| b.id == profile).ok_or(wf::Error::NotFound(profile))?;
-            rules.push(rule);
+            // Before the first one that would take the row from it.
+            let at = rules.iter().position(|r| wf::rule_matches(r, &row)).unwrap_or(rules.len());
+            rules.insert(at, rule);
             wf::save_bank_profile(v, found, rules)
         },
         move |shared, app, outcome| match outcome {

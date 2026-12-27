@@ -779,7 +779,20 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     let ui = app.global::<Importer>();
     let mut profile = folio_core::BankProfile::new("Testbank");
     profile.columns = folio_core::Columns { date: 0, amount: 1, description: vec![2], counterparty: vec![3], ..Default::default() };
-    on_workspace(shell, app, move |v| wf::save_bank_profile(v, profile, Vec::new())).await;
+    // It matches the rows of the café and says nothing about them, so it stands in the way of a later rule.
+    let earlier = folio_core::ImportRule {
+        id: uuid::Uuid::now_v7(),
+        bank_profile_id: Some(profile.id),
+        position: 0,
+        field: folio_core::RuleField::Counterparty,
+        operator: folio_core::RuleOperator::Contains,
+        pattern: "caf".into(),
+        description: None,
+        category_id: None,
+        transfer_account_id: None,
+        kind: None,
+    };
+    on_workspace(shell, app, move |v| wf::save_bank_profile(v, profile, vec![earlier])).await;
     let file = dir.join("statement.csv");
     std::fs::write(&file, "Datum;Betrag;Text;Name\n01.12.2026;-3,50;Kaffee;Cafe\n02.12.2026;12,00;Zurueck;Laden\n04.12.2026;-4,00;Kuchen;Cafe\n03.12.2026;;kaputt;x\n")
         .unwrap();
@@ -815,12 +828,15 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     // A row without a category says nothing a rule could repeat.
     ui.invoke_rule_from(1);
     settle().await;
-    assert_eq!(ui.get_profiles().row_data(at).unwrap().rules, 0);
+    assert_eq!(ui.get_profiles().row_data(at).unwrap().rules, 1);
     ui.invoke_pick_category(0, 1);
     assert_eq!(ui.get_rows().row_data(0).unwrap().category, 1);
     ui.invoke_rule_from(0);
     until("rule saved", || app.global::<Main>().get_toast().kind == ToastKind::RuleAdded).await;
-    until("rule read", || ui.get_profiles().row_data(at).is_some_and(|p| p.rules == 1)).await;
+    until("rule read", || ui.get_profiles().row_data(at).is_some_and(|p| p.rules == 2)).await;
+    let saved = on_workspace(shell, app, |v| Ok(wf::bank_profiles(v)?)).await;
+    let rules = &saved.iter().find(|(p, _)| p.name == "Testbank").expect("the profile").1;
+    assert_eq!(rules.iter().map(|r| r.pattern.as_str()).collect::<Vec<_>>(), ["Cafe", "caf"], "the new rule wins");
     assert_eq!((ui.get_selected(), ui.get_rows().row_data(0).unwrap().category), (2, 1), "the picks stay");
     assert_eq!(ui.get_rows().row_data(2).unwrap().category, 1, "the new rule fills the other row of the payee");
     turn().await;
