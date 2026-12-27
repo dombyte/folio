@@ -66,6 +66,8 @@ pub enum DomainError {
     InvalidRate,
     /// A value or yearly rate on an account that takes none.
     NotValued,
+    /// A value cannot be moved onto a day that has one.
+    ValueTaken,
     InvalidCurrency(String),
     UnknownVariant {
         kind: &'static str,
@@ -121,6 +123,7 @@ impl fmt::Display for DomainError {
             Self::AmountTooLarge => f.write_str("amount too large"),
             Self::InvalidRate => f.write_str("invalid rate"),
             Self::NotValued => f.write_str("this account takes no value or yearly rate"),
+            Self::ValueTaken => f.write_str("there is already a value on this day"),
             Self::InvalidColor(c) => write!(f, "invalid colour {c:?}, expected #RRGGBB"),
             Self::CategoryTooDeep => f.write_str("a sub-category cannot have sub-categories"),
             Self::CategoryArchived(id) => write!(f, "category {id} is archived"),

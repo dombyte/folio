@@ -139,6 +139,7 @@ fn failure(error: &wf::Error) -> Failure {
         wf::Error::UnsupportedAttachment(wf::AttachmentRefusal::Unreadable) => Failure::FileUnreadable,
         wf::Error::Import(_) => Failure::ImportFile,
         wf::Error::AlreadyCancelled(_) => Failure::AlreadyCancelled,
+        wf::Error::Domain(folio_core::DomainError::ValueTaken) => Failure::ValueTaken,
         wf::Error::Panicked => Failure::Unexpected,
         _ => match error.fault() {
             Some(wf::Fault::Disk) => Failure::Disk,

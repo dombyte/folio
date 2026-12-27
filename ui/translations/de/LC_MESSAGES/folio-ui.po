@@ -2863,6 +2863,9 @@ msgstr "Diese Datei kann nicht verwendet werden: Sie ist beschädigt oder kein F
 msgid "There is too much data for one export."
 msgstr "Für einen Export sind es zu viele Daten."
 
+msgid "There is already a value on this day."
+msgstr "An diesem Tag gibt es schon einen Wert."
+
 msgid "This transaction is already reversed."
 msgstr "Diese Buchung ist bereits storniert."
 

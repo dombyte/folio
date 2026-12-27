@@ -315,7 +315,7 @@ fn replay(shared: &Shared, app: &App, redo: bool) {
         wf::Command::Unsettle { .. } => Some(ToastKind::Unsettled),
         wf::Command::Hint { hide: true, .. } => Some(ToastKind::HintDismissed),
         wf::Command::Hint { hide: false, .. } => Some(ToastKind::HintRestored),
-        wf::Command::Values { .. } => Some(ToastKind::ValueSaved),
+        wf::Command::Values { .. } | wf::Command::Revalue { .. } => Some(ToastKind::ValueSaved),
         wf::Command::Rate { .. } => Some(ToastKind::RateSaved),
         _ => None,
     };

@@ -32,6 +32,7 @@ export global Failures {
             : code == Failure.app-profile ? @tr("This file can't be used: it is damaged or not a Folio app profile.")
             : code == Failure.export-too-large ? @tr("There is too much data for one export.")
             : code == Failure.already-cancelled ? @tr("This transaction is already reversed.")
+            : code == Failure.value-taken ? @tr("There is already a value on this day.")
             : code == Failure.unexpected ? @tr("Something failed unexpectedly. Please try again.")
             : detail;
     }

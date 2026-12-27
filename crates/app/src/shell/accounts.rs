@@ -74,11 +74,13 @@ struct Form {
     opened: Date,
     /// The first value of an investment or asset being edited; none without one.
     first: Option<i64>,
+    /// The account was a money account: whatever the form shows is its first value.
+    was_money: bool,
 }
 
 impl Default for Form {
     fn default() -> Self {
-        Form { date: Date::MIN, month: Date::MIN, opened: Date::MIN, first: None }
+        Form { date: Date::MIN, month: Date::MIN, opened: Date::MIN, first: None, was_money: false }
     }
 }
 
@@ -416,7 +418,7 @@ fn entry_line(shared: &Shared, app: &App, changing: Option<(Date, i64)>) {
     let date = changing.map_or_else(dates::today, |(date, _)| date);
     let mut state = lock(shared);
     state.accounts.changing = changing.map(|(date, _)| date);
-    state.accounts.form = Form { date, month: date, opened: date, first: None };
+    state.accounts.form = Form { date, month: date, opened: date, first: None, was_money: false };
     publish_date(&state.accounts.form, &ui);
 }
 
@@ -481,7 +483,8 @@ fn open_form(shared: &Shared, app: &App, account: Option<Account>, first: Option
     ui.set_saving(false);
     let mut state = lock(shared);
     let date = first.map_or_else(dates::today, |(date, _)| date);
-    state.accounts.form = Form { date, month: date, opened: date, first: first.map(|(_, value)| value) };
+    let was_money = account.as_ref().is_some_and(|a| !a.kind.is_valued());
+    state.accounts.form = Form { date, month: date, opened: date, first: first.map(|(_, value)| value), was_money };
     state.accounts.target = account.as_ref().map(|a| a.id);
     drop(state);
     match account.as_ref().and_then(|a| edited_figure(shared, a.kind)) {
@@ -556,13 +559,13 @@ fn save(shared: &Shared, app: &App) {
     let nothing = |_: &Shared, _: &App| {};
     // On its own lines: a guard held across the arms would block the job's own lock.
     let state = lock(shared);
-    let Form { date, opened, first, .. } = state.accounts.form;
+    let Form { date, opened, first, was_money, .. } = state.accounts.form;
     let target = state.accounts.target;
     drop(state);
     match target {
         Some(id) if kind.is_valued() => {
             // Saving what the form opened with must not write a value: a rename would move what it is worth.
-            let changed = date != opened || edited_figure(shared, kind) != Some(amount);
+            let changed = was_money || date != opened || edited_figure(shared, kind) != Some(amount);
             let value = changed.then(|| wf::FirstValue { cents: amount, date, moved_from: first.map(|_| opened) });
             let job = move |v: &mut wf::Workspace| wf::edit_valued_account(v, id, &name, kind, rate, value);
             change(shared, app, ToastKind::AccountSaved, job, nothing);

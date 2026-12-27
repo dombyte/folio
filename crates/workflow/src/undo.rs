@@ -14,7 +14,7 @@ use uuid::Uuid;
 
 use crate::entry::{cancel_entry, category_of, delete_all};
 use crate::recurring::{hide_hint, settle, unsettle};
-use crate::worth::{set_rate, set_values};
+use crate::worth::{Opening, set_rate, set_values};
 use crate::{Error, Result};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,6 +37,8 @@ pub enum Command {
     Unsettle { id: Uuid, due: Date, before: Option<Date>, recorded: Option<(Uuid, Box<EntryDraft>)> },
     /// Values of an investment or asset by day, in this order; none removes one.
     Values { account_id: Uuid, set: Vec<(Date, Option<i64>)> },
+    /// Takes that back, with the opening balance it moved, if it did.
+    Revalue { account_id: Uuid, set: Vec<(Date, Option<i64>)>, opening: Option<i64> },
     /// An exchange rate of a day, per euro and whether by hand; none removes it.
     Rate { currency: Currency, date: Date, rate: Option<(i64, bool)> },
     /// Dismisses a subscription hint, or shows it again.
@@ -86,7 +88,8 @@ impl Command {
                 uow.transaction(|tx| unsettle(tx, *id, *due, *before, recorded.as_ref().map(|(entry, _)| *entry)))?;
                 Ok(Self::Settle { id: *id, due: *due, draft: recorded.as_ref().map(|(_, draft)| draft.clone()) })
             }
-            Self::Values { account_id, set } => set_values(uow, *account_id, set),
+            Self::Values { account_id, set } => set_values(uow, *account_id, set, Opening::Follows),
+            Self::Revalue { account_id, set, opening } => set_values(uow, *account_id, set, Opening::PutBack(*opening)),
             Self::Rate { currency, date, rate } => set_rate(uow, *currency, *date, *rate),
             Self::Hint { key, hide } => {
                 uow.transaction(|tx| hide_hint(tx, key, *hide))?;
