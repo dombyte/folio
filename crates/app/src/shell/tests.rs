@@ -1020,6 +1020,21 @@ async fn overview(shell: &Shell, app: &App) {
     until("the overview is read again", || balance() != before).await;
     turn().await;
     arranging(shell, app).await;
+    // A recent transaction is shown whatever was picked in the list before.
+    until("recent again", || page.get_state() == OverviewState::Ready).await;
+    let recent = page.get_recent().row_data(0).expect("a recent one").id;
+    list.invoke_pick_period(1);
+    list.set_search("no such text".into());
+    list.invoke_search_edited();
+    until("an empty list", || list.get_state() == ListState::NothingFound).await;
+    page.invoke_open_transaction(recent.clone());
+    until("it is listed", || list.get_state() == ListState::Ready).await;
+    assert_eq!((list.get_search().as_str(), app.global::<Detail>().get_selected()), ("", recent));
+    app.global::<Detail>().invoke_close();
+    turn().await;
+    press(app, "Overview");
+    until("overview again", || page.get_state() == OverviewState::Ready).await;
+    turn().await;
     // A share leads to its category over the days the card counts.
     let rows = page.get_spending().row_data(0).expect("expenses").rows;
     let share = (0..rows.row_count()).filter_map(|i| rows.row_data(i)).find(|s| s.kind == 0).expect("a category");

@@ -1160,10 +1160,15 @@ pub fn wire(shared: &Shared, app: &App) {
         app.global::<Main>().invoke_go(Page::Transactions);
     });
     on!(on_open_transaction, |s, app, id| {
-        if let Ok(id) = Uuid::parse_str(&id) {
-            app.global::<Main>().invoke_go(Page::Transactions);
-            detail::select(s, &app, id);
+        let Ok(id) = Uuid::parse_str(&id) else { return };
+        let found = |d: &Arc<Data>| d.recent.iter().find(|r| r.entry.id == id).map(|r| r.entry.date);
+        // Its own day: whatever period and filters the list had, the row is in it.
+        let day = lock(s).overview.data.as_ref().and_then(found);
+        if let Some(day) = day {
+            transactions::pick_days(s, &app, day, day);
         }
+        app.global::<Main>().invoke_go(Page::Transactions);
+        detail::select(s, &app, id);
     });
 }
 
