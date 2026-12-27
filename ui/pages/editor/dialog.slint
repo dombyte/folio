@@ -34,6 +34,7 @@ export component EditorDialog inherits FormDialog {
         first: Editor.first-kind;
         last: Editor.last-kind;
         picked(index) => { Editor.pick-kind(index); }
+        clicked => { KeyReturn.wanted += 1; }
     }
     amount := AmountField {
         label: @tr("Amount");
@@ -90,7 +91,8 @@ export component EditorDialog inherits FormDialog {
     if Editor.entry-kind != 2: Switch {
         text: @tr("switch" => "Split into categories");
         checked: Editor.split;
-        toggled => { Editor.toggle-split(); KeyReturn.wanted += 1; }
+        toggled => { Editor.toggle-split(); }
+        clicked => { KeyReturn.wanted += 1; }
     }
     if Editor.split && Editor.entry-kind != 2: VerticalLayout {
         spacing: Theme.space-s;
