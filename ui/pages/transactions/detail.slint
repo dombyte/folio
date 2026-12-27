@@ -20,6 +20,8 @@ export component DetailView inherits VerticalLayout {
     property <TxDetail> tx: Detail.data;
     property <string> kind: Words.entry-kind(tx.row.entry-kind);
     property <bool> inactive: tx.row.reversed || tx.row.reversal;
+    // False while another picked row is still being read: nothing may act on the old one.
+    property <bool> current: tx.row.id == Detail.selected;
     alignment: start;
     spacing: Theme.space-s;
 
@@ -119,13 +121,14 @@ export component DetailView inherits VerticalLayout {
             text: @tr("Edit");
             kind: secondary;
             // A reversed transaction and its reversal stay as they are.
-            enabled: !Detail.data.row.reversed && !Detail.data.row.reversal;
+            enabled: root.current && !Detail.data.row.reversed && !Detail.data.row.reversal;
             clicked => { Editor.edit(); }
         }
         Button {
             icon: Icons.undo;
             text: root.inactive ? @tr("Undo reversal") : @tr("Reverse");
             kind: secondary;
+            enabled: root.current;
             clicked => {
                 Detail.question = root.inactive ? Question.undo-reversal : Question.reverse;
             }

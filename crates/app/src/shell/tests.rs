@@ -339,7 +339,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     until("not in this year", || list.get_state() == ListState::NothingFound).await;
     press(app, "Search all history");
     until("found", || ready() && count() == "1").await;
-    details(app).await;
+    details(shell, app).await;
     until("deleted", || list.get_state() == ListState::NothingFound).await;
     press(app, "Clear");
     until("cleared again", || ready() && count() == "250").await;
@@ -895,7 +895,7 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
 }
 
 /// The picked transaction, in a dialog at this width: reverse, undo, redo and delete.
-async fn details(app: &App) {
+async fn details(shell: &Shell, app: &App) {
     let list = app.global::<Transactions>();
     let detail = app.global::<Detail>();
     let count = || String::from(list.get_count());
@@ -960,6 +960,23 @@ async fn details(app: &App) {
     turn().await;
     pick();
     until("details again", || detail.get_loaded()).await;
+    turn().await;
+    // Another row is picked while the worker is busy: the old details are still on screen, but nothing acts on them.
+    let (free, busy) = std::sync::mpsc::channel::<()>();
+    {
+        let state = lock(&shell.0);
+        drop(state.session.as_ref().expect("a session").runner.submit(Priority::User, move |_| busy.recv()));
+    }
+    detail.invoke_open(uuid::Uuid::now_v7().to_string().into());
+    turn().await;
+    detail.invoke_ask_delete();
+    press(app, "Reverse");
+    assert!(detail.get_question() == Question::None);
+    free.send(()).unwrap();
+    until("the other one is gone", || detail.get_selected() == "").await;
+    turn().await;
+    pick();
+    until("details once more", || detail.get_loaded()).await;
     turn().await;
     press(app, "Delete");
     turn().await;

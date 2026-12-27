@@ -258,12 +258,17 @@ pub fn refresh(shared: &Shared, app: &App) {
     );
 }
 
+/// What is on screen, unless another row was picked and is still being read.
+fn current(state: &State) -> Option<&(Uuid, Vec<Attachment>)> {
+    state.acted.shown.as_ref().filter(|(id, _)| state.acted.selected == Some(*id))
+}
+
 fn shown_id(state: &State) -> Option<Uuid> {
-    state.acted.shown.as_ref().map(|(id, _)| *id)
+    current(state).map(|(id, _)| *id)
 }
 
 fn shown_file(state: &State, index: i32) -> Option<Attachment> {
-    let (_, files) = state.acted.shown.as_ref()?;
+    let (_, files) = current(state)?;
     files.get(usize::try_from(index).ok()?).cloned()
 }
 
