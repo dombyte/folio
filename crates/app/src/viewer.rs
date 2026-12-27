@@ -59,7 +59,11 @@ fn remove_in(base: &Path) {
         if !ours || !entry.file_type().is_ok_and(|t| t.is_dir()) {
             continue;
         }
-        let free = File::open(entry.path().join(LOCK)).is_ok_and(|f| f.try_lock().is_ok());
+        // Windows removes the lock first and stops at a file a viewer holds: such a folder is nobody's.
+        let free = match File::open(entry.path().join(LOCK)) {
+            Ok(f) => f.try_lock().is_ok(),
+            Err(e) => e.kind() == io::ErrorKind::NotFound,
+        };
         if free {
             let _ = fs::remove_dir_all(entry.path());
         }
@@ -78,7 +82,10 @@ mod tests {
         fs::create_dir(&dead).unwrap();
         fs::write(dead.join(LOCK), b"").unwrap();
         fs::write(dead.join("report.pdf"), b"%PDF").unwrap();
+        let half = base.path().join("folio-view-half");
+        fs::create_dir(&half).unwrap();
+        fs::write(half.join("report.pdf"), b"%PDF").unwrap();
         remove_in(base.path());
-        assert!(live.path().exists() && !dead.exists());
+        assert!(live.path().exists() && !dead.exists() && !half.exists());
     }
 }
