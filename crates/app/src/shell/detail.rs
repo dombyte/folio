@@ -429,10 +429,11 @@ fn delete(shared: &Shared, app: &App) {
         app,
         move |workspace| wf::delete_entry(workspace, id),
         |shared, app, outcome| match outcome {
-            Ok(count) => {
+            // Its earlier versions went with it: to the user it was one transaction.
+            Ok(_) => {
                 // What could be undone may be gone with it.
                 forget(shared, app);
-                toast(app, ToastKind::Deleted, count, false, "");
+                toast(app, ToastKind::Deleted, 1, false, "");
                 main_window::changed(shared, app);
             }
             Err(e) => failed(app, &e),
