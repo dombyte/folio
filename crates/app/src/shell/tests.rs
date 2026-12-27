@@ -886,7 +886,13 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     assert!(ui.get_failure() == ImportFailure::None);
     ui.invoke_review();
     until("accepted again", || ui.get_step() == ImportStep::Review).await;
-    ui.invoke_back();
+    // A saved profile may read the file differently: the rows under review are gone with it.
+    ui.invoke_pick_tab(1);
+    ui.invoke_edit_profile(i32::try_from(at).unwrap());
+    turn().await;
+    press(app, "Save");
+    until("saved", || ui.get_editor() == ProfileEditor::None).await;
+    assert!(ui.get_step() == ImportStep::Profile && ui.get_rows().row_count() == 0);
     bank_profiles(shell, app).await;
     // The statement does not outlive the workspace: opening it again starts over.
     reopen(shell, app).await;

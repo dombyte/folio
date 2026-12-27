@@ -538,6 +538,7 @@ fn save(shared: &Shared, app: &App) {
                     kept.pick_profile(id);
                 }
             }
+            import::drop_review(shared, app);
             detail::toast(app, if global { ToastKind::RulesSaved } else { ToastKind::ProfileSaved }, 0, false, "");
             import::reload(shared, app);
         },
@@ -577,6 +578,7 @@ fn delete(shared: &Shared, app: &App) {
                 return detail::failed(app, &e);
             }
             close(&mut lock(shared).import, app);
+            import::drop_review(shared, app);
             detail::toast(app, ToastKind::ProfileDeleted, 0, false, "");
             import::reload(shared, app);
         },

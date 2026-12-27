@@ -656,16 +656,22 @@ fn roll_back(shared: &Shared, app: &App) {
             // Its transactions are gone: nothing may still point at them, and a review under way
             // marked its duplicates against them.
             detail::forget(shared, app);
-            if ui.get_step() == ImportStep::Review {
-                lock(shared).import.preview = None;
-                ui.set_rows(ModelRc::default());
-                step(app, ImportStep::Profile);
-            }
+            drop_review(shared, app);
             ui.set_failure(ImportFailure::None);
             detail::toast(app, ToastKind::ImportRolledBack, 0, false, "");
             main_window::changed(shared, app);
         },
     );
+}
+
+/// Throws away the rows under review, which no longer are what reading the file again would give.
+pub(super) fn drop_review(shared: &Shared, app: &App) {
+    let ui = app.global::<Importer>();
+    if ui.get_step() == ImportStep::Review {
+        lock(shared).import.preview = None;
+        ui.set_rows(ModelRc::default());
+        step(app, ImportStep::Profile);
+    }
 }
 
 /// The transactions of one import, in the transaction list.
