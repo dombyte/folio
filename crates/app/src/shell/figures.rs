@@ -21,13 +21,15 @@ pub(super) fn add(sums: &mut Vec<(Currency, i64)>, currency: Currency, cents: i6
     }
 }
 
-/// The currencies of the accounts, the one with the most accounts first.
+/// The currencies of the accounts, the one with the most accounts in use first.
 pub(super) fn currencies(accounts: &[(Account, i64)]) -> Vec<Currency> {
     let mut found: Vec<(Currency, usize)> = Vec::new();
     for (a, _) in accounts {
+        // An archived one is listed, and counts for nothing.
+        let used = usize::from(!a.archived);
         match found.iter_mut().find(|(c, _)| *c == a.currency) {
-            Some((_, n)) => *n += 1,
-            None => found.push((a.currency, 1)),
+            Some((_, n)) => *n += used,
+            None => found.push((a.currency, used)),
         }
     }
     found.sort_by(|(a, n), (b, m)| m.cmp(n).then_with(|| a.to_string().cmp(&b.to_string())));
@@ -176,6 +178,17 @@ mod tests {
     use time::macros::date;
 
     use super::*;
+
+    #[test]
+    fn archived_accounts_do_not_pick_the_main_currency() {
+        let account = |currency: &str, archived| {
+            let a = Account::new("a", folio_core::AccountKind::Cash, currency.parse().unwrap(), 0).unwrap();
+            (Account { archived, ..a }, 0)
+        };
+        let accounts = [account("CHF", true), account("CHF", true), account("EUR", false)];
+        assert_eq!(main_currency(&accounts), Currency::EUR);
+        assert_eq!(currencies(&accounts).len(), 2, "still listed");
+    }
 
     #[test]
     fn balances_walk_back_from_today() {
