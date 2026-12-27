@@ -176,7 +176,8 @@ pub fn preview_import<U: UnitOfWork>(uow: &mut U, account_id: Uuid, profile_id: 
         let own: Vec<(Uuid, String)> = tx
             .accounts()?
             .into_iter()
-            .filter(|a| a.id != account_id && !a.archived)
+            // One in another currency cannot take the transfer, so a rule's category stays.
+            .filter(|a| a.id != account_id && !a.archived && a.currency == account.currency)
             .filter_map(|a| a.number.as_deref().map(folio_core::normalize_number).filter(|n| !n.is_empty()).map(|n| (a.id, n)))
             .collect();
         for row in rows.iter_mut().filter(|r| r.transfer_account_id.is_none()) {
