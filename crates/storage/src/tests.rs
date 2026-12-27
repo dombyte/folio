@@ -253,6 +253,32 @@ fn a_blob_is_stored_once_and_checked_against_its_name() {
 }
 
 #[test]
+fn a_damaged_blob_stays_out_of_the_backup_until_it_is_good_again() {
+    let (tmp, layout) = setup();
+    let mut db = Db::create(&layout).unwrap();
+    let (_, entry) = seed(&mut db);
+    let name = blob::put(&layout, b"%PDF").unwrap();
+    let attachment = Attachment {
+        id: Uuid::now_v7(),
+        entry_id: entry.id,
+        file_name: "a.pdf".into(),
+        mime: "application/pdf".into(),
+        size: 4,
+        blob: name.clone(),
+    };
+    db.transaction(|tx| tx.insert_attachment(&attachment)).unwrap();
+    let file = blob::path(&layout, &name).unwrap();
+    let folder = tmp.path().join("usb");
+    fs::create_dir(&folder).unwrap();
+    fs::write(&file, b"torn").unwrap();
+    db.back_up(&layout, &folder, Reason::Manual, 3).unwrap();
+    assert!(!blob::exists(&Layout::new(&folder), &name));
+    blob::put(&layout, b"%PDF").unwrap();
+    db.back_up(&layout, &folder, Reason::Manual, 3).unwrap();
+    assert_eq!(blob::get(&Layout::new(&folder), &name).unwrap(), b"%PDF");
+}
+
+#[test]
 fn a_blob_goes_when_neither_the_database_nor_a_version_names_it() {
     let (_dir, layout) = setup();
     let mut db = Db::create(&layout).unwrap();
