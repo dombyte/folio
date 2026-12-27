@@ -153,6 +153,10 @@ pub fn flip(list: &mut Vec<Uuid>, id: Uuid) {
 
 /// Counts a left-out account again or leaves out a counted one; the last counted of the `offered` stays.
 pub fn toggle_account(card: &mut Card, id: Uuid, offered: &[Uuid]) {
+    // With all of them left out the card counts all, and shows them ticked: that is what a click changes.
+    if offered.iter().all(|x| card.accounts_off.contains(x)) {
+        card.accounts_off.retain(|x| !offered.contains(x));
+    }
     if card.accounts_off.contains(&id) {
         card.accounts_off.retain(|x| *x != id);
     } else if offered.iter().filter(|x| !card.accounts_off.contains(x)).count() > 1 {
@@ -168,6 +172,14 @@ mod tests {
 
     fn order(cards: &[Card]) -> Vec<u8> {
         cards.iter().map(|c| c.card).collect()
+    }
+
+    #[test]
+    fn unticking_when_all_on_offer_are_left_out_leaves_that_one_out() {
+        let [a, b] = [Uuid::now_v7(), Uuid::now_v7()];
+        let mut card = Card { accounts_off: vec![a, b], ..Card::default() };
+        toggle_account(&mut card, a, &[a, b]);
+        assert_eq!(card.accounts_off, [a]);
     }
 
     #[test]

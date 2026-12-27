@@ -1,4 +1,4 @@
-import { Theme, Icons, Body, Button, ButtonKind, FormDialog, ConfirmDialog, Field, AmountField, Segmented, SelectMenu, Switch, Labelled, LabelledMenu, DateField, Lead, } from "../../design/index.slint";
+import { Theme, Icons, Body, Button, ButtonKind, FormDialog, ConfirmDialog, Field, AmountField, Segmented, SelectMenu, Switch, Labelled, LabelledMenu, DateField, Lead, KeyReturn } from "../../design/index.slint";
 import { Contracts, PickedDate } from "state.slint";
 
 component Day inherits Labelled {
@@ -18,7 +18,7 @@ component Day inherits Labelled {
             page(by) => { Contracts.page-date(root.which, by); }
             picked(key) => { Contracts.pick-date(root.which, key); }
         }
-        if root.clearable && root.date.text != "": Button { width: Theme.control; icon: Icons.x; label: @tr("Remove date"); kind: ghost; clicked => { Contracts.clear-date(root.which); } }
+        if root.clearable && root.date.text != "": Button { width: Theme.control; icon: Icons.x; label: @tr("Remove date"); kind: ghost; clicked => { Contracts.clear-date(root.which); KeyReturn.wanted += 1; } }
     }
 }
 
@@ -95,6 +95,7 @@ export component ContractForm inherits FormDialog {
         text: @tr("It’s a contract with a minimum term and notice period");
         checked: Contracts.contract;
         toggled => { Contracts.toggle-contract(); }
+        clicked => { KeyReturn.wanted += 1; }
     }
     if Contracts.contract: Day { which: 2; label: @tr("Minimum term ends"); none: @tr("Choose a date"); }
     if Contracts.contract: HorizontalLayout {

@@ -417,8 +417,16 @@ fn change_date(shared: &Shared, app: &App, change: impl FnOnce(Date, Date) -> (D
 fn save(shared: &Shared, app: &App) {
     let ui = app.global::<Rates>();
     let (Some(currency), Some(per_eur)) = (typed_currency(&ui), parse(&ui.get_amount()).and_then(inverse)) else { return };
-    let Some((date, _)) = lock(shared).rates.day else { return };
+    let state = lock(shared);
+    let Some((date, _)) = state.rates.day else { return };
+    // The field holds the rate rounded: saved as it stands it would replace the exact one, as entered by hand.
+    let shown = state.rates.rows.iter().find(|r| r.currency == currency && r.date == date).and_then(|r| inverse(r.per_eur));
+    let unchanged = shown.is_some_and(|v| ui.get_amount() == text(v, german(app)).as_str());
+    drop(state);
     ui.set_open(false);
+    if unchanged {
+        return;
+    }
     detail::command(shared, app, wf::Command::Rate { currency, date, rate: Some((per_eur, true)) }, ToastKind::RateSaved);
 }
 

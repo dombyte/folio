@@ -58,6 +58,8 @@ struct Data {
     /// What the figures of the period are compared with.
     before: (Date, Date),
     currency: Currency,
+    /// The one a reset shows.
+    main: Currency,
     currencies: Vec<Currency>,
     categories: Vec<Category>,
     /// Per day and currency from the start of `before` on, newest first.
@@ -91,6 +93,7 @@ fn load(workspace: &mut wf::Workspace, range: Period, wanted: Option<Currency>) 
         to,
         before,
         currency,
+        main: first.unwrap_or(currency),
         days: wf::transaction_days(workspace, &since)?,
         worth,
         missing,
@@ -156,7 +159,7 @@ fn publish(state: &State, app: &App) {
     let money = |cents| SharedString::from(format::money(cents, d.currency, german));
     ui.set_currencies(model(d.currencies.iter().map(|c| SharedString::from(c.to_string())).collect()));
     ui.set_currency(chart::int(d.currencies.iter().position(|c| *c == d.currency).unwrap_or(0)));
-    ui.set_main_currency(d.currencies.first().unwrap_or(&d.currency).to_string().into());
+    ui.set_main_currency(d.main.to_string().into());
     ui.set_empty(emptiness(d));
 
     let (income, expense) = figures::flow(&d.days, d.currency, d.from, d.to);
@@ -274,8 +277,9 @@ fn summary(d: &Data, range: Period, german: bool) -> ReportSummary {
     let months = (d.to.year() - d.from.year()) * 12 + i32::from(u8::from(d.to.month())) - i32::from(u8::from(d.from.month())) + 1;
     // The most and the least spent, if there is more than one to compare. A month or year still
     // running is not compared with whole ones.
-    let whole =
-        |s: &&Stretch| s.to < today() || s.to.next_day().is_some_and(|n| n.day() == 1 && (!yearly || n.month() == time::Month::January));
+    // Nor one the period starts or ends in the middle of.
+    let starts = |d: Date| d.day() == 1 && (!yearly || d.month() == time::Month::January);
+    let whole = |s: &&Stretch| starts(s.from) && s.to <= today() && s.to.next_day().is_some_and(starts);
     let compared: Vec<&Stretch> = parts.iter().filter(whole).collect();
     let high = compared.iter().copied().min_by_key(|s| s.expense).filter(|_| compared.len() > 1);
     let low = compared.iter().copied().max_by_key(|s| s.expense).filter(|s| high.is_some_and(|h| h.expense != s.expense));
@@ -290,6 +294,7 @@ fn summary(d: &Data, range: Period, german: bool) -> ReportSummary {
     ReportSummary {
         today: key(today()),
         year: if whole_year { d.from.year() } else { 0 },
+        full_year: matches!(range, Period::LastYear),
         spans_years: d.from.year() != d.to.year(),
         yearly,
         income_change: change(income, was_income),
@@ -466,7 +471,7 @@ fn print(shared: &Shared, app: &App, words: &ReportWords) {
     let german = german(app);
     let mut state = lock(shared);
     let Some(d) = state.reports.data.as_ref() else { return };
-    let opened = page::pdf(&page(d, words, german)).and_then(|pdf| open_private(&mut state, &format!("{}.pdf", Uuid::now_v7()), &pdf));
+    let opened = page::pdf(&page(d, words, german)).and_then(|pdf| open_private(app, &mut state, &format!("{}.pdf", Uuid::now_v7()), &pdf));
     drop(state);
     if let Err(e) = opened {
         detail::failed(app, &wf::Error::Io(e));
@@ -628,6 +633,7 @@ mod tests {
             to: date!(2026 - 02 - 28),
             before: (date!(2025 - 01 - 01), date!(2025 - 02 - 28)),
             currency: Currency::EUR,
+            main: Currency::EUR,
             currencies: vec![Currency::EUR],
             categories: Vec::new(),
             days,

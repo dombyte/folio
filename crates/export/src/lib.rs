@@ -16,6 +16,8 @@ pub enum Error {
     Io(std::io::Error),
     /// Unknown format or damaged file.
     Damaged,
+    /// Written by a newer version of Folio.
+    TooNew,
     /// More data than an export can be imported from.
     TooLarge,
     Json(serde_json::Error),
@@ -26,6 +28,7 @@ impl fmt::Display for Error {
         match self {
             Self::Io(e) => write!(f, "I/O error: {e}"),
             Self::Damaged => f.write_str("damaged file or unknown format"),
+            Self::TooNew => f.write_str("written by a newer version"),
             Self::TooLarge => f.write_str("too much data for one export"),
             Self::Json(e) => write!(f, "JSON: {e}"),
         }

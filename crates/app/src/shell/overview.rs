@@ -168,8 +168,7 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
     }
     let mut own = HashMap::new();
     for card in cards.iter().filter(|c| c.card >= board::COUNT && !c.removed) {
-        let offered = custom::offered(&accounts, card);
-        let sums = custom::load(workspace, &mut read, card, &offered, counts_over(card, period), today, first)?;
+        let sums = custom::load(workspace, &mut read, card, &accounts, counts_over(card, period), today, first)?;
         own.insert(card.card, sums);
     }
     let spent = of(board::SPENDING);
@@ -201,7 +200,12 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
         days,
         custom: own,
         spending: wf::category_expenses(workspace, &spent)?,
-        month_spending: wf::category_spending(workspace, today.replace_day(1).unwrap_or(today), today)?,
+        // The whole month, as the Budgets page counts it.
+        month_spending: wf::category_spending(
+            workspace,
+            today.replace_day(1).unwrap_or(today),
+            today.replace_day(today.month().length(today.year())).unwrap_or(today),
+        )?,
         saved: wf::goal_savings(workspace)?,
         goals,
         budgets: wf::budgets(workspace)?,
@@ -794,10 +798,10 @@ fn preview_draft(shared: &Shared, app: &App) {
     let (data, card) = (Arc::clone(data), card.clone());
     let (generation, shared, weak) = (state.generation, Arc::clone(shared), app.as_weak());
     let (period, today, asked) = (counts_over(&card, data.period), data.today, card.clone());
-    let offered = custom::offered(&data.accounts, &card);
+    let accounts = data.accounts.clone();
     session.runner.submit_with(
         Priority::User,
-        move |workspace| custom::load(workspace, &mut Read::new(), &asked, &offered, period, today, period.before(today).0),
+        move |workspace| custom::load(workspace, &mut Read::new(), &asked, &accounts, period, today, period.before(today).0),
         move |outcome| {
             back(&shared, &weak, generation, move |shared, app| {
                 // The dialog may show another choice by now; the name changes nothing here.
@@ -1152,18 +1156,24 @@ pub fn wire(shared: &Shared, app: &App) {
         }
     });
     // A category of the "Where it goes" card, over the days that card counts.
-    on!(on_open_category, |s, app, id| {
+    on!(on_open_category, |s, app, id, card| {
         let Ok(id) = Uuid::parse_str(&id) else { return };
-        let counted = |d: &Arc<Data>| d.period_of(board::SPENDING).days(d.today);
+        let number = u8::try_from(card).unwrap_or(board::SPENDING);
+        let counted = |d: &Arc<Data>| d.period_of(number).days(d.today);
         let Some(days) = lock(s).overview.data.as_ref().map(counted) else { return };
         transactions::pick_only(s, &app, None, Some((id, Some(days))));
         app.global::<Main>().invoke_go(Page::Transactions);
     });
     on!(on_open_transaction, |s, app, id| {
-        if let Ok(id) = Uuid::parse_str(&id) {
-            app.global::<Main>().invoke_go(Page::Transactions);
-            detail::select(s, &app, id);
+        let Ok(id) = Uuid::parse_str(&id) else { return };
+        let found = |d: &Arc<Data>| d.recent.iter().find(|r| r.entry.id == id).map(|r| r.entry.date);
+        // Its own day: whatever period and filters the list had, the row is in it.
+        let day = lock(s).overview.data.as_ref().and_then(found);
+        if let Some(day) = day {
+            transactions::pick_days(s, &app, day, day);
         }
+        app.global::<Main>().invoke_go(Page::Transactions);
+        detail::select(s, &app, id);
     });
 }
 

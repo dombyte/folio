@@ -45,6 +45,7 @@ component Message inherits ToastBar {
         : toast.kind == ToastKind.attachment-saved ? @tr("Attachment saved.")
         : toast.kind == ToastKind.attachment-missing ? @tr("The file is missing.")
         : toast.kind == ToastKind.attachment-damaged ? @tr("The file is damaged.")
+        : toast.kind == ToastKind.no-program ? @tr("No program on this computer could open the file.")
         : toast.kind == ToastKind.exported ? @tr("Export saved.")
         : toast.kind == ToastKind.saved ? @tr("Transaction saved.")
         : toast.kind == ToastKind.edited ? @tr("Saved as a reversal plus a new transaction.")
@@ -97,7 +98,7 @@ component Message inherits ToastBar {
         : @tr("The action failed: {}", toast.detail);
     failed: toast.kind == ToastKind.failed || toast.kind == ToastKind.attachment-missing || toast.kind == ToastKind.attachment-damaged
         || toast.kind == ToastKind.file-not-attached || toast.kind == ToastKind.no-account || toast.kind == ToastKind.check-found
-        || toast.kind == ToastKind.database-changed;
+        || toast.kind == ToastKind.database-changed || toast.kind == ToastKind.no-program;
     action: toast.undo ? @tr("Undo") : "";
     act => { Main.undo(); }
 }

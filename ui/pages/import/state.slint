@@ -159,7 +159,7 @@ export global Importer {
     in property <bool> has-sample;
     // The name of that file.
     in property <string> sample-name;
-    in property <string> sample-error;
+    in property <ImportFailure> sample-failure;
     in property <[SampleColumn]> columns;
     in property <[SampleLine]> lines;
     in property <[PreviewLine]> preview;

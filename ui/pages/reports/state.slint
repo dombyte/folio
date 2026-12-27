@@ -19,6 +19,8 @@ export struct PayeeRow { name: string, payments: string, amount: string, share: 
 export struct ReportSummary {
     today: int,
     year: int,
+    // The period is a whole year, so what it is compared with is one too.
+    full-year: bool,
     spans-years: bool,
     yearly: bool,
     income-change: string,

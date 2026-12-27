@@ -13,7 +13,7 @@ use std::path::PathBuf;
 use folio_core::{Account, Attachment, Category, Currency, EntryDraft, EntryKind, Posting, Recurring, Split, TransferDraft};
 use folio_ui::{App, Detail, Editor, EditorFile, EditorPart, SplitHint, ToastKind};
 use folio_workflow as wf;
-use slint::{ComponentHandle, ModelRc, SharedString};
+use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use time::Date;
 use uuid::Uuid;
 
@@ -209,7 +209,18 @@ fn show(draft: &Draft, app: &App) {
     ui.set_month(dates::month_of(draft.month));
     ui.set_split(!draft.parts.is_empty());
     let parts = draft.parts.iter().map(|p| EditorPart { category: draft.category_index(p.category), amount: p.amount.as_str().into() });
-    ui.set_parts(model(parts.collect::<Vec<_>>()));
+    let parts: Vec<EditorPart> = parts.collect();
+    // As many as before are changed where they are: new fields would take the keyboard with them.
+    let shown = ui.get_parts();
+    if shown.row_count() == parts.len() {
+        for (i, part) in parts.into_iter().enumerate() {
+            if shown.row_data(i).as_ref() != Some(&part) {
+                shown.set_row_data(i, part);
+            }
+        }
+    } else {
+        ui.set_parts(model(parts));
+    }
     let files = draft.files.iter().map(|f| EditorFile {
         name: f.file_name().map_or_else(SharedString::default, |n| n.to_string_lossy().as_ref().into()),
         image: !f.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")),

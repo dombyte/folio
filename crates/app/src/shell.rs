@@ -139,6 +139,7 @@ fn failure(error: &wf::Error) -> Failure {
         wf::Error::UnsupportedAttachment(wf::AttachmentRefusal::Unreadable) => Failure::FileUnreadable,
         wf::Error::Import(_) => Failure::ImportFile,
         wf::Error::AlreadyCancelled(_) => Failure::AlreadyCancelled,
+        wf::Error::Domain(folio_core::DomainError::ValueTaken) => Failure::ValueTaken,
         wf::Error::Panicked => Failure::Unexpected,
         _ => match error.fault() {
             Some(wf::Fault::Disk) => Failure::Disk,
@@ -171,7 +172,7 @@ fn clear_failure(app: &App) {
 }
 
 fn german(app: &App) -> bool {
-    language_code(app.global::<Gate>().get_language()) == "de"
+    app.global::<Gate>().get_spoken() == "de"
 }
 
 /// Whether `page` of the open workspace is on screen; only that one is read again.
@@ -260,7 +261,7 @@ fn save_prefs(state: &State) {
 fn language_code(choice: i32) -> &'static str {
     let system = || {
         // shortcut: reads only the Unix variables, so switching back to "System" on Windows and macOS gives
-        // English until the next start; ask the OS once there is an approved way to.
+        // English, texts and numbers alike, until the next start; ask the OS once there is an approved way to.
         ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
     };
     match choice {
@@ -328,7 +329,8 @@ fn in_background<T: Send + 'static>(
     app.global::<Gate>().set_busy(true);
     clear_failure(app);
     let (shared, weak) = (Arc::clone(shared), app.as_weak());
-    std::thread::spawn(move || {
+    let (state, waits) = (Arc::clone(&shared), closing.is_some());
+    let thread = std::thread::spawn(move || {
         if let Some(closing) = closing {
             let _ = closing.join();
         }
@@ -338,6 +340,10 @@ fn in_background<T: Send + 'static>(
             done(shared, app, result);
         });
     });
+    // Quitting still waits for the workspace that is closing, through the thread that took it over.
+    if waits {
+        lock(&state).closing = Some(thread);
+    }
 }
 
 fn open(shared: &Shared, app: &App, path: PathBuf) {
@@ -604,14 +610,19 @@ fn pick_folder(shared: &Shared, app: &App, then: impl FnOnce(&Shared, &App, Path
 
 /// Opens a file with the system's program, from a private folder that is deleted on closing and
 /// exit. `name` must be ours: it goes on a command line.
-fn open_private(state: &mut State, name: &str, bytes: &[u8]) -> std::io::Result<()> {
-    if state.view_dir.is_none() {
+fn open_private(app: &App, state: &mut State, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+    // Also again when the system cleared its temporary files under us.
+    if state.view_dir.as_ref().is_none_or(|d| !d.path().is_dir()) {
         state.view_dir = Some(crate::viewer::ViewDir::new()?);
     }
     let Some(dir) = &state.view_dir else { return Err(std::io::ErrorKind::NotFound.into()) };
     let file = dir.path().join(name);
     files::write_private(&file, bytes)?;
-    files::open_in_system(&file)
+    let weak = app.as_weak();
+    files::open_in_system(&file, move || {
+        // A failed post means the app is shutting down.
+        let _ = weak.upgrade_in_event_loop(|app| detail::toast(&app, ToastKind::NoProgram, 0, false, ""));
+    })
 }
 
 /// The running shell; [`Shell::shutdown`] after the event loop ends.
@@ -628,7 +639,11 @@ impl Shell {
         gate.set_language(prefs.language);
         gate.set_theme(prefs.theme);
         // The language is only passed so the text is formatted again when it changes.
-        gate.on_number(|n, language| format::count(usize::try_from(n).unwrap_or(0), language_code(language) == "de").into());
+        let weak = app.as_weak();
+        gate.on_number(move |n, _| {
+            let german = weak.upgrade().is_some_and(|app| german(&app));
+            format::count(usize::try_from(n).unwrap_or(0), german).into()
+        });
         app.invoke_set_scheme(prefs.theme);
         if prefs.language != 0 {
             select_language(prefs.language);
@@ -701,7 +716,11 @@ fn wire(shared: &Shared, app: &App) {
         app.global::<Gate>().set_folder(folder.display().to_string().into());
         lock(shared).folder = folder;
     }));
-    gate.on_target(|folder, name| Path::new(folder.as_str()).join(name.trim()).display().to_string().into());
+    // Empty for a blank name: the pages keep their button off.
+    gate.on_target(|folder, name| match name.trim() {
+        "" => SharedString::default(),
+        name => Path::new(folder.as_str()).join(name).display().to_string().into(),
+    });
     on!(on_create, |shared, app, name| create(shared, &app, &name));
     on!(on_go_back_to_version, |shared, app| {
         enter(shared, &app, Screen::Damaged, |workspace| wf::restore_version(workspace, None));

@@ -48,9 +48,19 @@ fn currency(accounts: &[(Account, i64)], card: &wf::Card) -> Currency {
     own.or_else(|| all.first().copied()).unwrap_or(Currency::EUR)
 }
 
-/// What the card counts; `accounts` are those [`offered`] to it.
+/// What the card counts. A balance leaves archived accounts out; income and expenses keep what they had.
 fn filter(card: &wf::Card, accounts: &[(Account, i64)], from: Date) -> wf::ListFilter {
-    let (accounts, only) = if card.by_category { (Vec::new(), card.picked.clone()) } else { (board::counted(card, accounts), Vec::new()) };
+    let (accounts, only) = if card.by_category {
+        (Vec::new(), card.picked.clone())
+    } else {
+        // Whether anything is left out is a question of the card's own currency.
+        let offered = offered(accounts, card);
+        let left_out = !board::counted(card, &offered).is_empty();
+        let from = if card.shows == BALANCE { &offered } else { accounts };
+        let counted = from.iter().map(|(a, _)| a.id).filter(|id| !left_out || !card.accounts_off.contains(id));
+        // None asks for every account, archived ones with their history.
+        (if left_out || card.shows == BALANCE { counted.collect() } else { Vec::new() }, Vec::new())
+    };
     wf::ListFilter { from: Some(from), accounts, only, ..wf::ListFilter::default() }
 }
 
@@ -64,7 +74,8 @@ pub fn load(
     first: Date,
 ) -> wf::Result<Sums> {
     // Without a category there is nothing to count, not everything.
-    if card.by_category && card.picked.is_empty() {
+    // Nor for a balance with only archived accounts left, where no account would ask for all.
+    if (card.by_category && card.picked.is_empty()) || (card.shows == BALANCE && offered(accounts, card).is_empty()) {
         return Ok(Sums::default());
     }
     let days = days_of(workspace, read, filter(card, accounts, first))?;
@@ -117,16 +128,27 @@ pub fn view(d: &Data, card: &wf::Card, sums: &Sums, period: Period, german: bool
     let buckets = period.buckets(d.today);
     let counted = board::counted(card, &offered(&d.accounts, card));
     let counts = |a: &Account| a.currency == c && (counted.is_empty() || counted.contains(&a.id));
-    let mut out =
-        OverviewCustom { shows: card.shows.into(), style: card.style.into(), period: period.index(), ..OverviewCustom::default() };
+    let mut out = OverviewCustom {
+        card: card.card.into(),
+        shows: card.shows.into(),
+        style: card.style.into(),
+        period: period.index(),
+        ..OverviewCustom::default()
+    };
     let money = |v: i64| format::money(v, c, german);
     if card.shows == BALANCE {
-        let held: Vec<&(Account, i64)> = d.accounts.iter().filter(|(a, _)| counts(a)).collect();
+        // What is there now: an archived account is out, as it is of the net worth.
+        let held: Vec<&(Account, i64)> = d.accounts.iter().filter(|(a, _)| !a.archived && counts(a)).collect();
         let now = held.iter().fold(0i64, |s, (_, b)| s.saturating_add(*b));
         let (amount, change, series) = standing(&sums.days, c, now, start, end, d.today);
-        out.amount = format::balance(amount, c, german).into();
-        out.change = money(change).into();
-        out.change_tone = tone(change);
+        // A ring shows where the money is today, so its figure is today's too.
+        if card.style == RING {
+            out.amount = format::balance(now, c, german).into();
+        } else {
+            out.amount = format::balance(amount, c, german).into();
+            out.change = money(change).into();
+            out.change_tone = tone(change);
+        }
         if card.style == LINE {
             out.plot = worth_plot(&series, start, c, german);
         } else if card.style == BARS {
@@ -216,11 +238,12 @@ mod tests {
         let giro = Account::new("Giro", AccountKind::Checking, Currency::EUR, 0).unwrap();
         let cash = Account::new("Cash", AccountKind::Cash, Currency::EUR, 0).unwrap();
         let food = Category::new("Food", None, None).unwrap();
+        let old = Account { archived: true, ..Account::new("Old", AccountKind::Cash, Currency::EUR, 0).unwrap() };
         let d = Data {
             today,
             period: Period::ThisMonth,
             cards: Vec::new(),
-            accounts: vec![(giro.clone(), 2_500), (cash.clone(), 700)],
+            accounts: vec![(giro.clone(), 2_500), (cash.clone(), 700), (old, 5_000)],
             worth: Vec::new(),
             net: None,
             now: None,
@@ -262,9 +285,17 @@ mod tests {
         assert_eq!((ring.total.as_str(), ring.rows.row_count()), ("10.00 €", 1));
         // The balance as a ring shows where the money is.
         assert_eq!(of(&card(BALANCE, RING)).spending.rows.row_count(), 2);
+        // For a past period too its figure is what the ring holds, today's.
+        let past = view(&d, &card(BALANCE, RING), &sums, Period::LastYear, false);
+        assert_eq!((past.amount.as_str(), past.spending.total.as_str(), past.change.as_str()), ("32.00 €", "32.00 €", ""));
         // Every account of the currency left out, as after a change of currency: all count.
         let none = wf::Card { accounts_off: vec![giro.id, cash.id], ..card(BALANCE, 0) };
         assert_eq!(of(&none).amount.as_str(), "32.00 €");
+        // Income and expenses too, also with an account of another currency beside them.
+        let dollar = Account::new("Dollar", AccountKind::Cash, "USD".parse().unwrap(), 0).unwrap();
+        let both = [(giro.clone(), 0), (dollar.clone(), 0)];
+        let asked = wf::Card { accounts_off: vec![giro.id], ..card(2, 0) };
+        assert!(filter(&asked, &both, today).accounts.is_empty(), "all of them count");
         assert!(!valid(&wf::Card { name: " ".into(), ..card(2, 0) }) && !valid(&wf::Card { by_category: true, ..card(2, 0) }));
     }
 }

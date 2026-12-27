@@ -9,6 +9,7 @@ use super::chart::model;
 use super::german;
 use super::showing;
 use super::with_picked;
+use std::collections::HashSet;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -86,6 +87,10 @@ impl Kept {
         self.profiles.get(i).map(|(b, _)| (b.id, b.name.clone()))
     }
 
+    pub(super) fn profile(&self, id: Uuid) -> Option<&BankProfile> {
+        self.profiles.iter().map(|(b, _)| b).find(|b| b.id == id)
+    }
+
     pub(super) fn profile_with_rules(&self, i: usize) -> Option<(BankProfile, Vec<ImportRule>)> {
         self.profiles.get(i).cloned()
     }
@@ -108,8 +113,8 @@ impl Kept {
     }
 
     /// Takes the file; the account whose number it names is picked.
-    fn take(&mut self, name: String, bytes: Vec<u8>) {
-        self.detected = wf::account_in_file(&bytes, self.accounts.iter().map(|(a, _)| a));
+    fn take(&mut self, name: String, bytes: Vec<u8>, detected: Option<Uuid>) {
+        self.detected = detected;
         self.account = self.detected.or(self.account);
         self.file = Some((name, Arc::new(bytes)));
         self.files += 1;
@@ -396,20 +401,28 @@ pub(super) fn read_statement(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
 
 /// Reads a picked file into the wizard.
 pub(super) fn take_file(shared: &Shared, app: &App, path: PathBuf) {
+    // A second file dialog that answers late: what is under review belongs to the first file.
+    if app.global::<Importer>().get_step() != ImportStep::File {
+        return;
+    }
     let name = super::name_of(&path);
     app.global::<Importer>().set_busy(true);
     detail::run(
         shared,
         app,
-        move |_| Ok(read_statement(&path)?),
+        move |workspace| {
+            let accounts = wf::account_balances(workspace)?;
+            // Searching a large file for an account number takes a while: not on the UI thread.
+            Ok(read_statement(&path)?.map(|bytes| (wf::account_in_file(&bytes, accounts.iter().map(|(a, _)| a)), bytes)))
+        },
         move |shared, app, outcome| {
             let ui = app.global::<Importer>();
             ui.set_busy(false);
             ui.set_failure(ImportFailure::None);
             match outcome {
-                Ok(Some(bytes)) => {
+                Ok(Some((detected, bytes))) => {
                     let mut state = lock(shared);
-                    state.import.take(name, bytes);
+                    state.import.take(name, bytes, detected);
                     publish(&state, app);
                     drop(state);
                     count_rows(shared, app);
@@ -515,18 +528,32 @@ fn unassigned(row: &ImportRow) -> bool {
 }
 
 /// The rows under review that say nothing yet take what a new rule says.
-fn apply_to_review(shared: &Shared, app: &App, rule: &ImportRule) {
-    let rows = lock(shared).import.preview.as_ref().map(|p| p.rows.clone()).unwrap_or_default();
-    for (i, _) in rows.iter().enumerate().filter(|(_, row)| unassigned(row) && wf::rule_matches(rule, row)) {
-        change(shared, app, i32::try_from(i).unwrap_or(-1), |_, row| {
-            (row.category_id, row.transfer_account_id) = (rule.category_id, rule.transfer_account_id);
-        });
+fn apply_to_review(shared: &Shared, app: &App, rule: &ImportRule, lines: &HashSet<usize>) {
+    let german = german(app);
+    let mut state = lock(shared);
+    let kept = &mut state.import;
+    let Some(preview) = &mut kept.preview else { return };
+    let mut taken = Vec::new();
+    for (i, row) in preview.rows.iter_mut().enumerate().filter(|(_, row)| unassigned(row) && lines.contains(&row.line)) {
+        (row.category_id, row.transfer_account_id) = (rule.category_id, rule.transfer_account_id);
+        taken.push(i);
     }
+    // One pass over what is shown, however many rows the rule takes.
+    let rows = app.global::<Importer>().get_rows();
+    for (at, shown) in rows.iter().enumerate() {
+        let Ok(i) = usize::try_from(shown.index) else { continue };
+        if taken.binary_search(&i).is_ok()
+            && let Some(row) = kept.preview.as_ref().and_then(|p| p.rows.get(i))
+        {
+            rows.set_row_data(at, review_row(kept, i, row, german));
+        }
+    }
+    publish_sums(kept, app);
 }
 
 /// A rule for rows like this one, added to the profile's own: on the payee, else on the description.
 fn rule_from(shared: &Shared, app: &App, index: i32) {
-    let (profile, rule) = {
+    let (profile, row, bytes) = {
         let kept = &lock(shared).import;
         let row = usize::try_from(index).ok().and_then(|i| kept.preview.as_ref()?.rows.get(i));
         let (Some(row), Some(profile)) = (row, kept.profile) else { return };
@@ -534,24 +561,9 @@ fn rule_from(shared: &Shared, app: &App, index: i32) {
         if unassigned(row) {
             return;
         }
-        let (field, pattern) = match &row.counterparty {
-            Some(c) => (RuleField::Counterparty, c.clone()),
-            None => (RuleField::Description, row.description.clone()),
-        };
-        let pattern = stem(&pattern).to_owned();
-        if pattern.trim().is_empty() {
-            return;
-        }
-        let rule = ImportRule {
-            field,
-            pattern,
-            category_id: row.category_id,
-            transfer_account_id: row.transfer_account_id,
-            ..profiles::new_rule(Some(profile))
-        };
-        (profile, rule)
+        let Some(bytes) = kept.file_bytes() else { return };
+        (profile, row.clone(), bytes)
     };
-    let (pattern, applied) = (rule.pattern.clone(), rule.clone());
     detail::run(
         shared,
         app,
@@ -559,15 +571,38 @@ fn rule_from(shared: &Shared, app: &App, index: i32) {
             // Read here, so nothing saved meanwhile is lost.
             let (found, mut rules) =
                 wf::bank_profiles(v)?.into_iter().find(|(b, _)| b.id == profile).ok_or(wf::Error::NotFound(profile))?;
-            rules.push(rule);
-            wf::save_bank_profile(v, found, rules)
+            // As the file has it: a rule under review may have replaced the text, which no rule would find again.
+            let raw = wf::sample_rows(&bytes, &found, &[], usize::MAX)?.0;
+            let own = raw.iter().find(|r| r.line == row.line).unwrap_or(&row);
+            let (field, pattern) = match &own.counterparty {
+                Some(c) => (RuleField::Counterparty, c),
+                None => (RuleField::Description, &own.description),
+            };
+            let pattern = stem(pattern).to_owned();
+            if pattern.trim().is_empty() {
+                return Ok(None);
+            }
+            let rule = ImportRule {
+                field,
+                pattern,
+                category_id: row.category_id,
+                transfer_account_id: row.transfer_account_id,
+                ..profiles::new_rule(Some(profile))
+            };
+            // The lines it decides, and its place: before the first one that would take the row from it.
+            let lines: HashSet<usize> = raw.iter().filter(|r| wf::rule_matches(&rule, r)).map(|r| r.line).collect();
+            let at = rules.iter().position(|r| wf::rule_matches(r, own)).unwrap_or(rules.len());
+            rules.insert(at, rule.clone());
+            wf::save_bank_profile(v, found, rules)?;
+            Ok(Some((rule, lines)))
         },
-        move |shared, app, outcome| match outcome {
-            Ok(_) => {
-                detail::toast(app, ToastKind::RuleAdded, 0, false, &pattern);
-                apply_to_review(shared, app, &applied);
+        |shared, app, outcome| match outcome {
+            Ok(Some((rule, lines))) => {
+                detail::toast(app, ToastKind::RuleAdded, 0, false, &rule.pattern);
+                apply_to_review(shared, app, &rule, &lines);
                 reload(shared, app);
             }
+            Ok(None) => {}
             Err(e) => detail::failed(app, &e),
         },
     );
@@ -656,16 +691,22 @@ fn roll_back(shared: &Shared, app: &App) {
             // Its transactions are gone: nothing may still point at them, and a review under way
             // marked its duplicates against them.
             detail::forget(shared, app);
-            if ui.get_step() == ImportStep::Review {
-                lock(shared).import.preview = None;
-                ui.set_rows(ModelRc::default());
-                step(app, ImportStep::Profile);
-            }
+            drop_review(shared, app);
             ui.set_failure(ImportFailure::None);
             detail::toast(app, ToastKind::ImportRolledBack, 0, false, "");
             main_window::changed(shared, app);
         },
     );
+}
+
+/// Throws away the rows under review, which no longer are what reading the file again would give.
+pub(super) fn drop_review(shared: &Shared, app: &App) {
+    let ui = app.global::<Importer>();
+    if ui.get_step() == ImportStep::Review {
+        lock(shared).import.preview = None;
+        ui.set_rows(ModelRc::default());
+        step(app, ImportStep::Profile);
+    }
 }
 
 /// The transactions of one import, in the transaction list.

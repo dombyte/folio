@@ -66,7 +66,13 @@ pub fn file() -> Option<PathBuf> {
 impl Prefs {
     /// A missing or unreadable file gives the defaults. Workspaces that are gone are left out of the list.
     pub fn load(file: &Path) -> Self {
-        let mut prefs: Self = std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
+        let mut prefs: Self = std::fs::read(file)
+            .ok()
+            .and_then(|b| {
+                // One that cannot be understood is kept beside: the next save would replace it.
+                serde_json::from_slice(&b).inspect_err(|_| drop(std::fs::rename(file, file.with_extension("bad")))).ok()
+            })
+            .unwrap_or_default();
         // One whose parent folder is missing too may be on a drive that is not plugged in.
         prefs.recent.retain(|r| r.path.join("folio.db").exists() || !r.path.parent().is_some_and(Path::exists));
         // Edited by hand: the date controls and the written dates must agree.
@@ -83,6 +89,10 @@ impl Prefs {
     }
 
     pub fn remember(&mut self, path: &Path) {
+        // JSON holds text only, and one such path would keep everything else from being saved.
+        if path.to_str().is_none() {
+            return;
+        }
         let (rates_checked, rates_tried) = self.recent.iter().find(|r| r.path == path).map_or((0, 0), |r| (r.rates_checked, r.rates_tried));
         self.forget(path);
         self.recent.insert(0, Recent { path: path.to_owned(), used: now(), rates_checked, rates_tried });
@@ -116,5 +126,15 @@ mod tests {
         let back = Prefs::load(&file);
         assert_eq!((back.theme, back.language), (2, 1));
         assert_eq!(back.recent.iter().map(|r| &r.path).collect::<Vec<_>>(), [&workspace, &away]);
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStrExt;
+            prefs.remember(Path::new(std::ffi::OsStr::from_bytes(b"/tmp/\xff")));
+            prefs.save(&file).unwrap();
+        }
+        std::fs::write(&file, "{").unwrap();
+        assert_eq!(Prefs::load(&file), Prefs::default());
+        assert_eq!(std::fs::read(file.with_extension("bad")).unwrap(), b"{");
     }
 }

@@ -77,14 +77,22 @@ pub fn edit_valued_account<U: UnitOfWork>(
     }
     let yearly_rate_bp = yearly_rate(kind, rate_bp)?;
     let value = first.map(|f| Valuation::new(id, f.date, f.cents)).transpose()?;
+    let moved = first.and_then(|f| f.moved_from.filter(|old| *old != f.date).map(|old| (old, f.date)));
     uow.transaction(|tx| {
         let account = account_of(tx, id)?;
+        // Moving onto another value would replace it without a word.
+        if let Some((_, to)) = moved
+            && tx.valuations()?.iter().any(|v| v.account_id == id && v.date == to)
+        {
+            return Err(DomainError::ValueTaken.into());
+        }
         // A money account that becomes one of these keeps what was paid into it; only the value is new.
-        let opened = first.filter(|_| account.kind.is_valued()).map(|f| f.cents);
+        let follows = account.kind.is_valued() && opening_value(tx, &account)?.is_some();
+        let opened = first.filter(|_| follows).map(|f| f.cents);
         let opening_balance_cents = opened.unwrap_or(account.opening_balance_cents);
         tx.update_account(&Account { name: name.to_owned(), kind, opening_balance_cents, number: None, yearly_rate_bp, ..account })?;
         if let Some(value) = &value {
-            if let Some(old) = first.and_then(|f| f.moved_from).filter(|old| *old != value.date) {
+            if let Some((old, _)) = moved {
                 tx.delete_valuation(id, old)?;
             }
             tx.save_valuation(value)?;
@@ -93,20 +101,47 @@ pub fn edit_valued_account<U: UnitOfWork>(
     })
 }
 
+/// The first value of an account while it still is what the account opened with: correcting it moves the
+/// opening balance too, so that a corrected figure does not show up as a gain.
+// shortcut: told apart by equal amounts, so a turned account without transactions looks the same; store a mark
+// with the account if that comes up.
+fn opening_value(tx: &mut impl Ledger, account: &Account) -> Result<Option<Valuation>> {
+    let first = tx.valuations()?.into_iter().filter(|v| v.account_id == account.id).min_by_key(|v| v.date);
+    Ok(first.filter(|f| f.value_cents == account.opening_balance_cents))
+}
+
+/// What becomes of the opening balance when values are set.
+pub(crate) enum Opening {
+    /// A change by hand: it follows the value the account opened with where that is overwritten or moved.
+    Follows,
+    /// Taking such a change back: this balance, or none to leave it.
+    PutBack(Option<i64>),
+}
+
 /// Sets what an investment or asset was worth on each day, one after the other; none removes that value.
-/// Returns the command that puts back what was there. Where the value the account opened with is overwritten or
-/// moved, the opening balance follows, so that a corrected figure does not show up as a gain.
-pub(crate) fn set_values<U: UnitOfWork>(uow: &mut U, account_id: Uuid, set: &[(Date, Option<i64>)]) -> Result<Command> {
+/// Returns the command that puts back what was there.
+pub(crate) fn set_values<U: UnitOfWork>(uow: &mut U, account_id: Uuid, set: &[(Date, Option<i64>)], opening: Opening) -> Result<Command> {
     uow.transaction(|tx| {
         let account = account_of(tx, account_id)?;
         if !account.kind.is_valued() {
             return Err(DomainError::NotValued.into());
         }
-        let first = tx.valuations()?.into_iter().filter(|v| v.account_id == account_id).min_by_key(|v| v.date);
-        if let Some(first) = first.filter(|f| f.value_cents == account.opening_balance_cents)
-            && let Some(&(_, at_first)) = set.iter().find(|s| s.0 == first.date)
-            && let Some(cents) = at_first.or_else(|| set.iter().find_map(|s| s.1))
-        {
+        // A value moved to another day must not replace the one there. Taking it back may.
+        if matches!(opening, Opening::Follows) && set.len() > 1 && set.iter().any(|s| s.1.is_none()) {
+            let held: Vec<Date> = tx.valuations()?.into_iter().filter(|v| v.account_id == account_id).map(|v| v.date).collect();
+            if set.iter().any(|s| s.1.is_some() && held.contains(&s.0)) {
+                return Err(DomainError::ValueTaken.into());
+            }
+        }
+        let opening = match opening {
+            Opening::PutBack(cents) => cents,
+            Opening::Follows => opening_value(tx, &account)?.and_then(|first| {
+                let &(_, at_first) = set.iter().find(|s| s.0 == first.date)?;
+                at_first.or_else(|| set.iter().find_map(|s| s.1))
+            }),
+        };
+        let opened_with = opening.filter(|c| *c != account.opening_balance_cents).map(|_| account.opening_balance_cents);
+        if let Some(cents) = opening {
             tx.update_account(&Account { opening_balance_cents: cents, ..account })?;
         }
         let mut before = Vec::with_capacity(set.len());
@@ -119,7 +154,7 @@ pub(crate) fn set_values<U: UnitOfWork>(uow: &mut U, account_id: Uuid, set: &[(D
             before.push((date, old.map(|v| v.value_cents)));
         }
         before.reverse();
-        Ok(Command::Values { account_id, set: before })
+        Ok(Command::Revalue { account_id, set: before, opening: opened_with })
     })
 }
 
@@ -384,7 +419,7 @@ mod tests {
         let mut m = Mem::default();
         let (first, later, moved) = (date!(2026 - 01 - 01), date!(2026 - 05 - 01), date!(2026 - 02 - 01));
         let car = create_valued_account(&mut m, "Car", AccountKind::Asset, Currency::EUR, 9_000, first, None).unwrap();
-        set_values(&mut m, car, &[(later, Some(7_000))]).unwrap();
+        set_values(&mut m, car, &[(later, Some(7_000))], Opening::Follows).unwrap();
         let days = |m: &mut Mem| valuations(m, car).unwrap().iter().map(|v| (v.date, v.value_cents)).collect::<Vec<_>>();
         edit_valued_account(&mut m, car, "Auto", AccountKind::Asset, Some(-100), None).unwrap();
         assert_eq!(days(&mut m), [(first, 9_000), (later, 7_000)]);
@@ -403,10 +438,34 @@ mod tests {
         edit_valued_account(&mut m, savings, "Fund", AccountKind::Investment, None, Some(value)).unwrap();
         assert_eq!(account_values(&mut m, later).unwrap()[0].balance, 1_000);
         let days = |m: &mut Mem| valuations(m, savings).unwrap().iter().map(|v| (v.date, v.value_cents)).collect::<Vec<_>>();
-        let undo = set_values(&mut m, savings, &[(first, None), (later, Some(7_000))]).unwrap();
+        let undo = set_values(&mut m, savings, &[(first, None), (later, Some(7_000))], Opening::Follows).unwrap();
         assert_eq!(days(&mut m), [(later, 7_000)]);
         undo.run(&mut m).unwrap();
         assert_eq!(days(&mut m), [(first, 6_000)]);
+    }
+
+    #[test]
+    fn what_was_paid_into_a_turned_account_and_other_values_stay() {
+        let mut m = Mem::default();
+        let (first, later) = (date!(2026 - 01 - 01), date!(2026 - 05 - 01));
+        let savings = create_account(&mut m, "Old", AccountKind::Savings, Currency::EUR, 1_000, None).unwrap();
+        let edit = |m: &mut Mem, cents, date, moved_from| {
+            let value = FirstValue { cents, date, moved_from };
+            edit_valued_account(m, savings, "Fund", AccountKind::Investment, None, Some(value))
+        };
+        edit(&mut m, 6_000, first, None).unwrap();
+        edit(&mut m, 6_600, first, Some(first)).unwrap();
+        assert_eq!(m.accounts[0].opening_balance_cents, 1_000, "a corrected value is not what was paid in");
+        set_values(&mut m, savings, &[(later, Some(7_000))], Opening::Follows).unwrap();
+        assert_matches!(edit(&mut m, 6_600, later, Some(first)), Err(Error::Domain(DomainError::ValueTaken)));
+        assert_eq!(valuations(&mut m, savings).unwrap().len(), 2);
+        // Nor from the list of values.
+        let onto = [(first, None), (later, Some(6_600))];
+        assert_matches!(set_values(&mut m, savings, &onto, Opening::Follows), Err(Error::Domain(DomainError::ValueTaken)));
+        // A value that happens to equal the opening balance does not turn into it when taken back.
+        let undo = Command::Values { account_id: savings, set: vec![(first, Some(1_000))] }.run(&mut m).unwrap();
+        undo.run(&mut m).unwrap();
+        assert_eq!(m.accounts[0].opening_balance_cents, 1_000);
     }
 
     #[test]
@@ -415,16 +474,16 @@ mod tests {
         let (first, moved) = (date!(2026 - 01 - 01), date!(2026 - 02 - 01));
         let fund = create_valued_account(&mut m, "Fund", AccountKind::Investment, Currency::EUR, 100_000, first, None).unwrap();
         let opening = |m: &Mem| m.accounts[0].opening_balance_cents;
-        let undo = set_values(&mut m, fund, &[(first, Some(10_000))]).unwrap();
+        let undo = set_values(&mut m, fund, &[(first, Some(10_000))], Opening::Follows).unwrap();
         assert_eq!(opening(&m), 10_000);
         let redo = undo.run(&mut m).unwrap();
         assert_eq!(opening(&m), 100_000);
         redo.run(&mut m).unwrap();
-        let undo = set_values(&mut m, fund, &[(first, None), (moved, Some(9_000))]).unwrap();
+        let undo = set_values(&mut m, fund, &[(first, None), (moved, Some(9_000))], Opening::Follows).unwrap();
         assert_eq!(opening(&m), 9_000, "moved to another day");
         undo.run(&mut m).unwrap();
         assert_eq!(opening(&m), 10_000);
-        set_values(&mut m, fund, &[(moved, Some(12_000))]).unwrap();
+        set_values(&mut m, fund, &[(moved, Some(12_000))], Opening::Follows).unwrap();
         assert_eq!(opening(&m), 10_000, "a later value is a change in value");
     }
 
@@ -452,7 +511,7 @@ mod tests {
         let side = |m: &mut Mem, today| net_worth(m, now, now, None, &[], today).unwrap().days[0].assets;
         assert_eq!((side(&mut m, false), side(&mut m, true)), (500, 600), "dated ahead counts in today's figure only");
         let fund = m.accounts[1].id;
-        set_values(&mut m, fund, &[(now, Some(800))]).unwrap();
+        set_values(&mut m, fund, &[(now, Some(800))], Opening::Follows).unwrap();
         let total = |m: &mut Mem| net_worth(m, now, now, None, &[], true).unwrap().days[0].assets;
         let row = account_values(&mut m, now).unwrap().iter().find(|w| w.account.kind.is_valued()).unwrap().value;
         assert_eq!((total(&mut m), row), (900, 900), "also on top of a value of the same day");

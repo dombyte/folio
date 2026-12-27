@@ -128,6 +128,18 @@ fn import_hash_is_not_unique() {
 }
 
 #[test]
+fn a_typed_rate_beats_a_downloaded_one() {
+    use folio_core::ports::RateRepository;
+    let (_dir, layout) = setup();
+    let mut db = Db::create(&layout).unwrap();
+    let rate = |per_eur, by_hand| folio_core::Rate { currency: "USD".parse().unwrap(), date: date!(2026 - 11 - 23), per_eur, by_hand };
+    for (saved, kept) in [(rate(1, false), 1), (rate(2, false), 2), (rate(3, true), 3), (rate(4, false), 3), (rate(5, true), 5)] {
+        db.transaction(|tx| tx.save_rate(&saved)).unwrap();
+        assert_eq!(db.transaction(|tx| tx.rates()).unwrap()[0].per_eur, kept);
+    }
+}
+
+#[test]
 fn failed_transaction_rolls_back() {
     let (_dir, layout) = setup();
     let mut db = Db::create(&layout).unwrap();
@@ -253,6 +265,32 @@ fn a_blob_is_stored_once_and_checked_against_its_name() {
 }
 
 #[test]
+fn a_damaged_blob_stays_out_of_the_backup_until_it_is_good_again() {
+    let (tmp, layout) = setup();
+    let mut db = Db::create(&layout).unwrap();
+    let (_, entry) = seed(&mut db);
+    let name = blob::put(&layout, b"%PDF").unwrap();
+    let attachment = Attachment {
+        id: Uuid::now_v7(),
+        entry_id: entry.id,
+        file_name: "a.pdf".into(),
+        mime: "application/pdf".into(),
+        size: 4,
+        blob: name.clone(),
+    };
+    db.transaction(|tx| tx.insert_attachment(&attachment)).unwrap();
+    let file = blob::path(&layout, &name).unwrap();
+    let folder = tmp.path().join("usb");
+    fs::create_dir(&folder).unwrap();
+    fs::write(&file, b"torn").unwrap();
+    db.back_up(&layout, &folder, Reason::Manual, 3).unwrap();
+    assert!(!blob::exists(&Layout::new(&folder), &name));
+    blob::put(&layout, b"%PDF").unwrap();
+    db.back_up(&layout, &folder, Reason::Manual, 3).unwrap();
+    assert_eq!(blob::get(&Layout::new(&folder), &name).unwrap(), b"%PDF");
+}
+
+#[test]
 fn a_blob_goes_when_neither_the_database_nor_a_version_names_it() {
     let (_dir, layout) = setup();
     let mut db = Db::create(&layout).unwrap();
@@ -334,6 +372,25 @@ fn versions_only_after_changes() {
     let reasons: Vec<Reason> = version::versions(&layout).unwrap().iter().map(|v| v.reason).collect();
     assert_eq!(reasons, [Reason::Import, Reason::Auto], "newest first");
     assert!(version::versions(&layout).unwrap()[0].created.elapsed().unwrap() < std::time::Duration::from_secs(60));
+}
+
+#[cfg(unix)]
+#[test]
+fn a_version_is_read_and_restored_from_read_only_media() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_dir, layout) = setup();
+    let mut db = Db::create(&layout).unwrap();
+    seed(&mut db);
+    let version = db.save_version_unrotated(&layout, Reason::Auto).unwrap();
+    drop(db);
+    let mode = |path: &std::path::Path, mode| fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    mode(&version, 0o400);
+    mode(&layout.versions(), 0o500);
+    let verified = version::verify_version(&version);
+    version::restore(&layout, &version, false).unwrap();
+    mode(&layout.versions(), 0o700);
+    verified.unwrap();
+    assert_eq!(fs::metadata(layout.db()).unwrap().permissions().mode() & 0o777, 0o600);
 }
 
 #[test]

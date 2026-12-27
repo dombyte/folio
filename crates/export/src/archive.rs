@@ -385,6 +385,9 @@ pub fn check<R: Read + Seek>(reader: R, max_attachment: u64) -> Result<Checked<R
         return Err(Error::Damaged);
     }
     let manifest: Manifest = serde_json::from_slice(&read_entry(&mut archive, MANIFEST, MAX_MANIFEST)?).map_err(Error::Json)?;
+    if manifest.format == FORMAT && manifest.version > VERSION {
+        return Err(Error::TooNew);
+    }
     if manifest.format != FORMAT || ![WITHOUT_VALUES, VERSION].contains(&manifest.version) {
         return Err(Error::Damaged);
     }
@@ -532,6 +535,22 @@ mod tests {
         let checked = check(old.finish().unwrap(), 1 << 20).unwrap();
         assert_eq!((checked.data.accounts, checked.data.entries), (data.accounts, data.entries));
         assert!(checked.data.valuations.is_empty() && checked.data.rates.is_empty());
+    }
+
+    #[test]
+    fn a_newer_export_says_so() {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let manifest = Manifest {
+            format: FORMAT.into(),
+            version: VERSION + 1,
+            created_at: String::new(),
+            schema_version: 0,
+            missing_attachments: Default::default(),
+            files: Vec::new(),
+        };
+        zip.start_file(MANIFEST, zip::write::SimpleFileOptions::default()).unwrap();
+        zip.write_all(&serde_json::to_vec(&manifest).unwrap()).unwrap();
+        assert!(matches!(check(zip.finish().unwrap(), 1 << 20), Err(Error::TooNew)));
     }
 
     #[test]

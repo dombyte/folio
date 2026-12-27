@@ -35,11 +35,19 @@ const OPENER: &str = if cfg!(test) {
 };
 
 /// Opens `path` with the system's program for it. The name must be ours: it goes on a command line.
-pub fn open_in_system(path: &Path) -> std::io::Result<()> {
-    let mut command = std::process::Command::new(OPENER);
-    let mut child = command.arg(path).spawn()?;
-    // Reaps the launcher so it leaves no zombie behind.
-    std::thread::spawn(move || child.wait());
+/// `refused` runs, on another thread, if the system says it could not.
+pub fn open_in_system(path: &Path, refused: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+    launch(OPENER, path, refused)
+}
+
+fn launch(opener: &str, path: &Path, refused: impl FnOnce() + Send + 'static) -> std::io::Result<()> {
+    let mut child = std::process::Command::new(opener).arg(path).spawn()?;
+    // Also reaps the launcher, so it leaves no zombie behind. `explorer` ends with 1 even when it worked.
+    std::thread::spawn(move || {
+        if child.wait().is_ok_and(|status| !status.success()) && !cfg!(windows) {
+            refused();
+        }
+    });
     Ok(())
 }
 
@@ -89,6 +97,14 @@ pub fn list_pdf(words: &ListWords, rows: &[(Posting, String, String)], german: b
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_system_without_a_program_for_the_file_is_heard() {
+        let (tell, told) = std::sync::mpsc::channel();
+        launch("false", Path::new("x.pdf"), move || tell.send(()).unwrap()).unwrap();
+        told.recv_timeout(std::time::Duration::from_secs(10)).unwrap();
+    }
 
     #[test]
     fn the_printed_list_is_a_pdf() {

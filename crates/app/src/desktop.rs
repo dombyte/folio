@@ -4,6 +4,7 @@
 //! Optional app-menu integration for the AppImage. Wayland takes the window icon only from
 //! the `.desktop` file named like the app id ("folio"); winit 0.30 cannot set it on the window.
 //! Installing copies the running AppImage to a fixed place, so the download can be deleted.
+use std::ffi::OsString;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -17,7 +18,13 @@ pub fn appimage() -> Option<PathBuf> {
     if !cfg!(target_os = "linux") {
         return None;
     }
-    std::env::var_os("APPIMAGE").map(PathBuf::from)
+    own_image(std::env::var_os("APPIMAGE"), std::env::var_os("APPDIR"), std::env::current_exe().ok())
+}
+
+/// `image` only if `exe` runs from inside it: a program started by another AppImage inherits its variables.
+fn own_image(image: Option<OsString>, mounted: Option<OsString>, exe: Option<PathBuf>) -> Option<PathBuf> {
+    let mounted = PathBuf::from(mounted.filter(|d| !d.is_empty())?);
+    image.filter(|_| exe.is_some_and(|e| e.starts_with(mounted))).map(PathBuf::from)
 }
 
 /// `$XDG_DATA_HOME`, usually `~/.local/share`.
@@ -121,6 +128,16 @@ mod tests {
         assert!(!is_installed(&data) && !installed_copy(&data).exists());
         assert!(!data.join("icons/hicolor/scalable/apps/folio.svg").exists());
         uninstall(&data).unwrap();
+    }
+
+    #[test]
+    fn another_programs_appimage_is_not_folio() {
+        let var = |s: &str| Some(OsString::from(s));
+        let own = |dir, exe: &str| own_image(var("/x/Term.AppImage"), dir, Some(PathBuf::from(exe)));
+        assert_eq!(own(var("/tmp/.mount_a"), "/usr/bin/folio"), None);
+        assert_eq!(own(None, "/usr/bin/folio"), None);
+        assert_eq!(own(var(""), "/usr/bin/folio"), None);
+        assert_eq!(own(var("/tmp/.mount_a"), "/tmp/.mount_a/usr/bin/folio"), Some("/x/Term.AppImage".into()));
     }
 
     #[test]

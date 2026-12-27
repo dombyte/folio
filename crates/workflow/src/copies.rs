@@ -130,7 +130,7 @@ pub fn set_backup_mirror(workspace: &mut Workspace, dir: Option<&Path>) -> Resul
     // Made now and required from then on: an unmounted mount point is an empty folder, and a
     // backup into it would land on this computer's own disk.
     if let Some(d) = dir {
-        std::fs::create_dir_all(backup_folder(workspace, d)?)?;
+        std::fs::create_dir_all(backup_folder(workspace, d, true)?)?;
     }
     workspace.db.as_ref().ok_or(Error::Closed)?.set_setting(MIRROR_KEY, value.as_deref())?;
     Ok(value.map(PathBuf::from))
@@ -138,30 +138,31 @@ pub fn set_backup_mirror(workspace: &mut Workspace, dir: Option<&Path>) -> Resul
 
 /// This workspace's folder at the second location: `<workspace name>-<workspace id>`; makes the id on first use.
 /// A renamed workspace keeps the folder it had.
-fn backup_folder(workspace: &Workspace, mirror: &Path) -> Result<PathBuf> {
+fn backup_folder(workspace: &Workspace, mirror: &Path, chosen: bool) -> Result<PathBuf> {
     let db = workspace.db.as_ref().ok_or(Error::Closed)?;
     let home = workspace.root().canonicalize()?.to_string_lossy().into_owned();
     let before = db.setting(HOME_KEY)?;
     // The workspace it was copied from is still there, so the copy needs a folder of its own.
     let copied = before.as_ref().is_some_and(|b| *b != home && Path::new(b).join("folio.db").is_file());
-    if before.as_ref() != Some(&home) {
-        db.set_setting(HOME_KEY, Some(&home))?;
-    }
     let old = db.setting(ID_KEY)?;
-    let id = match old.clone().filter(|_| !copied) {
-        Some(id) => id,
-        None => {
-            // The last 32 bits of a UUIDv7 are random.
-            let id = uuid::Uuid::now_v7().simple().to_string()[24..].to_owned();
-            db.set_setting(ID_KEY, Some(&id))?;
-            id
-        }
-    };
+    // The last 32 bits of a UUIDv7 are random.
+    let id = old.clone().filter(|_| !copied).unwrap_or_else(|| uuid::Uuid::now_v7().simple().to_string()[24..].to_owned());
     let name = workspace.root().file_name().map_or_else(|| "folio".to_owned(), |n| n.to_string_lossy().into_owned());
     let named = mirror.join(format!("{name}-{id}"));
-    // A copy has a new id, so no folder yet. The original's one shows that the drive is there.
-    if copied && old.is_some_and(|old| folder_of(mirror, &old).is_some()) {
+    // A copy has a new id, so no folder yet. The original's one shows that the drive is there; without it
+    // nothing is stored, so that the next backup looks again.
+    if copied && !chosen {
+        if !old.as_ref().is_some_and(|old| folder_of(mirror, old).is_some()) {
+            return Ok(named);
+        }
         std::fs::create_dir_all(&named)?;
+    }
+    // The id first: a stop in between leaves the copy recognised as one.
+    if old.as_ref() != Some(&id) {
+        db.set_setting(ID_KEY, Some(&id))?;
+    }
+    if before.as_ref() != Some(&home) {
+        db.set_setting(HOME_KEY, Some(&home))?;
     }
     if named.is_dir() {
         return Ok(named);
@@ -201,7 +202,7 @@ fn reachable_folder(workspace: &Workspace) -> Result<Option<PathBuf>> {
     if !dir.is_dir() {
         return Err(Error::MirrorUnavailable(dir));
     }
-    let folder = backup_folder(workspace, &dir)?;
+    let folder = backup_folder(workspace, &dir, false)?;
     if !folder.is_dir() {
         return Err(Error::MirrorUnavailable(dir));
     }
@@ -303,8 +304,8 @@ mod tests {
         assert_matches!(set_backup_mirror(&mut v, Some(&usb)), Err(Error::MirrorUnavailable(_)));
         std::fs::create_dir(&usb).unwrap();
         set_backup_mirror(&mut v, Some(&usb)).unwrap();
-        let folder = backup_folder(&v, &usb).unwrap();
-        assert_eq!(backup_folder(&v, &usb).unwrap(), folder, "the id is made once");
+        let folder = backup_folder(&v, &usb, false).unwrap();
+        assert_eq!(backup_folder(&v, &usb, false).unwrap(), folder, "the id is made once");
         for n in 0..=BACKUP_KEEP_DEFAULT {
             create_account(&mut v, &format!("K{n}"), AccountKind::Cash, Currency::EUR, 0, None).unwrap();
             save_version(&mut v, Reason::Auto).unwrap().unwrap();
@@ -384,7 +385,7 @@ mod tests {
             set_backup_mirror(&mut v, Some(&usb)).unwrap();
             let snapshot = save_backup(&v).unwrap().unwrap();
             let before = account_balances(&mut v).unwrap();
-            let folder = backup_folder(&v, &usb).unwrap();
+            let folder = backup_folder(&v, &usb, false).unwrap();
             let blobs = folio_storage::Layout::new(&folder);
             let name = folio_storage::blob::list(&blobs).unwrap().pop().unwrap();
 
@@ -464,7 +465,7 @@ mod tests {
         };
         crate::testing::create_with(&mut v, draft, "a.pdf", b"%PDF").unwrap();
         // Lost before any backup holds it.
-        let folder = backup_folder(&v, &dir.path().join("usb")).unwrap();
+        let folder = backup_folder(&v, &dir.path().join("usb"), false).unwrap();
         std::fs::remove_dir_all(folder.join("blobs")).unwrap();
         std::fs::remove_dir_all(v.layout.blobs()).unwrap();
         std::fs::create_dir(v.layout.blobs()).unwrap();
@@ -487,7 +488,7 @@ mod tests {
         std::fs::create_dir(&usb).unwrap();
         set_backup_mirror(&mut v, Some(&usb)).unwrap();
         assert_eq!(backup_settings(&v).unwrap(), BackupSettings::default());
-        let folder = backup_folder(&v, &usb).unwrap();
+        let folder = backup_folder(&v, &usb, false).unwrap();
         let count = || folio_storage::backup::snapshots(&folder).unwrap().len();
         let change = |v: &mut Workspace, n: i64| {
             create_account(v, &format!("K{n}"), AccountKind::Cash, Currency::EUR, n, None).unwrap();

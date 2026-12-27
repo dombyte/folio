@@ -258,12 +258,17 @@ pub fn refresh(shared: &Shared, app: &App) {
     );
 }
 
+/// What is on screen, unless another row was picked and is still being read.
+fn current(state: &State) -> Option<&(Uuid, Vec<Attachment>)> {
+    state.acted.shown.as_ref().filter(|(id, _)| state.acted.selected == Some(*id))
+}
+
 fn shown_id(state: &State) -> Option<Uuid> {
-    state.acted.shown.as_ref().map(|(id, _)| *id)
+    current(state).map(|(id, _)| *id)
 }
 
 fn shown_file(state: &State, index: i32) -> Option<Attachment> {
-    let (_, files) = state.acted.shown.as_ref()?;
+    let (_, files) = current(state)?;
     files.get(usize::try_from(index).ok()?).cloned()
 }
 
@@ -300,6 +305,10 @@ fn replay(shared: &Shared, app: &App, redo: bool) {
     let taken = if redo { state.acted.redo.pop() } else { state.acted.undo.pop() };
     drop(state);
     let Some(command) = taken else { return };
+    // Its "Undo" is used up: a second click must not take back the step before.
+    // Its number stays, so that no older timer takes the next message for its own.
+    let main = app.global::<Main>();
+    main.set_toast(Toast { seq: main.get_toast().seq, ..Toast::default() });
     let kind = match command {
         wf::Command::Cancel(_) => Some(ToastKind::Reversed),
         wf::Command::Uncancel(_) => Some(ToastKind::ReversalUndone),
@@ -310,7 +319,7 @@ fn replay(shared: &Shared, app: &App, redo: bool) {
         wf::Command::Unsettle { .. } => Some(ToastKind::Unsettled),
         wf::Command::Hint { hide: true, .. } => Some(ToastKind::HintDismissed),
         wf::Command::Hint { hide: false, .. } => Some(ToastKind::HintRestored),
-        wf::Command::Values { .. } => Some(ToastKind::ValueSaved),
+        wf::Command::Values { .. } | wf::Command::Revalue { .. } => Some(ToastKind::ValueSaved),
         wf::Command::Rate { .. } => Some(ToastKind::RateSaved),
         _ => None,
     };
@@ -355,15 +364,15 @@ fn unreadable(shared: &Shared, app: &App, file: Uuid, issue: &wf::AttachmentIssu
     refresh(shared, app);
 }
 
-/// Puts the attachment into the session's private folder and opens it. The file is named after
-/// the id: the attachment's own name never goes on a command line.
-fn open_view(shared: &Shared, file: &Attachment, plain: &[u8]) -> std::io::Result<()> {
+/// Puts the attachment into the session's private folder and opens it, under a new name each time: a
+/// viewer may still hold the last one. The attachment's own name never goes on a command line.
+fn open_view(shared: &Shared, app: &App, file: &Attachment, plain: &[u8]) -> std::io::Result<()> {
     let suffix = match file.mime.as_str() {
         "application/pdf" => "pdf",
         "image/png" => "png",
         _ => "jpg",
     };
-    open_private(&mut lock(shared), &format!("{}.{suffix}", file.id), plain)
+    open_private(app, &mut lock(shared), &format!("{}.{suffix}", Uuid::now_v7()), plain)
 }
 
 fn view(shared: &Shared, app: &App, index: i32) {
@@ -375,7 +384,7 @@ fn view(shared: &Shared, app: &App, index: i32) {
         move |workspace| wf::open_attachment(workspace, &asked),
         move |shared, app, outcome| match outcome {
             Ok(Ok(plain)) => {
-                if let Err(e) = open_view(shared, &file, &plain) {
+                if let Err(e) = open_view(shared, app, &file, &plain) {
                     failed(app, &wf::Error::Io(e));
                 }
             }
@@ -424,10 +433,11 @@ fn delete(shared: &Shared, app: &App) {
         app,
         move |workspace| wf::delete_entry(workspace, id),
         |shared, app, outcome| match outcome {
-            Ok(count) => {
+            // Its earlier versions went with it: to the user it was one transaction.
+            Ok(_) => {
                 // What could be undone may be gone with it.
                 forget(shared, app);
-                toast(app, ToastKind::Deleted, count, false, "");
+                toast(app, ToastKind::Deleted, 1, false, "");
                 main_window::changed(shared, app);
             }
             Err(e) => failed(app, &e),

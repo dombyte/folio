@@ -681,6 +681,9 @@ msgstr "Buchungen als CSV exportieren"
 msgid "Export"
 msgstr "Exportieren"
 
+msgid "No program on this computer could open the file."
+msgstr "Auf diesem Computer kann kein Programm die Datei öffnen."
+
 msgid "Export saved."
 msgstr "Export gespeichert."
 
@@ -2863,6 +2866,9 @@ msgstr "Diese Datei kann nicht verwendet werden: Sie ist beschädigt oder kein F
 msgid "There is too much data for one export."
 msgstr "Für einen Export sind es zu viele Daten."
 
+msgid "There is already a value on this day."
+msgstr "An diesem Tag gibt es schon einen Wert."
+
 msgid "This transaction is already reversed."
 msgstr "Diese Buchung ist bereits storniert."
 
@@ -3133,8 +3139,8 @@ msgstr "Jetzt aktualisieren"
 msgid "Test worked: 1 {0} = {1} € ({2})."
 msgstr "Test erfolgreich: 1 {0} = {1} € ({2})."
 
-msgid "The address must start with https:// or http://."
-msgstr "Die Adresse muss mit https:// oder http:// beginnen."
+msgid "The address must start with https:// or http:// and contain {0}."
+msgstr "Die Adresse muss mit https:// oder http:// beginnen und {0} enthalten."
 
 msgid "The server could not be reached."
 msgstr "Der Server ist nicht erreichbar."
@@ -3159,3 +3165,7 @@ msgstr "Erste Schritte"
 
 msgid "The guide through the first steps, on the overview."
 msgstr "Die Anleitung durch die ersten Schritte, auf der Übersicht."
+
+msgctxt "language code"
+msgid "en"
+msgstr "de"

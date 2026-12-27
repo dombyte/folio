@@ -76,7 +76,7 @@ export component RatesSection inherits VerticalLayout {
         }
         if Rates.source > 0 && Rates.test > 0: Caption {
             text: Rates.test == 1 ? @tr("Test worked: 1 {0} = {1} € ({2}).", Rates.test-currency, Rates.test-value, Rates.test-date)
-                : Rates.test == 2 ? @tr("The address must start with https:// or http://.")
+                : Rates.test == 2 ? @tr("The address must start with https:// or http:// and contain {0}.", "{quote}")
                 : Rates.test == 3 ? @tr("The server could not be reached.")
                 : Rates.test == 4 ? @tr("The server answered with error {}.", Rates.test-status)
                 : Rates.test == 5 ? @tr("The answer is too large.")

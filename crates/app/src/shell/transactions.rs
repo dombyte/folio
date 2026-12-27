@@ -13,7 +13,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use folio_core::{Account, Category, Currency};
-use folio_ui::{App, Gate, ListState, RangePick, RowKind, Screen, Transactions, TxRow};
+use folio_ui::{App, ListState, Page, RangePick, RowKind, Transactions, TxRow};
 use folio_workflow as wf;
 use folio_workflow::jobs::Priority;
 use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, Timer, TimerMode};
@@ -23,7 +23,7 @@ use uuid::Uuid;
 use super::dates::{Period, day, key, today};
 use super::figures;
 use super::rows::{account_leads, category, category_filter, category_leads, category_names, category_place, entry_row};
-use super::{Shared, back, detail, lock};
+use super::{Shared, back, detail, lock, showing};
 use crate::format;
 
 /// Rows per page, and how many pages stay in memory.
@@ -364,7 +364,8 @@ pub fn with_list<R>(app: &App, f: impl FnOnce(&ListModel) -> R) -> Option<R> {
 
 /// Reads the list again for what is picked now. The rows shown stay until the answer is there.
 pub fn reload(shared: &Shared, app: &App) {
-    if app.global::<Gate>().get_screen() != Screen::Open {
+    // Going to the page reads it again, so nothing is read for a list nobody sees.
+    if !showing(app, Page::Transactions) {
         return;
     }
     let state = lock(shared);
@@ -533,12 +534,7 @@ pub fn wire(shared: &Shared, app: &App) {
         let mut state = lock(shared);
         state.picked.all_history &= !search.trim().is_empty();
         state.picked.search = search;
-        let period = state.picked.period;
         change(&mut state.picked);
-        // A picked period is meant: it ends the look at one import.
-        if state.picked.period != period {
-            state.picked.import = None;
-        }
         let picked = state.picked.clone();
         drop(state);
         show_picked(app, &picked);
@@ -548,7 +544,11 @@ pub fn wire(shared: &Shared, app: &App) {
     }
     let typing = Rc::new(Timer::default());
     let t = Rc::clone(&typing);
-    on!(on_shown, |s, app| pick(s, &app, &t, |_| {}));
+    on!(on_shown, |s, app| {
+        pick(s, &app, &t, |_| {});
+        // The details name accounts and categories as the list does.
+        detail::refresh(s, &app);
+    });
     let t = Rc::clone(&typing);
     on!(on_pick_account, |s, app, index| {
         let at = usize::try_from(index - 1).ok();
@@ -565,7 +565,8 @@ pub fn wire(shared: &Shared, app: &App) {
     let t = Rc::clone(&typing);
     on!(on_pick_period, |s, app, index| {
         let period = usize::try_from(index).ok().and_then(|i| Period::ALL.get(i).copied()).unwrap_or_default();
-        pick(s, &app, &t, |p| p.period = period);
+        // A picked period is meant, also the one already set: it ends the look at one import.
+        pick(s, &app, &t, |p| (p.period, p.import) = (period, None));
     });
     let t = Rc::clone(&typing);
     on!(on_apply_range, |s, app| {
@@ -573,7 +574,7 @@ pub fn wire(shared: &Shared, app: &App) {
         let (from, to) = (range.get_from(), range.get_to());
         // One click alone means that day.
         if let (Some(from), Some(to)) = (day(from), day(if to == 0 { from } else { to })) {
-            pick(s, &app, &t, |p| p.period = Period::Custom(from, to));
+            pick(s, &app, &t, |p| (p.period, p.import) = (Period::Custom(from, to), None));
         }
     });
     let t = Rc::clone(&typing);

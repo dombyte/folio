@@ -52,6 +52,17 @@ pub struct BankProfile {
     pub global_rules: bool,
 }
 
+/// No bank writes wider rows; a profile naming a column beyond comes from a broken or planted file.
+pub const MAX_COLUMN: usize = 1_000;
+
+impl Columns {
+    /// Whether every named column is one a file could have.
+    pub fn in_reach(&self) -> bool {
+        let lists = [&self.description, &self.counterparty, &self.counterparty_iban, &self.bank_category, &self.reference, &self.balance];
+        lists.into_iter().flatten().chain([&self.date, &self.amount]).all(|c| *c < MAX_COLUMN)
+    }
+}
+
 /// The date layouts a profile can name: D, M and Y stand for the digit groups in that order.
 pub const DATE_FORMATS: &[&str] = &["DD.MM.YYYY", "YYYY-MM-DD", "DD/MM/YYYY", "MM/DD/YYYY", "DD.MM.YY"];
 

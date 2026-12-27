@@ -339,7 +339,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     until("not in this year", || list.get_state() == ListState::NothingFound).await;
     press(app, "Search all history");
     until("found", || ready() && count() == "1").await;
-    details(app).await;
+    details(shell, app).await;
     until("deleted", || list.get_state() == ListState::NothingFound).await;
     press(app, "Clear");
     until("cleared again", || ready() && count() == "250").await;
@@ -779,7 +779,20 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     let ui = app.global::<Importer>();
     let mut profile = folio_core::BankProfile::new("Testbank");
     profile.columns = folio_core::Columns { date: 0, amount: 1, description: vec![2], counterparty: vec![3], ..Default::default() };
-    on_workspace(shell, app, move |v| wf::save_bank_profile(v, profile, Vec::new())).await;
+    // It matches a café row, rewrites its text and says nothing else, so it stands in the way of a later rule.
+    let earlier = folio_core::ImportRule {
+        id: uuid::Uuid::now_v7(),
+        bank_profile_id: Some(profile.id),
+        position: 0,
+        field: folio_core::RuleField::Description,
+        operator: folio_core::RuleOperator::Contains,
+        pattern: "Kaffee".into(),
+        description: Some("Coffee".into()),
+        category_id: None,
+        transfer_account_id: None,
+        kind: None,
+    };
+    on_workspace(shell, app, move |v| wf::save_bank_profile(v, profile, vec![earlier])).await;
     let file = dir.join("statement.csv");
     std::fs::write(&file, "Datum;Betrag;Text;Name\n01.12.2026;-3,50;Kaffee;Cafe\n02.12.2026;12,00;Zurueck;Laden\n04.12.2026;-4,00;Kuchen;Cafe\n03.12.2026;;kaputt;x\n")
         .unwrap();
@@ -815,15 +828,24 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     // A row without a category says nothing a rule could repeat.
     ui.invoke_rule_from(1);
     settle().await;
-    assert_eq!(ui.get_profiles().row_data(at).unwrap().rules, 0);
+    assert_eq!(ui.get_profiles().row_data(at).unwrap().rules, 1);
     ui.invoke_pick_category(0, 1);
     assert_eq!(ui.get_rows().row_data(0).unwrap().category, 1);
     ui.invoke_rule_from(0);
     until("rule saved", || app.global::<Main>().get_toast().kind == ToastKind::RuleAdded).await;
-    until("rule read", || ui.get_profiles().row_data(at).is_some_and(|p| p.rules == 1)).await;
+    until("rule read", || ui.get_profiles().row_data(at).is_some_and(|p| p.rules == 2)).await;
+    let saved = on_workspace(shell, app, wf::bank_profiles).await;
+    let rules = &saved.iter().find(|(p, _)| p.name == "Testbank").expect("the profile").1;
+    assert_eq!(rules.iter().map(|r| r.pattern.as_str()).collect::<Vec<_>>(), ["Cafe", "Kaffee"], "the new rule wins");
     assert_eq!((ui.get_selected(), ui.get_rows().row_data(0).unwrap().category), (2, 1), "the picks stay");
     assert_eq!(ui.get_rows().row_data(2).unwrap().category, 1, "the new rule fills the other row of the payee");
+    // A second file dialog that answers now does not take over what is under review.
+    let other = dir.join("other.csv");
+    std::fs::copy(&file, &other).unwrap();
+    super::import::take_file(&shell.0, app, other);
+    settle().await;
     turn().await;
+    assert_eq!(ui.get_file_name(), "statement.csv");
     press(app, "Import 2 transactions");
     until("imported", || ui.get_step() == ImportStep::Done).await;
     assert_eq!(ui.get_imported(), 2);
@@ -886,7 +908,17 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     assert!(ui.get_failure() == ImportFailure::None);
     ui.invoke_review();
     until("accepted again", || ui.get_step() == ImportStep::Review).await;
-    ui.invoke_back();
+    // A saved profile may read the file differently: the rows under review are gone with it.
+    ui.invoke_pick_tab(1);
+    ui.invoke_edit_profile(i32::try_from(at).unwrap());
+    turn().await;
+    press(app, "Save");
+    until("saved", || ui.get_editor() == ProfileEditor::None).await;
+    assert!(ui.get_step() == ImportStep::Profile && ui.get_rows().row_count() == 0);
+    // The statement picked for the import is another bank's as far as a saved profile knows: it keeps its names.
+    let saved = on_workspace(shell, app, wf::bank_profiles).await;
+    let testbank = &saved.iter().find(|(p, _)| p.name == "Testbank").expect("the profile").0;
+    assert_eq!(testbank.columns.header, Vec::<String>::new());
     bank_profiles(shell, app).await;
     // The statement does not outlive the workspace: opening it again starts over.
     reopen(shell, app).await;
@@ -895,7 +927,7 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
 }
 
 /// The picked transaction, in a dialog at this width: reverse, undo, redo and delete.
-async fn details(app: &App) {
+async fn details(shell: &Shell, app: &App) {
     let list = app.global::<Transactions>();
     let detail = app.global::<Detail>();
     let count = || String::from(list.get_count());
@@ -927,6 +959,7 @@ async fn details(app: &App) {
     until("reversed", || reversed() && count() == "2").await;
     turn().await;
     press(app, "Undo");
+    assert_eq!(app.global::<Main>().get_toast().kind, ToastKind::None, "used up at once, a second click finds nothing");
     until("undone", || !reversed() && count() == "1").await;
     chord(app, &[Key::Control.into(), "y".into()]);
     until("redone", || reversed() && count() == "2").await;
@@ -960,6 +993,23 @@ async fn details(app: &App) {
     turn().await;
     pick();
     until("details again", || detail.get_loaded()).await;
+    turn().await;
+    // Another row is picked while the worker is busy: the old details are still on screen, but nothing acts on them.
+    let (free, busy) = std::sync::mpsc::channel::<()>();
+    {
+        let state = lock(&shell.0);
+        drop(state.session.as_ref().expect("a session").runner.submit(Priority::User, move |_| busy.recv()));
+    }
+    detail.invoke_open(uuid::Uuid::now_v7().to_string().into());
+    turn().await;
+    detail.invoke_ask_delete();
+    press(app, "Reverse");
+    assert!(detail.get_question() == Question::None);
+    free.send(()).unwrap();
+    until("the other one is gone", || detail.get_selected() == "").await;
+    turn().await;
+    pick();
+    until("details once more", || detail.get_loaded()).await;
     turn().await;
     press(app, "Delete");
     turn().await;
@@ -997,6 +1047,25 @@ async fn overview(shell: &Shell, app: &App) {
     until("the overview is read again", || balance() != before).await;
     turn().await;
     arranging(shell, app).await;
+    // A recent transaction is shown whatever was picked in the list before.
+    until("recent again", || page.get_state() == OverviewState::Ready).await;
+    let recent = page.get_recent().row_data(0).expect("a recent one").id;
+    press(app, "Transactions");
+    turn().await;
+    list.invoke_pick_period(1);
+    list.set_search("no such text".into());
+    list.invoke_search_edited();
+    until("an empty list", || list.get_state() == ListState::NothingFound).await;
+    press(app, "Overview");
+    until("overview once more", || page.get_state() == OverviewState::Ready).await;
+    page.invoke_open_transaction(recent.clone());
+    until("it is listed", || list.get_state() == ListState::Ready).await;
+    assert_eq!((list.get_search().as_str(), app.global::<Detail>().get_selected()), ("", recent));
+    app.global::<Detail>().invoke_close();
+    turn().await;
+    press(app, "Overview");
+    until("overview again", || page.get_state() == OverviewState::Ready).await;
+    turn().await;
     // A share leads to its category over the days the card counts.
     let rows = page.get_spending().row_data(0).expect("expenses").rows;
     let share = (0..rows.row_count()).filter_map(|i| rows.row_data(i)).find(|s| s.kind == 0).expect("a category");
@@ -1231,6 +1300,14 @@ async fn editing(shell: &Shell, app: &App) {
     assert!(!editor.get_valid() && editor.get_split_hint() == SplitHint::Over);
     fill(app, "Amount of part 2", "5");
     assert!(editor.get_valid() && editor.get_split_hint() == SplitHint::None);
+    // With the keyboard in a part's field, adding a part rebuilds the fields: the dialog must keep the keys.
+    turn().await;
+    let field = ElementHandle::find_by_accessible_label(app, "Amount of part 1").find(|e| e.accessible_value().is_some()).unwrap();
+    let (at, size) = (field.absolute_position(), field.size());
+    let middle = slint::LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+    drag(app, middle, middle).await;
+    press(app, "Add part");
+    turn().await;
     chord(app, &[Key::Escape.into()]);
     assert!(!editor.get_open() && detail.get_loaded(), "Escape closes the dialog only");
     turn().await;

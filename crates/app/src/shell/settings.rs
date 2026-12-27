@@ -21,7 +21,7 @@ use folio_workflow as wf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 
 use super::dates;
-use super::{Shared, clear_failure, detail, go_back_to, language_code, lock, main_window, pick_folder, save_prefs, show_failure};
+use super::{Shared, clear_failure, detail, go_back_to, lock, main_window, pick_folder, save_prefs, show_failure};
 use crate::desktop;
 use crate::format;
 use crate::licenses;
@@ -146,7 +146,7 @@ fn when(created: SystemTime) -> SharedString {
 fn show_read(shared: &Shared, app: &App, read: Read) {
     let ui = app.global::<Settings>();
     let mut state = lock(shared);
-    let german = language_code(state.prefs.language) == "de";
+    let german = german(app);
     let versions: Vec<VersionRow> = read
         .versions
         .iter()

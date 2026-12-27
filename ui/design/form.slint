@@ -16,6 +16,8 @@ export component Segmented inherits Rectangle {
     in property <int> last: 99;
     in property <string> label;
     callback picked(int);
+    // After `picked`, when the mouse did it: the keyboard has not moved to the control.
+    callback clicked();
     height: Theme.control;
     horizontal-stretch: 1;
     border-radius: Theme.radius;
@@ -60,7 +62,7 @@ export component Segmented inherits Rectangle {
             touch := TouchArea {
                 enabled: parent.offered;
                 mouse-cursor: pointer;
-                clicked => { root.picked(index); }
+                clicked => { root.picked(index); root.clicked(); }
             }
             focus := Press { enabled: parent.offered; press => { root.picked(index); } }
         }
@@ -147,6 +149,8 @@ export component AmountField inherits Rectangle {
 }
 
 export component Switch inherits Rectangle {
+    // After `toggled`, when the mouse did it: the keyboard has not moved to the control.
+    callback clicked();
     in property <string> text;
     in property <bool> checked;
     callback toggled();
@@ -178,7 +182,7 @@ export component Switch inherits Rectangle {
             }
         }
     }
-    TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); } }
+    TouchArea { mouse-cursor: pointer; clicked => { root.toggled(); root.clicked(); } }
     focus := Press { press => { root.toggled(); } }
 }
 

@@ -121,6 +121,11 @@ impl Db {
     }
 }
 
+/// Flushes `path` to disk. Windows refuses that on a handle that cannot write.
+fn sync_file(path: &Path) -> std::io::Result<()> {
+    fs::OpenOptions::new().write(true).open(path)?.sync_all()
+}
+
 /// The `user_version` of the database file at `path`.
 pub(crate) fn schema_of(path: &Path) -> Result<i64, Error> {
     let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
@@ -170,9 +175,11 @@ fn write_copy(conn: &Connection, dest: &Path) -> Result<(), Error> {
     {
         let mut out = connect(&tmp, OpenFlags::default())?;
         rusqlite::backup::Backup::new(conn, &mut out)?.run_to_completion(i32::MAX, Duration::ZERO, None)?;
+        // A finished copy needs no WAL: reading one would create files beside it, which read-only media refuse.
+        out.execute_batch("PRAGMA journal_mode = DELETE")?;
     }
     crate::private(&tmp, 0o600);
-    fs::File::open(&tmp)?.sync_all()?;
+    sync_file(&tmp)?;
     let hash = sha256_file(&tmp)?;
     fs::rename(&tmp, dest)?;
     // Written last: a version without a matching sidecar is never trusted.
@@ -388,7 +395,9 @@ pub fn restore(layout: &Layout, version: &Path, keep_old: bool) -> Result<(), Er
     // A link put there would be followed by the copy.
     remove_if_there(&tmp)?;
     fs::copy(version, &tmp)?;
-    fs::File::open(&tmp)?.sync_all()?;
+    // The copy takes the version's mode, which another drive may have changed.
+    crate::private(&tmp, 0o600);
+    sync_file(&tmp)?;
     if keep_old && fs::metadata(&db).is_ok_and(|m| m.len() > 0) {
         let aside = layout.root().join(format!("{DAMAGED}{}.db", Uuid::now_v7()));
         fs::rename(&db, &aside)?;

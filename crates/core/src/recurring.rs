@@ -123,10 +123,18 @@ impl Recurring {
         if months == 1 || self.amount_cents >= 0 {
             return None;
         }
-        let due = *self.open_dates(add_months(today.max(self.start), months)?).first()?;
+        // One settled ahead of time is due next a whole interval after that.
+        let after = today.max(self.start).max(self.settled_until.unwrap_or(self.start));
+        // A month to spare: from a shorter month an interval ends before the next due day.
+        let due = *self.open_dates(add_months(after, months + 1)?).first()?;
         let passed = (0..=months).rev().find(|k| add_months(due, k - months).is_some_and(|d| d <= today)).unwrap_or(0);
         let saved = i128::from(self.amount_cents.saturating_abs()) * i128::from(passed) / i128::from(months);
         Some((due, i64::try_from(saved).ok()?))
+    }
+
+    /// What it comes to in a year, to the cent: every interval divides it.
+    pub fn per_year(&self) -> i64 {
+        self.amount_cents.saturating_mul(i64::from(12 / self.interval.months()))
     }
 
     /// The amount per month on average, yearly ones spread over twelve months.
@@ -218,6 +226,11 @@ mod tests {
         let paid = Recurring { settled_until: Some(date!(2026 - 03 - 01)), ..yearly.clone() };
         assert_eq!(paid.put_aside(date!(2026 - 12 - 04)), Some((date!(2027 - 03 - 01), 45_000)));
         assert_eq!(paid.put_aside(date!(2027 - 03 - 01)), Some((date!(2027 - 03 - 01), 60_000)), "all of it on the day");
+        let early = Recurring { settled_until: Some(date!(2027 - 03 - 01)), ..yearly.clone() };
+        assert_eq!(early.put_aside(date!(2027 - 02 - 15)), Some((date!(2028 - 03 - 01), 0)), "paid ahead of time");
+        let halves = Recurring { interval: Interval::HalfYearly, ..rent(date!(2026 - 12 - 31)) };
+        let early_june = Recurring { settled_until: Some(date!(2027 - 06 - 30)), ..halves };
+        assert_eq!(early_june.put_aside(date!(2027 - 06 - 20)).map(|p| p.0), Some(date!(2027 - 12 - 31)));
         assert_eq!(yearly.put_aside(date!(2026 - 12 - 04)), Some((date!(2026 - 03 - 01), 60_000)), "all of it while overdue");
         let later = Recurring { start: date!(2029 - 01 - 01), ..yearly.clone() };
         assert_eq!(later.put_aside(date!(2026 - 12 - 04)), Some((date!(2029 - 01 - 01), 0)), "not yet");
@@ -240,6 +253,8 @@ mod tests {
         assert_eq!(recorded.open_dates(date!(2026 - 12 - 31)), [date!(2026 - 03 - 31)]);
         let yearly = Recurring { interval: Interval::Yearly, amount_cents: -12_000, ..r };
         assert_eq!(yearly.per_month(), -1000, "yearly spread over the months");
+        let odd = Recurring { amount_cents: -10_000, ..yearly.clone() };
+        assert_eq!(odd.per_year(), -10_000, "a year loses nothing to rounding");
         assert_eq!(yearly.due_dates(date!(2026 - 06 - 01), date!(2028 - 06 - 01)), [date!(2027 - 01 - 31), date!(2028 - 01 - 31)]);
         assert_eq!(Recurring { end: Some(date!(2025 - 01 - 01)), ..yearly.clone() }.check(), Err(DomainError::EndBeforeStart));
         assert_eq!(Recurring { amount_cents: 0, ..yearly }.check(), Err(DomainError::NonPositiveAmount(0)));

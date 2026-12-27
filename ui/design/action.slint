@@ -154,6 +154,7 @@ export component ActionRow inherits Rectangle {
     accessible-role: button;
     accessible-label: root.title;
     accessible-description: root.text;
+    accessible-enabled: root.enabled;
     accessible-action-default => { if root.enabled { root.clicked(); } }
 
     touch := TouchArea {

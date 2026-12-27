@@ -60,7 +60,7 @@ struct Sample {
     /// Every data row, no rules applied.
     rows: Vec<ImportRow>,
     skipped: Vec<SkippedRow>,
-    error: String,
+    failed: bool,
 }
 
 /// A column and what it holds: 0 date, 1 amount, 2 description, 3 counterparty, 4 reference, 5 balance, 6 IBAN,
@@ -113,14 +113,14 @@ fn read(bytes: &[u8], profile: &BankProfile, unset: [bool; 2]) -> Sample {
             records.truncate(usize::try_from(profile.header_lines).unwrap_or(0).saturating_add(SAMPLE_ROWS));
             records
         }
-        Err(e) => return Sample { error: e.to_string(), ..Sample::default() },
+        Err(_) => return Sample { failed: true, ..Sample::default() },
     };
     if unset != [false; 2] {
         return Sample { records, ..Sample::default() };
     }
     match wf::sample_rows(bytes, profile, &[], usize::MAX) {
-        Ok((rows, skipped)) => Sample { records, rows, skipped, error: String::new() },
-        Err(e) => Sample { records, error: e.to_string(), ..Sample::default() },
+        Ok((rows, skipped)) => Sample { records, rows, skipped, failed: false },
+        Err(_) => Sample { records, failed: true, ..Sample::default() },
     }
 }
 
@@ -302,7 +302,7 @@ pub fn publish(kept: &Kept, app: &App) {
     let example = draft.file.as_ref().map(|(name, _)| name.as_str()).or_else(|| kept.file_name());
     ui.set_has_sample(example.is_some());
     ui.set_sample_name(example.unwrap_or_default().into());
-    ui.set_sample_error(sample.error.as_str().into());
+    ui.set_sample_failure(if sample.failed { ImportFailure::Parse } else { ImportFailure::None });
     let lists = [&c.description, &c.counterparty, &c.reference, &c.balance, &c.counterparty_iban, &c.bank_category];
     // Without a sample: the columns the profile names, and a few more to name others.
     let named = lists.iter().flat_map(|l| l.iter().copied()).fold(c.date.max(c.amount), usize::max) + 1;
@@ -401,7 +401,7 @@ pub fn reset_models(ui: &Importer) {
     ui.set_name(SharedString::default());
     ui.set_test(SharedString::default());
     ui.set_tested(TestResult::default());
-    ui.set_sample_error(SharedString::default());
+    ui.set_sample_failure(ImportFailure::None);
     ui.set_sample_name(SharedString::default());
 }
 
@@ -418,7 +418,7 @@ pub(super) fn take_sample(shared: &Shared, app: &App, path: PathBuf) {
             ui.set_failure(ImportFailure::None);
             let bytes = match outcome {
                 Ok(Some(bytes)) => bytes,
-                Ok(None) => return ui.set_failure(ImportFailure::TooLarge),
+                Ok(None) => return ui.set_sample_failure(ImportFailure::TooLarge),
                 Err(e) => return detail::failed(app, &e),
             };
             let mut state = lock(shared);
@@ -512,7 +512,12 @@ fn save(shared: &Shared, app: &App) {
         let line = usize::try_from(profile.header_lines).unwrap_or(0).checked_sub(1);
         let needed = profile.columns.date.max(profile.columns.amount);
         // A sample too narrow for the columns was not read with this profile's format.
-        if let Some(names) = line.and_then(|i| draft.sample.records.get(i)).filter(|r| r.len() > needed) {
+        // The statement picked for an import may be another bank's: a saved profile takes its names only from a
+        // file picked here, or when the way it reads files changed.
+        let stored = kept.profile(profile.id);
+        let reads = |p: &BankProfile| (p.delimiter, p.encoding.clone(), p.header_lines, p.columns.clone());
+        let own_sample = draft.file.is_some() || stored.is_none_or(|p| reads(p) != reads(&draft.profile));
+        if let Some(names) = line.and_then(|i| draft.sample.records.get(i)).filter(|r| own_sample && r.len() > needed) {
             profile.columns.header.clone_from(names);
         }
         (profile, draft.rules.clone(), draft.global)
@@ -538,6 +543,7 @@ fn save(shared: &Shared, app: &App) {
                     kept.pick_profile(id);
                 }
             }
+            import::drop_review(shared, app);
             detail::toast(app, if global { ToastKind::RulesSaved } else { ToastKind::ProfileSaved }, 0, false, "");
             import::reload(shared, app);
         },
@@ -577,6 +583,7 @@ fn delete(shared: &Shared, app: &App) {
                 return detail::failed(app, &e);
             }
             close(&mut lock(shared).import, app);
+            import::drop_review(shared, app);
             detail::toast(app, ToastKind::ProfileDeleted, 0, false, "");
             import::reload(shared, app);
         },

@@ -3,7 +3,7 @@ import { Gate, Screen, Check, Source } from "state.slint";
 import { Back, Problem } from "shared.slint";
 
 component ImportForm inherits VerticalLayout {
-    property <bool> ready: name.text != "" && !Gate.busy;
+    property <bool> ready: Gate.target(Gate.folder, name.text) != "" && !Gate.busy;
     function submit() {
         if root.ready {
             Gate.restore(name.text);
@@ -34,7 +34,7 @@ component ImportForm inherits VerticalLayout {
         clicked => { Gate.choose-folder(); }
     }
     name := Field { label: @tr("Workspace name"); text: Gate.restore-name; accepted => { root.submit(); } }
-    if name.text != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); }
+    if Gate.target(Gate.folder, name.text) != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); }
     if Gate.busy: HorizontalLayout {
         alignment: center;
         spacing: Theme.space-s;

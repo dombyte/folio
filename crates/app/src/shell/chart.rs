@@ -70,7 +70,7 @@ pub(super) fn ticks(low: i64, high: i64, step: i64, unit: i64, german: bool) -> 
     let mut out = Vec::new();
     let mut at = low;
     while at <= high && out.len() < 8 {
-        let (text, scale) = tick(at / unit.max(1), german);
+        let (text, scale) = tick(at / unit.max(1), step / unit.max(1), german);
         out.push(ChartTick { at: height(at, low, high), text: text.into(), scale });
         let Some(next) = at.checked_add(step.max(1)) else { break };
         at = next;
@@ -79,13 +79,13 @@ pub(super) fn ticks(low: i64, high: i64, step: i64, unit: i64, german: bool) -> 
 }
 
 /// A value on an axis, short enough for its width: the number and what it counts in (1 thousands from
-/// ten thousand on, 2 millions likewise).
-fn tick(value: i64, german: bool) -> (String, i32) {
+/// ten thousand on, 2 millions likewise). `step` is the distance to the next one, which one decimal must still tell apart.
+fn tick(value: i64, step: i64, german: bool) -> (String, i32) {
     let sign = if value < 0 { "−" } else { "" };
     let all = value.unsigned_abs();
     let (tenths, scale) = match all {
-        10_000_000.. => (all / 100_000, 2),
-        10_000.. => (all / 100, 1),
+        10_000_000.. if step % 100_000 == 0 => (all / 100_000, 2),
+        10_000.. if step % 100 == 0 => (all / 100, 1),
         _ => (all.saturating_mul(10), 0),
     };
     let whole = format::count(usize::try_from(tenths / 10).unwrap_or(0), german);
@@ -166,9 +166,11 @@ mod tests {
         let (low, high, step) = of(&[i64::MIN, i64::MAX], true);
         assert!(low < 0 && high > 0 && step > 0);
         assert_eq!(
-            [tick(9_000, true), tick(-82_500, true), tick(25_000_000, false)],
+            [tick(9_000, 1_000, true), tick(-82_500, 500, true), tick(25_000_000, 5_000_000, false)],
             [("9.000".into(), 0), ("−82,5".into(), 1), ("25".into(), 2)]
         );
+        // Steps finer than a decimal of "k" or "M" are written out, so that no two labels read the same.
+        assert_eq!([tick(45_150, 50, false), tick(10_501, 1, false)], [("45,150".into(), 0), ("10,501".into(), 0)]);
         assert_eq!(tenths(-300, 1_000), Some(-300));
         assert_eq!(tenths(1, 0), None);
     }

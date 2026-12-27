@@ -12,7 +12,7 @@ export component ReportExport inherits Dialog {
         @tr("Balance"), @tr("No category"), @tr("Other"),
     ];
     property <ReportSummary> facts: Reports.summary;
-    property <string> compared: root.facts.year != 0 ? "" + (root.facts.year - 1) : @tr("the period before");
+    property <string> compared: root.facts.full-year ? "" + (root.facts.year - 1) : @tr("the period before");
     pure function against(change: string) -> string {
         return change == "" ? "" : @tr("{0} vs. {1}", change, root.compared);
     }

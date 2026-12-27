@@ -49,7 +49,8 @@ impl Db {
         for name in version::blob_names(&self.conn)? {
             // shortcut: a blob already there is not read again; a restore checks it. A workspace blob
             // that is missing is skipped here and reported by the workspace check.
-            if !blob::exists(&to, &name) && blob::exists(workspace, &name) {
+            // A damaged one stays out too: it would keep the good copy of a later backup from being taken.
+            if !blob::exists(&to, &name) && blob::get(workspace, &name).is_ok() {
                 copy_blob(workspace, &to, &name)?;
             }
         }
