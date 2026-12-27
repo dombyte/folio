@@ -258,6 +258,8 @@ fn read_backup(source: &Path, staging: &Path) -> Result<Read<'static>> {
     let newest = backup::snapshots(source)?.into_iter().enumerate().find(|(_, s)| version::verify_version(&s.path).is_ok());
     let (skipped, newest) = newest.ok_or(Error::NoValidVersion)?;
     std::fs::copy(newest.path, unpacked.db())?;
+    // The copy takes the snapshot's mode, which the drive may have changed.
+    folio_storage::private(&unpacked.db(), 0o600);
     // Before anything runs the file's SQL: only Folio's own tables, indexes and triggers.
     version::verify_schema(&unpacked.db())?;
     let data = workspace_data(&mut Db::open(&unpacked)?)?;

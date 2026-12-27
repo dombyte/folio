@@ -336,6 +336,25 @@ fn versions_only_after_changes() {
     assert!(version::versions(&layout).unwrap()[0].created.elapsed().unwrap() < std::time::Duration::from_secs(60));
 }
 
+#[cfg(unix)]
+#[test]
+fn a_version_is_read_and_restored_from_read_only_media() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_dir, layout) = setup();
+    let mut db = Db::create(&layout).unwrap();
+    seed(&mut db);
+    let version = db.save_version_unrotated(&layout, Reason::Auto).unwrap();
+    drop(db);
+    let mode = |path: &std::path::Path, mode| fs::set_permissions(path, fs::Permissions::from_mode(mode)).unwrap();
+    mode(&version, 0o400);
+    mode(&layout.versions(), 0o500);
+    let verified = version::verify_version(&version);
+    version::restore(&layout, &version, false).unwrap();
+    mode(&layout.versions(), 0o700);
+    verified.unwrap();
+    assert_eq!(fs::metadata(layout.db()).unwrap().permissions().mode() & 0o777, 0o600);
+}
+
 #[test]
 fn restore_uses_latest_valid_version() {
     let (_dir, layout) = setup();
