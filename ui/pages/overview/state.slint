@@ -49,6 +49,8 @@ export struct OverviewGoal { name: string, saved: string, target: string, fracti
 // A card of the user's own. `shows`: 0 balance, 1 income, 2 expenses, 3 net; `style`: 0 the value, 1 a line in
 // `plot`, 2 columns in `flow`, 3 a ring in `spending`. `period` as `PeriodNames`.
 export struct OverviewCustom {
+    // The card's number.
+    card: int,
     shows: int,
     style: int,
     period: int,
@@ -214,6 +216,6 @@ export global Overview {
     in-out property <length> lift-height;
     callback standard-cards();
     callback open-account(string);
-    callback open-category(string);
+    callback open-category(string, int);
     callback open-transaction(string);
 }

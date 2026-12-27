@@ -191,6 +191,7 @@ component CashFlow inherits VerticalLayout {
 component Share inherits Pressable {
     in property <OverviewShare> share;
     in property <bool> bar;
+    in property <int> card: -1;
     property <string> name: Cards.share-name(share.kind, share.name);
     property <color> ink: share.coloured ? Theme.category(share.color) : Theme.faint;
     label: root.name;
@@ -198,7 +199,7 @@ component Share inherits Pressable {
     // An account in the ring of a balance leads to its transactions.
     inactive: share.kind != 0 && share.kind != 3;
     clicked => {
-        if root.share.kind == 3 { Overview.open-account(root.share.id); } else { Overview.open-category(root.share.id); }
+        if root.share.kind == 3 { Overview.open-account(root.share.id); } else { Overview.open-category(root.share.id, root.card); }
     }
     VerticalLayout {
         spacing: Theme.space-s;
@@ -222,6 +223,8 @@ component Shares inherits VerticalLayout {
     in property <OverviewSpending> spending;
     // What the whole is, said in the middle of the ring.
     in property <string> caption;
+    // The number of a card of the user's own, whose period a share opens.
+    in property <int> card: -1;
     property <int> hovered: -1;
     property <bool> picked: root.hovered >= 0 && root.hovered < root.spending.rows.length;
     spacing: Theme.space-xs;
@@ -236,6 +239,7 @@ component Shares inherits VerticalLayout {
     }
     for share[index] in root.spending.rows: Share {
         share: share;
+        card: root.card;
         bar: !root.spending.ring;
         lit: root.spending.ring && root.hovered == index;
         changed over => {
@@ -375,6 +379,7 @@ export component Custom inherits VerticalLayout {
     }
     if root.data.style == 3: Shares {
         spending: root.data.spending;
+        card: root.data.card;
         caption: root.data.shows == 0 ? @tr("in credit") : root.data.shows == 1 ? @tr("received") : @tr("spent");
     }
 }
