@@ -14,6 +14,8 @@ use krilla::page::PageSettings;
 use krilla::paint::{Fill, Stroke};
 use krilla::text::{Font, GlyphId, KrillaGlyph};
 
+// shortcut: the font has no Cyrillic, Greek or CJK, which print as empty boxes; add a fallback font if users
+// need them.
 const REGULAR: &[u8] = include_bytes!("../../../ui/assets/fonts/PlusJakartaSans-Regular.ttf");
 const BOLD: &[u8] = include_bytes!("../../../ui/assets/fonts/PlusJakartaSans-Bold.ttf");
 
@@ -24,6 +26,8 @@ pub const MARGIN: f32 = 40.;
 pub const WIDTH: f32 = PAGE_WIDTH - 2. * MARGIN;
 /// Where a page's content ends; the foot is below.
 const BOTTOM: f32 = PAGE_HEIGHT - MARGIN - 16.;
+/// The most lines of a table cell.
+const CELL_LINES: usize = 40;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Colour(pub u8, pub u8, pub u8);
@@ -281,7 +285,22 @@ impl Pdf {
     }
 
     fn cells(&self, columns: &[Column], cells: &[String], style: Style) -> Vec<Vec<String>> {
-        columns.iter().zip(cells).map(|(c, text)| self.wrap(text, style, c.width - 8.)).collect()
+        let cell = |(c, text): (&Column, &String)| {
+            let width = c.width - 8.;
+            let mut lines = self.wrap(text, style, width);
+            // A row cannot break across pages, so it must fit on one.
+            if lines.len() > CELL_LINES {
+                lines.truncate(CELL_LINES);
+                if let Some(last) = lines.last_mut() {
+                    while !last.is_empty() && self.width(&format!("{last}…"), style) > width {
+                        last.pop();
+                    }
+                    last.push('…');
+                }
+            }
+            lines
+        };
+        columns.iter().zip(cells).map(cell).collect()
     }
 
     fn height_of(wrapped: &[Vec<String>], style: Style) -> f32 {
@@ -394,6 +413,15 @@ impl Pdf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_cell_too_long_for_a_page_ends_in_an_ellipsis() {
+        let pdf = Pdf::new().unwrap();
+        let columns = [Column { width: 60., align: Align::Left }];
+        let cells = pdf.cells(&columns, &["word ".repeat(2_000)], Style::new(9.));
+        assert_eq!(cells[0].len(), CELL_LINES);
+        assert!(cells[0][CELL_LINES - 1].ends_with('…') && pdf.width(&cells[0][CELL_LINES - 1], Style::new(9.)) <= 52.);
+    }
 
     #[test]
     fn long_texts_wrap_and_tables_run_over_pages() {
