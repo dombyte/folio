@@ -63,7 +63,7 @@ fn print(shared: &Shared, app: &App, texts: Vec<SharedString>) {
                 Ok(page) => page,
                 Err(e) => return failed(app, &e),
             };
-            if let Err(e) = open_private(&mut lock(shared), &format!("{}.pdf", Uuid::now_v7()), &page) {
+            if let Err(e) = open_private(app, &mut lock(shared), &format!("{}.pdf", Uuid::now_v7()), &page) {
                 failed(app, &wf::Error::Io(e));
             }
         },

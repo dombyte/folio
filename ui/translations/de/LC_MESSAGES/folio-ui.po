@@ -681,6 +681,9 @@ msgstr "Buchungen als CSV exportieren"
 msgid "Export"
 msgstr "Exportieren"
 
+msgid "No program on this computer could open the file."
+msgstr "Auf diesem Computer kann kein Programm die Datei öffnen."
+
 msgid "Export saved."
 msgstr "Export gespeichert."
 

@@ -470,7 +470,7 @@ fn print(shared: &Shared, app: &App, words: &ReportWords) {
     let german = german(app);
     let mut state = lock(shared);
     let Some(d) = state.reports.data.as_ref() else { return };
-    let opened = page::pdf(&page(d, words, german)).and_then(|pdf| open_private(&mut state, &format!("{}.pdf", Uuid::now_v7()), &pdf));
+    let opened = page::pdf(&page(d, words, german)).and_then(|pdf| open_private(app, &mut state, &format!("{}.pdf", Uuid::now_v7()), &pdf));
     drop(state);
     if let Err(e) = opened {
         detail::failed(app, &wf::Error::Io(e));

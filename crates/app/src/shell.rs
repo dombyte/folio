@@ -605,14 +605,18 @@ fn pick_folder(shared: &Shared, app: &App, then: impl FnOnce(&Shared, &App, Path
 
 /// Opens a file with the system's program, from a private folder that is deleted on closing and
 /// exit. `name` must be ours: it goes on a command line.
-fn open_private(state: &mut State, name: &str, bytes: &[u8]) -> std::io::Result<()> {
+fn open_private(app: &App, state: &mut State, name: &str, bytes: &[u8]) -> std::io::Result<()> {
     if state.view_dir.is_none() {
         state.view_dir = Some(crate::viewer::ViewDir::new()?);
     }
     let Some(dir) = &state.view_dir else { return Err(std::io::ErrorKind::NotFound.into()) };
     let file = dir.path().join(name);
     files::write_private(&file, bytes)?;
-    files::open_in_system(&file)
+    let weak = app.as_weak();
+    files::open_in_system(&file, move || {
+        // A failed post means the app is shutting down.
+        let _ = weak.upgrade_in_event_loop(|app| detail::toast(&app, ToastKind::NoProgram, 0, false, ""));
+    })
 }
 
 /// The running shell; [`Shell::shutdown`] after the event loop ends.

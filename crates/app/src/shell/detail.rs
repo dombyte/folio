@@ -362,13 +362,13 @@ fn unreadable(shared: &Shared, app: &App, file: Uuid, issue: &wf::AttachmentIssu
 
 /// Puts the attachment into the session's private folder and opens it. The file is named after
 /// the id: the attachment's own name never goes on a command line.
-fn open_view(shared: &Shared, file: &Attachment, plain: &[u8]) -> std::io::Result<()> {
+fn open_view(shared: &Shared, app: &App, file: &Attachment, plain: &[u8]) -> std::io::Result<()> {
     let suffix = match file.mime.as_str() {
         "application/pdf" => "pdf",
         "image/png" => "png",
         _ => "jpg",
     };
-    open_private(&mut lock(shared), &format!("{}.{suffix}", file.id), plain)
+    open_private(app, &mut lock(shared), &format!("{}.{suffix}", file.id), plain)
 }
 
 fn view(shared: &Shared, app: &App, index: i32) {
@@ -380,7 +380,7 @@ fn view(shared: &Shared, app: &App, index: i32) {
         move |workspace| wf::open_attachment(workspace, &asked),
         move |shared, app, outcome| match outcome {
             Ok(Ok(plain)) => {
-                if let Err(e) = open_view(shared, &file, &plain) {
+                if let Err(e) = open_view(shared, app, &file, &plain) {
                     failed(app, &wf::Error::Io(e));
                 }
             }
