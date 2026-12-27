@@ -329,7 +329,8 @@ fn in_background<T: Send + 'static>(
     app.global::<Gate>().set_busy(true);
     clear_failure(app);
     let (shared, weak) = (Arc::clone(shared), app.as_weak());
-    std::thread::spawn(move || {
+    let (state, waits) = (Arc::clone(&shared), closing.is_some());
+    let thread = std::thread::spawn(move || {
         if let Some(closing) = closing {
             let _ = closing.join();
         }
@@ -339,6 +340,10 @@ fn in_background<T: Send + 'static>(
             done(shared, app, result);
         });
     });
+    // Quitting still waits for the workspace that is closing, through the thread that took it over.
+    if waits {
+        lock(&state).closing = Some(thread);
+    }
 }
 
 fn open(shared: &Shared, app: &App, path: PathBuf) {
