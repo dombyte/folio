@@ -953,6 +953,7 @@ async fn details(shell: &Shell, app: &App) {
     until("reversed", || reversed() && count() == "2").await;
     turn().await;
     press(app, "Undo");
+    assert_eq!(app.global::<Main>().get_toast().kind, ToastKind::None, "used up at once, a second click finds nothing");
     until("undone", || !reversed() && count() == "1").await;
     chord(app, &[Key::Control.into(), "y".into()]);
     until("redone", || reversed() && count() == "2").await;

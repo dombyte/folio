@@ -305,6 +305,8 @@ fn replay(shared: &Shared, app: &App, redo: bool) {
     let taken = if redo { state.acted.redo.pop() } else { state.acted.undo.pop() };
     drop(state);
     let Some(command) = taken else { return };
+    // Its "Undo" is used up: a second click must not take back the step before.
+    app.global::<Main>().set_toast(Toast::default());
     let kind = match command {
         wf::Command::Cancel(_) => Some(ToastKind::Reversed),
         wf::Command::Uncancel(_) => Some(ToastKind::ReversalUndone),
