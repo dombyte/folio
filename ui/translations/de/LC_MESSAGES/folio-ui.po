@@ -3139,8 +3139,8 @@ msgstr "Jetzt aktualisieren"
 msgid "Test worked: 1 {0} = {1} € ({2})."
 msgstr "Test erfolgreich: 1 {0} = {1} € ({2})."
 
-msgid "The address must start with https:// or http://."
-msgstr "Die Adresse muss mit https:// oder http:// beginnen."
+msgid "The address must start with https:// or http:// and contain {0}."
+msgstr "Die Adresse muss mit https:// oder http:// beginnen und {0} enthalten."
 
 msgid "The server could not be reached."
 msgstr "Der Server ist nicht erreichbar."
