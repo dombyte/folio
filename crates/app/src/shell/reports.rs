@@ -58,6 +58,8 @@ struct Data {
     /// What the figures of the period are compared with.
     before: (Date, Date),
     currency: Currency,
+    /// The one a reset shows.
+    main: Currency,
     currencies: Vec<Currency>,
     categories: Vec<Category>,
     /// Per day and currency from the start of `before` on, newest first.
@@ -91,6 +93,7 @@ fn load(workspace: &mut wf::Workspace, range: Period, wanted: Option<Currency>) 
         to,
         before,
         currency,
+        main: first.unwrap_or(currency),
         days: wf::transaction_days(workspace, &since)?,
         worth,
         missing,
@@ -156,7 +159,7 @@ fn publish(state: &State, app: &App) {
     let money = |cents| SharedString::from(format::money(cents, d.currency, german));
     ui.set_currencies(model(d.currencies.iter().map(|c| SharedString::from(c.to_string())).collect()));
     ui.set_currency(chart::int(d.currencies.iter().position(|c| *c == d.currency).unwrap_or(0)));
-    ui.set_main_currency(d.currencies.first().unwrap_or(&d.currency).to_string().into());
+    ui.set_main_currency(d.main.to_string().into());
     ui.set_empty(emptiness(d));
 
     let (income, expense) = figures::flow(&d.days, d.currency, d.from, d.to);
@@ -628,6 +631,7 @@ mod tests {
             to: date!(2026 - 02 - 28),
             before: (date!(2025 - 01 - 01), date!(2025 - 02 - 28)),
             currency: Currency::EUR,
+            main: Currency::EUR,
             currencies: vec![Currency::EUR],
             categories: Vec::new(),
             days,
