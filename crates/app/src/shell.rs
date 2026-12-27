@@ -611,7 +611,8 @@ fn pick_folder(shared: &Shared, app: &App, then: impl FnOnce(&Shared, &App, Path
 /// Opens a file with the system's program, from a private folder that is deleted on closing and
 /// exit. `name` must be ours: it goes on a command line.
 fn open_private(app: &App, state: &mut State, name: &str, bytes: &[u8]) -> std::io::Result<()> {
-    if state.view_dir.is_none() {
+    // Also again when the system cleared its temporary files under us.
+    if state.view_dir.as_ref().is_none_or(|d| !d.path().is_dir()) {
         state.view_dir = Some(crate::viewer::ViewDir::new()?);
     }
     let Some(dir) = &state.view_dir else { return Err(std::io::ErrorKind::NotFound.into()) };
