@@ -277,9 +277,9 @@ fn summary(d: &Data, range: Period, german: bool) -> ReportSummary {
     let months = (d.to.year() - d.from.year()) * 12 + i32::from(u8::from(d.to.month())) - i32::from(u8::from(d.from.month())) + 1;
     // The most and the least spent, if there is more than one to compare. A month or year still
     // running is not compared with whole ones.
-    // Nor one the period starts in the middle of.
+    // Nor one the period starts or ends in the middle of.
     let starts = |d: Date| d.day() == 1 && (!yearly || d.month() == time::Month::January);
-    let whole = |s: &&Stretch| starts(s.from) && (s.to < today() || s.to.next_day().is_some_and(starts));
+    let whole = |s: &&Stretch| starts(s.from) && s.to <= today() && s.to.next_day().is_some_and(starts);
     let compared: Vec<&Stretch> = parts.iter().filter(whole).collect();
     let high = compared.iter().copied().min_by_key(|s| s.expense).filter(|_| compared.len() > 1);
     let low = compared.iter().copied().max_by_key(|s| s.expense).filter(|s| high.is_some_and(|h| h.expense != s.expense));
