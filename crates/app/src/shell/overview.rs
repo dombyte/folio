@@ -201,7 +201,12 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
         days,
         custom: own,
         spending: wf::category_expenses(workspace, &spent)?,
-        month_spending: wf::category_spending(workspace, today.replace_day(1).unwrap_or(today), today)?,
+        // The whole month, as the Budgets page counts it.
+        month_spending: wf::category_spending(
+            workspace,
+            today.replace_day(1).unwrap_or(today),
+            today.replace_day(today.month().length(today.year())).unwrap_or(today),
+        )?,
         saved: wf::goal_savings(workspace)?,
         goals,
         budgets: wf::budgets(workspace)?,
