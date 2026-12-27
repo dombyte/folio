@@ -1288,6 +1288,34 @@ async fn editing(shell: &Shell, app: &App) {
     turn().await;
     assert!(!shows(app, "Zebra, −12.34 €") && shows(app, "Zebra, −20.00 €"));
 
+    // An edit cannot be undone, so "Undo" must not take back the step before it instead.
+    press(app, "Reverse");
+    turn().await;
+    activate_last(app, "Reverse");
+    until("reversed", || detail.get_data().row.reversed && total() == before + 4).await;
+    turn().await;
+    pick("Expense, −2.00 €");
+    until("another row", || detail.get_data().row.amount == "−2.00 €").await;
+    turn().await;
+    press(app, "Edit");
+    until("edit the other", || editor.get_open()).await;
+    turn().await;
+    fill(app, "Description", "changed");
+    press(app, "Save");
+    until("saved the other", || !editor.get_open() && detail.get_data().description == "changed").await;
+    turn().await;
+    chord(app, &[Key::Control.into(), "z".into()]);
+    settle().await;
+    turn().await;
+    pick("Zebra, −20.00 €");
+    until("still reversed", || detail.get_data().row.amount == "−20.00 €" && detail.get_data().row.reversed).await;
+    turn().await;
+    press(app, "Undo reversal");
+    turn().await;
+    activate_last(app, "Undo reversal");
+    until("counts again", || !detail.get_data().row.reversed && total() == before + 3).await;
+    turn().await;
+
     press(app, "Edit");
     until("edit again", || editor.get_open()).await;
     turn().await;

@@ -506,8 +506,9 @@ fn save(shared: &Shared, app: &App, again: bool, confirmed: bool) {
             }
             let kind = if editing.is_some() { ToastKind::Edited } else { ToastKind::Saved };
             let offered = undo.is_some();
-            if let Some(inverse) = undo {
-                super::detail::remember(shared, inverse);
+            match undo {
+                Some(inverse) => super::detail::remember(shared, inverse),
+                None => super::detail::forget_history(shared),
             }
             toast(app, kind, 0, offered, "");
             // The details follow an edit to the new version.
