@@ -8,11 +8,13 @@
 
 use folio_core::ports::{BudgetRepository, CategoryRepository, CategoryUse, EntryRepository, Ledger, UnitOfWork};
 use folio_core::{Budget, Category, Currency, DomainError, EntryDraft, GoalSource, budget};
+use folio_export::cards;
 use std::collections::HashSet;
 use time::Date;
 use uuid::Uuid;
 
 use crate::entry::{cancel_entry, category_of, delete_all};
+use crate::overview::KEY;
 use crate::recurring::{hide_hint, settle, unsettle};
 use crate::worth::{Opening, set_rate, set_values};
 use crate::{Error, Result};
@@ -62,6 +64,8 @@ pub struct Merged {
     pub goals: Vec<Uuid>,
     /// Recurring entries that were in `from`.
     pub recurring: Vec<Uuid>,
+    /// Overview cards that counted `from`, and whether each counted `into` before.
+    pub cards: Vec<(u8, bool)>,
 }
 
 impl Command {
@@ -183,9 +187,52 @@ pub fn merge_categories<U: UnitOfWork>(uow: &mut U, from: Uuid, into: Uuid) -> R
         let budgets = tx.budgets()?.into_iter().filter(|b| b.category_id == from).collect();
         let goals = move_goals(tx, from, into, None)?;
         let recurring = move_recurring(tx, from, into, None)?;
+        let cards = move_cards(tx, from, into)?;
         tx.delete_category(from)?;
-        Ok(Merged { from: source, into, children: children.iter().map(|c| c.id).collect(), entries, rules, budgets, goals, recurring })
+        Ok(Merged {
+            from: source,
+            into,
+            children: children.iter().map(|c| c.id).collect(),
+            entries,
+            rules,
+            budgets,
+            goals,
+            recurring,
+            cards,
+        })
     })
+}
+
+/// Lets the overview cards that count category `from` count `to`. A left-out one needs nothing: `to` keeps its own say.
+fn move_cards(tx: &mut impl Ledger, from: Uuid, to: Uuid) -> Result<Vec<(u8, bool)>> {
+    let mut all = cards::decode(&tx.read_setting(KEY)?.unwrap_or_default());
+    let mut moved = Vec::new();
+    for card in all.iter_mut().filter(|c| c.picked.contains(&from)) {
+        let had = card.picked.contains(&to);
+        card.picked.retain(|c| *c != from);
+        if !had {
+            card.picked.push(to);
+        }
+        moved.push((card.card, had));
+    }
+    if !moved.is_empty() {
+        tx.write_setting(KEY, &cards::encode(&all).map_err(Error::Export)?)?;
+    }
+    Ok(moved)
+}
+
+/// Takes [`move_cards`] back.
+fn restore_cards(tx: &mut impl Ledger, from: Uuid, to: Uuid, moved: &[(u8, bool)]) -> Result<()> {
+    if moved.is_empty() {
+        return Ok(());
+    }
+    let mut all = cards::decode(&tx.read_setting(KEY)?.unwrap_or_default());
+    for card in &mut all {
+        let Some(&(_, had)) = moved.iter().find(|(number, _)| *number == card.card) else { continue };
+        card.picked.retain(|c| (had || *c != to) && *c != from);
+        card.picked.push(from);
+    }
+    Ok(tx.write_setting(KEY, &cards::encode(&all).map_err(Error::Export)?)?)
 }
 
 /// Points savings goals from category `from` to `to`; with `only`, just those. Returns what moved.
@@ -256,7 +303,7 @@ fn unmerge<U: UnitOfWork>(uow: &mut U, m: &Merged) -> Result<()> {
         }
         move_goals(tx, m.into, m.from.id, Some(&m.goals))?;
         move_recurring(tx, m.into, m.from.id, Some(&m.recurring))?;
-        Ok(())
+        restore_cards(tx, m.from.id, m.into, &m.cards)
     })
 }
 
@@ -270,9 +317,27 @@ mod tests {
     use crate::entry::tests::Mem;
     use crate::testing::{create_entry, edit_entry};
     use crate::{create_account, create_category, save_bank_profile, set_category_archived};
+    use folio_core::ports::SettingRepository;
 
     fn balance(m: &Mem) -> i64 {
         m.rows().iter().map(|b| b.amount_cents).sum()
+    }
+
+    #[test]
+    fn an_overview_card_follows_a_merged_category_and_back() {
+        let mut m = Mem::default();
+        let food = create_category(&mut m, "Food", None, Default::default()).unwrap();
+        let groceries = create_category(&mut m, "Groceries", None, Default::default()).unwrap();
+        let card = cards::Card { card: 9, picked: vec![food], ..cards::Card::default() };
+        m.transaction(|tx| Ok::<_, Error>(tx.write_setting(KEY, &cards::encode(&[card]).unwrap())?)).unwrap();
+        let picked = |m: &mut Mem| {
+            let text = m.transaction(|tx| Ok::<_, Error>(tx.read_setting(KEY)?)).unwrap().unwrap();
+            cards::decode(&text)[0].picked.clone()
+        };
+        let undo = Command::Merge { from: food, into: groceries }.run(&mut m).unwrap();
+        assert_eq!(picked(&mut m), [groceries]);
+        undo.run(&mut m).unwrap();
+        assert_eq!(picked(&mut m), [food]);
     }
 
     #[test]
