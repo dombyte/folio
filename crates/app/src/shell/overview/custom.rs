@@ -74,7 +74,8 @@ pub fn load(
     first: Date,
 ) -> wf::Result<Sums> {
     // Without a category there is nothing to count, not everything.
-    if card.by_category && card.picked.is_empty() {
+    // Nor for a balance with only archived accounts left, where no account would ask for all.
+    if (card.by_category && card.picked.is_empty()) || (card.shows == BALANCE && offered(accounts, card).is_empty()) {
         return Ok(Sums::default());
     }
     let days = days_of(workspace, read, filter(card, accounts, first))?;
