@@ -1043,10 +1043,14 @@ async fn overview(shell: &Shell, app: &App) {
     // A recent transaction is shown whatever was picked in the list before.
     until("recent again", || page.get_state() == OverviewState::Ready).await;
     let recent = page.get_recent().row_data(0).expect("a recent one").id;
+    press(app, "Transactions");
+    turn().await;
     list.invoke_pick_period(1);
     list.set_search("no such text".into());
     list.invoke_search_edited();
     until("an empty list", || list.get_state() == ListState::NothingFound).await;
+    press(app, "Overview");
+    until("overview once more", || page.get_state() == OverviewState::Ready).await;
     page.invoke_open_transaction(recent.clone());
     until("it is listed", || list.get_state() == ListState::Ready).await;
     assert_eq!((list.get_search().as_str(), app.global::<Detail>().get_selected()), ("", recent));
