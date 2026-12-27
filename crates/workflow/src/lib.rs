@@ -119,6 +119,7 @@ impl Error {
         Some(match self {
             Self::Io(_) | Self::Export(Export::Io(_)) | Self::Profile(Export::Io(_)) | Self::Storage(Storage::Io(_)) => Fault::Disk,
             Self::Export(Export::TooLarge) => Fault::ExportTooLarge,
+            Self::Export(Export::TooNew) => Fault::TooNew,
             Self::Export(_) | Self::Invalid(_) => Fault::BadExport,
             Self::Profile(_) => Fault::AppProfile,
             Self::DatabaseDamaged { .. } | Self::Storage(Storage::Damaged(_)) => Fault::Damaged,
