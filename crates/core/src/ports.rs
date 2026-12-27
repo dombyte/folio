@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::budget::Budget;
 use crate::goal::SavingsGoal;
 use crate::import::{BankProfile, ImportRule, ImportRun};
-use crate::model::{Account, Attachment, Category, Currency, Entry, Posting};
+use crate::model::{Account, Attachment, Category, Currency, Entry};
 use crate::recurring::Recurring;
 use crate::worth::{Rate, Valuation};
 
@@ -97,8 +97,6 @@ pub trait EntryRepository {
     fn cancelled_by(&mut self, id: Uuid) -> RepoResult<Option<Uuid>>;
     /// The entry an edit put in place of `id`, if any.
     fn replaced_by(&mut self, id: Uuid) -> RepoResult<Option<Uuid>>;
-    /// The postings of an account, ordered by date.
-    fn postings_of(&mut self, account_id: Uuid) -> RepoResult<Vec<Posting>>;
     /// Sum of every quantity in the account, reversals and old versions included; 0 without any.
     fn amount_total(&mut self, account_id: Uuid) -> RepoResult<i64>;
     /// [`Self::amount_total`] of the quantities dated `until` or before.
