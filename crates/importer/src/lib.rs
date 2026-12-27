@@ -133,9 +133,12 @@ pub fn parse(bytes: &[u8], profile: &BankProfile, rules: &[ImportRule]) -> Resul
 /// The first line of a field that holds further rows: the CSV reader takes everything after an
 /// unclosed quote as one field, without an error.
 fn swallowed(record: &[String], profile: &BankProfile) -> Option<String> {
-    let date =
-        |l: &str| l.split(profile.delimiter).nth(profile.columns.date).and_then(|d| parse_date(d.trim_matches('"'), &profile.date_format));
-    let rows = |f: &&String| f.lines().skip(1).any(|l| date(l).is_some());
+    let is_row = |l: &str| {
+        let field = |i: usize| l.split(profile.delimiter).nth(i).map(|f| f.trim_matches('"'));
+        let date = field(profile.columns.date).and_then(|d| parse_date(d, &profile.date_format));
+        date.is_some() && field(profile.columns.amount).and_then(|a| parse_amount(a, profile.decimal_separator)).is_some()
+    };
+    let rows = |f: &&String| f.lines().skip(1).any(is_row);
     record.iter().find(rows).map(|f| f.lines().next().unwrap_or_default().to_owned())
 }
 
@@ -356,10 +359,12 @@ mod tests {
             assert_eq!(super::parse_amount(bad, ','), None, "{bad}");
         }
         assert_eq!(super::parse_amount("1.234.567,89", ','), Some(123_456_789));
-        let profile = folio_core::BankProfile::new("p");
+        let mut profile = folio_core::BankProfile::new("p");
+        profile.columns.amount = 1;
         let lines = |f: &str| super::swallowed(&[f.to_owned()], &profile);
         assert_eq!(lines("Meyer\n03.12.2026;-300,00;x;y"), Some("Meyer".into()));
         assert_eq!(lines("two\nlines; of text; kept"), None);
+        assert_eq!(lines("Kartenzahlung\nam 03.12.2026"), None, "a date alone is text, not a row");
     }
 
     use folio_core::Columns;
