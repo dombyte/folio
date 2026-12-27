@@ -149,9 +149,12 @@ pub fn add_notices(app: &App, found: &[wf::Notice]) {
             }
             wf::Notice::DamagedKept { file } => Notice { detail: file.into(), ..of(NoticeKind::DamagedKept) },
             wf::Notice::BackupSettingsLost => of(NoticeKind::BackupLost),
-            wf::Notice::ContractDeadline { name, deadline, .. } => {
-                Notice { name: name.into(), detail: format::date(*deadline).into(), ..of(NoticeKind::ContractDeadline) }
-            }
+            wf::Notice::ContractDeadline { name, deadline, .. } => Notice {
+                name: name.into(),
+                detail: format::date(*deadline).into(),
+                day: dates::key(*deadline),
+                ..of(NoticeKind::ContractDeadline)
+            },
         });
     }
     for (count, kind) in [(missing, NoticeKind::AttachmentMissing), (damaged, NoticeKind::AttachmentDamaged)] {
@@ -174,7 +177,7 @@ pub fn keep_reminders(app: &App, due: &[wf::Notice]) {
     let main = app.global::<Main>();
     let holds = |n: &Notice| {
         due.iter().any(|d| match d {
-            wf::Notice::ContractDeadline { name, deadline, .. } => n.name == name.as_str() && n.detail == format::date(*deadline).as_str(),
+            wf::Notice::ContractDeadline { name, deadline, .. } => n.name == name.as_str() && n.day == dates::key(*deadline),
             _ => false,
         })
     };
