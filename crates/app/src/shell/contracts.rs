@@ -173,13 +173,13 @@ pub(super) fn due_item(currency: Currency, date: Date, r: &Recurring, today: Dat
     }
 }
 
-/// Fixed costs a month by currency: the running expenses, longer intervals spread.
-fn monthly(data: &Data, today: Date) -> Vec<(Currency, i64)> {
+/// Fixed costs a year by currency: the running expenses.
+fn yearly(data: &Data, today: Date) -> Vec<(Currency, i64)> {
     let running = data.items.iter().filter(|r| r.amount_cents < 0 && r.start <= today && r.end.is_none_or(|e| e >= today));
     let mut sums: Vec<(Currency, i64)> = Vec::new();
     for r in running {
         let currency = account(data, r.account_id).1;
-        let cents = r.per_month().saturating_neg();
+        let cents = r.per_year().saturating_neg();
         figures::add(&mut sums, currency, cents);
     }
     // The main currency first.
@@ -354,7 +354,8 @@ fn publish(state: &State, app: &App) {
     let data = &kept.data;
     let (today, german) = (dates::today(), german(app));
     let amount = |cents, currency| SharedString::from(format::balance(cents, currency, german));
-    let costs = monthly(data, today).into_iter().map(|(c, m)| Cost { monthly: amount(m, c), yearly: amount(m.saturating_mul(12), c) });
+    // From the year, so that the month's rounding does not add up.
+    let costs = yearly(data, today).into_iter().map(|(c, y)| Cost { monthly: amount(y / 12, c), yearly: amount(y, c) });
     ui.set_costs(model(costs.collect()));
     let next = today
         .checked_add(NEXT)
@@ -777,7 +778,7 @@ mod tests {
         let typed = Typed { description: "Insurance".into(), amount: "120".into(), reminder: "14".into(), ..Typed::default() };
         let item = draft.build(&typed).unwrap();
         let data = Data { items: vec![item], accounts: vec![giro], ..Data::default() };
-        assert_eq!(monthly(&data, date!(2026 - 12 - 04)), [(Currency::EUR, 1_000)]);
+        assert_eq!(yearly(&data, date!(2026 - 12 - 04)), [(Currency::EUR, 12_000)]);
         draft.contract = true;
         assert!(draft.build(&typed).is_none(), "a contract needs the end of its term");
         draft.dates[2] = Some(date!(2027 - 01 - 01));

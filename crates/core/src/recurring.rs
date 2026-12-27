@@ -129,6 +129,11 @@ impl Recurring {
         Some((due, i64::try_from(saved).ok()?))
     }
 
+    /// What it comes to in a year, to the cent: every interval divides it.
+    pub fn per_year(&self) -> i64 {
+        self.amount_cents.saturating_mul(i64::from(12 / self.interval.months()))
+    }
+
     /// The amount per month on average, yearly ones spread over twelve months.
     pub fn per_month(&self) -> i64 {
         self.amount_cents / i64::from(self.interval.months())
@@ -240,6 +245,8 @@ mod tests {
         assert_eq!(recorded.open_dates(date!(2026 - 12 - 31)), [date!(2026 - 03 - 31)]);
         let yearly = Recurring { interval: Interval::Yearly, amount_cents: -12_000, ..r };
         assert_eq!(yearly.per_month(), -1000, "yearly spread over the months");
+        let odd = Recurring { amount_cents: -10_000, ..yearly.clone() };
+        assert_eq!(odd.per_year(), -10_000, "a year loses nothing to rounding");
         assert_eq!(yearly.due_dates(date!(2026 - 06 - 01), date!(2028 - 06 - 01)), [date!(2027 - 01 - 31), date!(2028 - 01 - 31)]);
         assert_eq!(Recurring { end: Some(date!(2025 - 01 - 01)), ..yearly.clone() }.check(), Err(DomainError::EndBeforeStart));
         assert_eq!(Recurring { amount_cents: 0, ..yearly }.check(), Err(DomainError::NonPositiveAmount(0)));
