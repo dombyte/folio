@@ -163,7 +163,8 @@ fn row(record: &[String], profile: &BankProfile, line: usize) -> Result<ImportRo
     let text = format!("{description}\n{}", counterparty.as_deref().unwrap_or_default()).to_lowercase();
     let text_key = sha256_hex(format!("{date}\n{amount_cents}\n{}", text.split_whitespace().collect::<Vec<_>>().join(" ")).as_bytes());
     // A bank reference names exactly one transaction, so equal ones on the same day stay apart.
-    let reference = c.reference.iter().map(|i| field(*i).trim()).find(|s| !s.is_empty());
+    // SEPA files say NOTPROVIDED where there is none.
+    let reference = c.reference.iter().map(|i| field(*i).trim()).find(|s| !s.is_empty() && !s.eq_ignore_ascii_case("NOTPROVIDED"));
     let (import_hash, text_hash) = match reference {
         Some(r) => (sha256_hex(format!("reference\n{r}").as_bytes()), Some(text_key)),
         None => (text_key, None),
@@ -657,6 +658,16 @@ Zahlung,20.10.2026,\"-75,00 €\",Ich,DE99 0000 0000 0000 1234 56,,,2222222222
         let (mut rows, _) = parse(BANK1.as_bytes(), &profile, &[]).unwrap();
         mark_duplicates(&mut rows, [old[0].import_hash.as_str()]);
         assert_eq!(rows.iter().map(|r| r.duplicate).collect::<Vec<_>>(), [true, false, false]);
+    }
+
+    #[test]
+    fn a_reference_that_says_there_is_none_is_none() {
+        let profile = BankProfile { columns: Columns { reference: vec![1], ..bank1().columns }, ..bank1() };
+        let file = BANK1.replace(";19.10.2026;", ";NOTPROVIDED;").replace(";12.10.2026;", ";NotProvided;");
+        let (rows, _) = parse(file.as_bytes(), &profile, &[]).unwrap();
+        let (plain, _) = parse(BANK1.as_bytes(), &bank1(), &[]).unwrap();
+        let keys = |rows: &[ImportRow]| rows[..2].iter().map(|r| (r.import_hash.clone(), r.text_hash.clone())).collect::<Vec<_>>();
+        assert_eq!(keys(&rows), keys(&plain), "told apart by their text, as without a reference column");
     }
 
     proptest! {

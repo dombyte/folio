@@ -667,12 +667,6 @@ pub(crate) mod tests {
         fn all_entries(&mut self) -> RepoResult<Vec<Entry>> {
             Ok(self.entries.clone())
         }
-        fn postings_of(&mut self, account_id: Uuid) -> RepoResult<Vec<Posting>> {
-            let mut rows = self.rows();
-            rows.retain(|b| b.account_id == account_id);
-            rows.sort_by_key(|b| b.date);
-            Ok(rows)
-        }
         fn amount_total(&mut self, account_id: Uuid) -> RepoResult<i64> {
             Ok(self.rows().iter().filter(|b| b.account_id == account_id).map(|b| b.amount_cents).sum())
         }

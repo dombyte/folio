@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use folio_core::ports::{SettingRepository, UnitOfWork};
-use folio_storage::version::{self, Reason};
+use folio_storage::version::{self, Reason, Version};
 use folio_storage::{Db, backup};
 use time::OffsetDateTime;
 
@@ -96,21 +96,9 @@ pub(crate) fn keep_settings(workspace: &mut Workspace, kept: Option<Vec<Option<S
     Ok(Vec::new())
 }
 
-/// One local version or backup.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct VersionInfo {
-    pub path: PathBuf,
-    pub created: SystemTime,
-    pub reason: Reason,
-}
-
 /// Local versions, newest first.
-pub fn version_list(workspace: &Workspace) -> Result<Vec<VersionInfo>> {
-    Ok(version::versions(&workspace.layout)?.into_iter().map(info).collect())
-}
-
-fn info(v: version::Version) -> VersionInfo {
-    VersionInfo { path: v.path, created: v.created, reason: v.reason }
+pub fn version_list(workspace: &Workspace) -> Result<Vec<Version>> {
+    Ok(version::versions(&workspace.layout)?)
 }
 
 /// Goes back to a local version and keeps the current state as a new version first, so the step
@@ -269,9 +257,9 @@ pub fn save_backup(workspace: &Workspace) -> Result<Option<PathBuf>> {
 }
 
 /// This workspace's backups at the second location, newest first.
-pub fn backup_list(workspace: &Workspace) -> Result<Vec<VersionInfo>> {
+pub fn backup_list(workspace: &Workspace) -> Result<Vec<Version>> {
     let Some(folder) = reachable_folder(workspace)? else { return Ok(Vec::new()) };
-    Ok(backup::snapshots(&folder)?.into_iter().map(info).collect())
+    Ok(backup::snapshots(&folder)?)
 }
 
 /// Whether a local version can be gone back to. Changes nothing.

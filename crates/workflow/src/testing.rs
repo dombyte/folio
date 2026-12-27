@@ -4,7 +4,7 @@
 //! Short forms of the saves, for tests.
 
 use folio_core::ports::{EntryRepository, UnitOfWork};
-use folio_core::{EntryDraft, Posting, TransferDraft};
+use folio_core::{Entry, EntryDraft, Posting, TransferDraft};
 use time::Date;
 use uuid::Uuid;
 
@@ -45,7 +45,9 @@ pub fn create_with(workspace: &mut Workspace, draft: EntryDraft, name: &str, con
 
 /// The rows of one account, each with the id of the reversal that reversed it, if any.
 pub fn entries_of<U: UnitOfWork>(uow: &mut U, account_id: Uuid) -> Result<Vec<(Posting, Option<Uuid>)>> {
-    let list = uow.transaction(|tx| Ok::<_, Error>(tx.postings_of(account_id)?))?;
+    let entries = uow.transaction(|tx| Ok::<_, Error>(tx.all_entries()?))?;
+    let mut list: Vec<Posting> = entries.iter().flat_map(Entry::postings).filter(|p| p.account_id == account_id).collect();
+    list.sort_by_key(|p| p.date);
     let reversals: std::collections::HashMap<Uuid, Uuid> = list.iter().filter_map(|s| Some((s.cancels?, s.id))).collect();
     Ok(list.into_iter().map(|b| (b.id, b)).map(|(id, b)| (b, reversals.get(&id).copied())).collect())
 }

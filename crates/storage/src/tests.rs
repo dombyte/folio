@@ -13,7 +13,7 @@ use folio_core::ports::{
 };
 use folio_core::{
     Account, AccountKind, Attachment, BankProfile, Budget, Category, Contract, Currency, Entry, EntryDraft, EntryKind, GoalSource,
-    ImportRule, ImportRun, Interval, NoticeUnit, Recurring, RuleField, RuleOperator, SavingsGoal,
+    ImportRule, ImportRun, Interval, NoticeUnit, Posting, Recurring, RuleField, RuleOperator, SavingsGoal,
 };
 use rusqlite::OpenFlags;
 use time::macros::date;
@@ -58,8 +58,13 @@ fn seed(db: &mut Db) -> (Account, Entry) {
     (account, entry)
 }
 
+fn postings(db: &mut Db, account: &Account) -> Vec<Posting> {
+    let entries = db.transaction(|tx| tx.all_entries()).unwrap();
+    entries.iter().flat_map(Entry::postings).filter(|p| p.account_id == account.id).collect()
+}
+
 fn count(db: &mut Db, account: &Account) -> usize {
-    db.transaction(|tx| tx.postings_of(account.id)).unwrap().len()
+    postings(db, account).len()
 }
 
 #[test]
@@ -589,7 +594,7 @@ fn search_finds_substrings_case_insensitively_and_follows_deletes() {
         let rows = db.transaction(|tx| tx.entry_page(&selection, date!(2030 - 01 - 01), 0, 10)).unwrap();
         rows.into_iter().map(|r| r.entry.id).collect::<Vec<_>>()
     };
-    let old = db.transaction(|tx| tx.postings_of(account.id)).unwrap()[0].clone();
+    let old = postings(&mut db, &account)[0].clone();
     assert_eq!(search(&mut db, &["KAFF"]), [old.id], "indexed by the trigger, case-insensitive");
     assert_eq!(search(&mut db, &["afé"]), [old.id], "counterparty, non-ASCII");
     assert_eq!(search(&mut db, &["de12", "5678"]), [old.id], "the IBAN, typed in groups");

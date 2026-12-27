@@ -14,7 +14,8 @@ use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use folio_ui::{
-    App, BackupRow, BackupsState, DataCheck, Gate, LicenseRow, Settings, SettingsDialog, SettingsSection, TextBlock, ToastKind, VersionRow,
+    App, BackupRow, BackupsState, DataCheck, Gate, LicenseRow, Notice, NoticeKind, Settings, SettingsDialog, SettingsSection, TextBlock,
+    ToastKind, VersionRow,
 };
 use folio_workflow as wf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
@@ -295,14 +296,15 @@ fn apply_settings(app: &App, settings: &wf::Settings) {
     }
 }
 
-/// Asks where to save, then runs `job` with the picked file, unless the workspace was closed meanwhile.
+/// Asks where to save, then runs `job` with the picked file, unless the workspace was closed meanwhile. `job`
+/// returns how many attachments it had to leave out.
 fn save_to(
     shared: &Shared,
     app: &App,
     filter: (&'static str, &'static str),
     suggested: String,
     done: ToastKind,
-    job: impl FnOnce(&mut wf::Workspace, &Path) -> wf::Result<()> + Send + 'static,
+    job: impl FnOnce(&mut wf::Workspace, &Path) -> wf::Result<usize> + Send + 'static,
 ) {
     let dialog = async move { rfd::AsyncFileDialog::new().add_filter(filter.0, &[filter.1]).set_file_name(suggested).save_file().await };
     with_picked(shared, app, dialog, move |shared, app, picked| {
@@ -312,7 +314,13 @@ fn save_to(
             app,
             move |v| job(v, &path),
             move |_, app, outcome| match outcome {
-                Ok(()) => detail::toast(app, done, 0, false, ""),
+                Ok(left_out) => {
+                    detail::toast(app, done, 0, false, "");
+                    if left_out > 0 {
+                        let notice = Notice { kind: NoticeKind::ExportLost, count: number(left_out), ..Notice::default() };
+                        main_window::add_once(app, notice);
+                    }
+                }
                 Err(e) => detail::failed(app, &e),
             },
         );
@@ -325,7 +333,7 @@ fn export_zip(shared: &Shared, app: &App, word: &str, headers: Vec<SharedString>
     let suggested = format!("{} - {word}.zip", app.global::<Gate>().get_workspace_name());
     close_dialog(app);
     save_to(shared, app, ("ZIP", "zip"), suggested, ToastKind::Exported, move |v, path| {
-        Wanted { german, headers, kinds }.with_style(|style| wf::export_workspace(v, path, style).map(drop))
+        Wanted { german, headers, kinds }.with_style(|style| wf::export_workspace(v, path, style))
     });
 }
 
@@ -402,7 +410,7 @@ fn apply_profile(shared: &Shared, app: &App, suggested: String) {
         save_to(shared, app, ("JSON", "json"), suggested, ToastKind::ProfileSaved, move |v, path| {
             let mut profile = wf::export_app_profile(v, parts)?;
             profile.settings = settings;
-            wf::write_app_profile(path, &profile)
+            wf::write_app_profile(path, &profile).map(|()| 0)
         });
     }
 }

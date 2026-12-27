@@ -642,6 +642,36 @@ async fn exports(shell: &Shell, app: &App, dir: &Path) {
     app.invoke_set_scheme(0);
     ui.invoke_pick_date_style(0);
     turn().await;
+
+    // An attachment whose file is gone is not in the ZIP, and the app says so.
+    on_workspace(shell, app, |v| {
+        let account = wf::create_account(v, "Export", AccountKind::Cash, Currency::EUR, 0, None)?;
+        let draft = EntryDraft {
+            account_id: account,
+            date: super::dates::today(),
+            kind: EntryKind::Expense,
+            amount_cents: 100,
+            description: "Lost".into(),
+            category_id: None,
+            counterparty: None,
+            counterparty_iban: None,
+            splits: Vec::new(),
+        };
+        let file = wf::NewFile { name: "lost.pdf".into(), content: b"%PDF-1.7 lost".to_vec() };
+        record(v, draft, Some(file));
+        Ok(())
+    })
+    .await;
+    let blobs = lock(&shell.0).session.as_ref().unwrap().path.join("blobs");
+    for folder in std::fs::read_dir(blobs).unwrap() {
+        for blob in std::fs::read_dir(folder.unwrap().path()).unwrap() {
+            std::fs::remove_file(blob.unwrap().path()).unwrap();
+        }
+    }
+    PICK.set(Some(vec![dir.join("lossy.zip")]));
+    ui.invoke_export_zip("Export".into(), Default::default(), Default::default());
+    let main = app.global::<Main>();
+    until("the loss said", || main.get_notices().iter().any(|n| n.kind == NoticeKind::ExportLost && n.count > 0)).await;
 }
 
 /// Runs `job` on the open workspace and waits for its result.
@@ -826,9 +856,28 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     turn().await;
     press(app, &format!("Undo the import of {}", run.date));
     turn().await;
-    assert_eq!((ui.get_rolling(), ui.get_rolling_live()), (run.date, 2));
+    assert_eq!((ui.get_rolling(), ui.get_rolling_live()), (run.date.clone(), 2));
     chord(app, &[Key::Escape.into()]);
     assert_eq!(ui.get_rolling(), "");
+    // With its transactions deleted one by one, the import can still be undone.
+    on_workspace(shell, app, |v| {
+        let run = wf::import_history(v)?[0].id;
+        let only = wf::ListFilter { import_run: Some(run), ..wf::ListFilter::default() };
+        for day in wf::transaction_days(v, &only)? {
+            for row in wf::transaction_page(v, &only, day.date, 0, day.count)? {
+                wf::delete_entry(v, row.entry.id)?;
+            }
+        }
+        Ok(())
+    })
+    .await;
+    ui.invoke_shown();
+    until("nothing left", || ui.get_runs().row_data(0).is_some_and(|r| r.live == 0)).await;
+    turn().await;
+    press(app, &format!("Undo the import of {}", run.date));
+    turn().await;
+    assert_eq!((ui.get_rolling(), ui.get_rolling_live()), (run.date, 0));
+    chord(app, &[Key::Escape.into()]);
     ui.invoke_ask_roll_back(0);
     turn().await;
     press(app, "Undo import");

@@ -627,7 +627,7 @@ fn back(shared: &Shared, app: &App) {
 fn ask_roll_back(shared: &Shared, app: &App, at: i32) {
     let mut state = lock(shared);
     let kept = &mut state.import;
-    let Some(run) = usize::try_from(at).ok().and_then(|i| kept.history.get(i)).filter(|h| h.live > 0) else { return };
+    let Some(run) = usize::try_from(at).ok().and_then(|i| kept.history.get(i)) else { return };
     kept.rolling = Some(run.id);
     let ui = app.global::<Importer>();
     ui.set_saving(false);

@@ -301,13 +301,6 @@ impl EntryRepository for Tx<'_> {
         self.tx.query_row("SELECT id FROM entry WHERE replaces = ?1", [id], |r| parse(r, 0)).optional().map_err(repo)
     }
 
-    fn postings_of(&mut self, account_id: Uuid) -> RepoResult<Vec<Posting>> {
-        let sql = format!("SELECT {POSTING_COLUMNS} FROM posting WHERE account_id = ?1 ORDER BY date, seq");
-        let mut rows = self.all(&sql, [account_id], posting_from_row)?;
-        attach_splits(&self.tx, &mut rows).map_err(repo)?;
-        Ok(rows)
-    }
-
     fn amount_total(&mut self, account_id: Uuid) -> RepoResult<i64> {
         // SUM stays an integer and fails on overflow, so no amount is lost to rounding.
         self.tx.query_row("SELECT COALESCE(SUM(quantity), 0) FROM line WHERE account_id = ?1", [account_id], |r| r.get(0)).map_err(repo)

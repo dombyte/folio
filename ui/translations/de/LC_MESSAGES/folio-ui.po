@@ -1908,6 +1908,9 @@ msgstr "Import rückgängig machen"
 msgid "Undo the import of {}"
 msgstr "Import vom {} rückgängig machen"
 
+msgid "No transaction from {} is left. Undo the import to be able to import the file again."
+msgstr "Vom {} ist keine Buchung mehr übrig. Mache den Import rückgängig, um die Datei erneut importieren zu können."
+
 msgid "Undo this import?"
 msgstr "Diesen Import rückgängig machen?"
 
@@ -2753,6 +2756,14 @@ msgid "{n} attachment could not be imported."
 msgid_plural "{n} attachments could not be imported."
 msgstr[0] "{n} Anhang konnte nicht importiert werden."
 msgstr[1] "{n} Anhänge konnten nicht importiert werden."
+
+msgid "{n} attachment is not in the export."
+msgid_plural "{n} attachments are not in the export."
+msgstr[0] "{n} Anhang fehlt im Export."
+msgstr[1] "{n} Anhänge fehlen im Export."
+
+msgid "They are missing or damaged in the workspace. Keep your backups and look for another copy."
+msgstr "Sie fehlen im Arbeitsbereich oder sind beschädigt. Behalte deine Sicherungen und suche nach einer anderen Kopie."
 
 msgid "They are missing or damaged in the source. Keep it and look for another copy."
 msgstr "Sie fehlen in der Quelle oder sind dort beschädigt. Behalte sie und suche nach einer weiteren Kopie."
