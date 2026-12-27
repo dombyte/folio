@@ -1,4 +1,4 @@
-import { Theme, Icons, Body, Caption, Button, ButtonKind, Spinner, RowList, EmptyState, FormDialog, ConfirmDialog, Field, AmountField, Segmented, SelectMenu, Labelled, DateField, GoalCard, LoadFailed } from "../../design/index.slint";
+import { Theme, Icons, Body, Caption, Button, ButtonKind, Spinner, RowList, EmptyState, FormDialog, ConfirmDialog, Field, AmountField, Segmented, SelectMenu, Labelled, DateField, GoalCard, LoadFailed, KeyReturn } from "../../design/index.slint";
 import { Goals, GoalsState, Goal } from "state.slint";
 
 component Tile inherits GoalCard {
@@ -91,7 +91,7 @@ export component GoalForm inherits FormDialog {
                 page(by) => { Goals.page-date(by); }
                 picked(key) => { Goals.pick-date(key); }
             }
-            if Goals.date != "": Button { width: Theme.control; icon: Icons.x; label: @tr("Remove date"); kind: ghost; clicked => { Goals.clear-date(); } }
+            if Goals.date != "": Button { width: Theme.control; icon: Icons.x; label: @tr("Remove date"); kind: ghost; clicked => { Goals.clear-date(); KeyReturn.wanted += 1; } }
         }
     }
     Labelled {
