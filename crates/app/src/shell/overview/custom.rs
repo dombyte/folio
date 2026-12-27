@@ -52,12 +52,14 @@ fn currency(accounts: &[(Account, i64)], card: &wf::Card) -> Currency {
 fn filter(card: &wf::Card, accounts: &[(Account, i64)], from: Date) -> wf::ListFilter {
     let (accounts, only) = if card.by_category {
         (Vec::new(), card.picked.clone())
-    } else if card.shows == BALANCE {
-        let offered = offered(accounts, card);
-        let counted = board::counted(card, &offered);
-        (if counted.is_empty() { offered.iter().map(|(a, _)| a.id).collect() } else { counted }, Vec::new())
     } else {
-        (board::counted(card, accounts), Vec::new())
+        // Whether anything is left out is a question of the card's own currency.
+        let offered = offered(accounts, card);
+        let left_out = !board::counted(card, &offered).is_empty();
+        let from = if card.shows == BALANCE { &offered } else { accounts };
+        let counted = from.iter().map(|(a, _)| a.id).filter(|id| !left_out || !card.accounts_off.contains(id));
+        // None asks for every account, archived ones with their history.
+        (if left_out || card.shows == BALANCE { counted.collect() } else { Vec::new() }, Vec::new())
     };
     wf::ListFilter { from: Some(from), accounts, only, ..wf::ListFilter::default() }
 }
@@ -288,6 +290,11 @@ mod tests {
         // Every account of the currency left out, as after a change of currency: all count.
         let none = wf::Card { accounts_off: vec![giro.id, cash.id], ..card(BALANCE, 0) };
         assert_eq!(of(&none).amount.as_str(), "32.00 €");
+        // Income and expenses too, also with an account of another currency beside them.
+        let dollar = Account::new("Dollar", AccountKind::Cash, "USD".parse().unwrap(), 0).unwrap();
+        let both = [(giro.clone(), 0), (dollar.clone(), 0)];
+        let asked = wf::Card { accounts_off: vec![giro.id], ..card(2, 0) };
+        assert!(filter(&asked, &both, today).accounts.is_empty(), "all of them count");
         assert!(!valid(&wf::Card { name: " ".into(), ..card(2, 0) }) && !valid(&wf::Card { by_category: true, ..card(2, 0) }));
     }
 }
