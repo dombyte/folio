@@ -35,7 +35,7 @@ pub const TRACK: Colour = Colour(0xEB, 0xEB, 0xEE);
 pub const ACCENT: Colour = Colour(0x1D, 0x6F, 0xD6);
 pub const SECOND: Colour = Colour(0xCF, 0xCF, 0xD5);
 pub const POSITIVE: Colour = Colour(0x0E, 0x75, 0x50);
-pub const NEGATIVE: Colour = Colour(0xC2, 0x41, 0x0C);
+pub const NEGATIVE: Colour = Colour(0xB0, 0x3A, 0x0A);
 pub const WHITE: Colour = Colour(0xFF, 0xFF, 0xFF);
 
 #[derive(Debug, Clone, Copy)]
