@@ -3165,3 +3165,7 @@ msgstr "Erste Schritte"
 
 msgid "The guide through the first steps, on the overview."
 msgstr "Die Anleitung durch die ersten Schritte, auf der Übersicht."
+
+msgctxt "language code"
+msgid "en"
+msgstr "de"

@@ -50,6 +50,8 @@ export global Gate {
     // 0 system, 1 German or light, 2 English or dark.
     in property <int> language;
     in property <int> theme;
+    // The language the texts are in: numbers are written to match, whoever picked it.
+    out property <string> spoken: @tr("language code" => "en");
 
     callback go(Screen);
     callback open-recent(int);

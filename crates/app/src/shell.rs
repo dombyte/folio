@@ -172,7 +172,7 @@ fn clear_failure(app: &App) {
 }
 
 fn german(app: &App) -> bool {
-    language_code(app.global::<Gate>().get_language()) == "de"
+    app.global::<Gate>().get_spoken() == "de"
 }
 
 /// Whether `page` of the open workspace is on screen; only that one is read again.
@@ -261,7 +261,7 @@ fn save_prefs(state: &State) {
 fn language_code(choice: i32) -> &'static str {
     let system = || {
         // shortcut: reads only the Unix variables, so switching back to "System" on Windows and macOS gives
-        // English until the next start; ask the OS once there is an approved way to.
+        // English, texts and numbers alike, until the next start; ask the OS once there is an approved way to.
         ["LC_ALL", "LC_MESSAGES", "LANG"].iter().find_map(|k| std::env::var(k).ok().filter(|v| !v.is_empty()))
     };
     match choice {
@@ -639,7 +639,11 @@ impl Shell {
         gate.set_language(prefs.language);
         gate.set_theme(prefs.theme);
         // The language is only passed so the text is formatted again when it changes.
-        gate.on_number(|n, language| format::count(usize::try_from(n).unwrap_or(0), language_code(language) == "de").into());
+        let weak = app.as_weak();
+        gate.on_number(move |n, _| {
+            let german = weak.upgrade().is_some_and(|app| german(&app));
+            format::count(usize::try_from(n).unwrap_or(0), german).into()
+        });
         app.invoke_set_scheme(prefs.theme);
         if prefs.language != 0 {
             select_language(prefs.language);
