@@ -1,4 +1,4 @@
-import { Theme, Icons, Caption, Button, ButtonKind, FormDialog, Dates, Field, FileRow, SelectMenu, DateField, Segmented, AmountField, Switch, Chip, Labelled, LabelledMenu, Dialog, Title, Body, Lead, Icon, ConfirmDialog } from "../../design/index.slint";
+import { Theme, Icons, Caption, Button, ButtonKind, FormDialog, Dates, Field, FileRow, DateField, Segmented, AmountField, Switch, Chip, Labelled, LabelledMenu, ConfirmDialog, KeyReturn } from "../../design/index.slint";
 import { Editor, SplitHint } from "state.slint";
 
 component Day inherits Labelled {
@@ -102,7 +102,7 @@ export component EditorDialog inherits FormDialog {
                 items: Editor.categories;
                 leads: Editor.category-leads;
                 current: part.category;
-                picked(category) => { Editor.part-category(index, category); }
+                picked(category) => { Editor.part-category(index, category); KeyReturn.wanted += 1; }
             }
             Field {
                 preferred-width: 0;
@@ -114,12 +114,12 @@ export component EditorDialog inherits FormDialog {
             }
             VerticalLayout {
                 alignment: end;
-                Button { icon: Icons.x; label: @tr("Remove part {}", index + 1); kind: ghost; enabled: Editor.parts.length > 2; clicked => { Editor.remove-part(index); } }
+                Button { icon: Icons.x; label: @tr("Remove part {}", index + 1); kind: ghost; enabled: Editor.parts.length > 2; clicked => { Editor.remove-part(index); KeyReturn.wanted += 1; } }
             }
         }
         HorizontalLayout {
             spacing: Theme.space-s;
-            Button { icon: Icons.plus; text: @tr("Add part"); kind: ghost; clicked => { Editor.add-part(); } }
+            Button { icon: Icons.plus; text: @tr("Add part"); kind: ghost; clicked => { Editor.add-part(); KeyReturn.wanted += 1; } }
             Rectangle { horizontal-stretch: 1; }
             if Editor.split-hint != SplitHint.none: VerticalLayout {
                 alignment: center;
@@ -149,7 +149,7 @@ export component EditorDialog inherits FormDialog {
                     icon: file.dropped ? Icons.undo : Icons.x;
                     label: file.dropped ? @tr("Keep {}", file.name) : @tr("Remove {}", file.name);
                     kind: ghost;
-                    clicked => { Editor.toggle-kept(index); }
+                    clicked => { Editor.toggle-kept(index); KeyReturn.wanted += 1; }
                 }
             }
         }
@@ -158,7 +158,7 @@ export component EditorDialog inherits FormDialog {
             name: file.name;
             VerticalLayout {
                 alignment: center;
-                Button { icon: Icons.x; label: @tr("Remove {}", file.name); kind: ghost; clicked => { Editor.remove-file(index); } }
+                Button { icon: Icons.x; label: @tr("Remove {}", file.name); kind: ghost; clicked => { Editor.remove-file(index); KeyReturn.wanted += 1; } }
             }
         }
         HorizontalLayout {

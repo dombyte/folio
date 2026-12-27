@@ -1289,6 +1289,14 @@ async fn editing(shell: &Shell, app: &App) {
     assert!(!editor.get_valid() && editor.get_split_hint() == SplitHint::Over);
     fill(app, "Amount of part 2", "5");
     assert!(editor.get_valid() && editor.get_split_hint() == SplitHint::None);
+    // With the keyboard in a part's field, adding a part rebuilds the fields: the dialog must keep the keys.
+    turn().await;
+    let field = ElementHandle::find_by_accessible_label(app, "Amount of part 1").find(|e| e.accessible_value().is_some()).unwrap();
+    let (at, size) = (field.absolute_position(), field.size());
+    let middle = slint::LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+    drag(app, middle, middle).await;
+    press(app, "Add part");
+    turn().await;
     chord(app, &[Key::Escape.into()]);
     assert!(!editor.get_open() && detail.get_loaded(), "Escape closes the dialog only");
     turn().await;
