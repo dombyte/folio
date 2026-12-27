@@ -533,12 +533,7 @@ pub fn wire(shared: &Shared, app: &App) {
         let mut state = lock(shared);
         state.picked.all_history &= !search.trim().is_empty();
         state.picked.search = search;
-        let period = state.picked.period;
         change(&mut state.picked);
-        // A picked period is meant: it ends the look at one import.
-        if state.picked.period != period {
-            state.picked.import = None;
-        }
         let picked = state.picked.clone();
         drop(state);
         show_picked(app, &picked);
@@ -565,7 +560,8 @@ pub fn wire(shared: &Shared, app: &App) {
     let t = Rc::clone(&typing);
     on!(on_pick_period, |s, app, index| {
         let period = usize::try_from(index).ok().and_then(|i| Period::ALL.get(i).copied()).unwrap_or_default();
-        pick(s, &app, &t, |p| p.period = period);
+        // A picked period is meant, also the one already set: it ends the look at one import.
+        pick(s, &app, &t, |p| (p.period, p.import) = (period, None));
     });
     let t = Rc::clone(&typing);
     on!(on_apply_range, |s, app| {
@@ -573,7 +569,7 @@ pub fn wire(shared: &Shared, app: &App) {
         let (from, to) = (range.get_from(), range.get_to());
         // One click alone means that day.
         if let (Some(from), Some(to)) = (day(from), day(if to == 0 { from } else { to })) {
-            pick(s, &app, &t, |p| p.period = Period::Custom(from, to));
+            pick(s, &app, &t, |p| (p.period, p.import) = (Period::Custom(from, to), None));
         }
     });
     let t = Rc::clone(&typing);
