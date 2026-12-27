@@ -266,8 +266,8 @@ mod recurring;
 mod undo;
 mod worth;
 pub use copies::{
-    BACKUP_KEEP_DEFAULT, BackupFrequency, BackupSettings, VersionInfo, backup_list, backup_mirror, backup_settings, catch_up_backup,
-    check_backup, check_version, restore_backup, roll_back_to_version, save_backup, set_backup_mirror, set_backup_settings, version_list,
+    BACKUP_KEEP_DEFAULT, BackupFrequency, BackupSettings, backup_list, backup_mirror, backup_settings, catch_up_backup, check_backup,
+    check_version, restore_backup, roll_back_to_version, save_backup, set_backup_mirror, set_backup_settings, version_list,
 };
 pub use entry::{
     Look, TransactionDraft, account_balances, accounts, cancel_entry, categories, create_account, create_categories, create_category,
@@ -278,7 +278,7 @@ pub use folio_core::worth::DayWorth;
 pub use folio_export::archive::{CsvStyle, ReportCell, ReportTable};
 pub use folio_export::cards::Card;
 pub use folio_export::profile::{AppProfile, Settings};
-pub use folio_storage::version::Reason;
+pub use folio_storage::version::{Reason, Version as VersionInfo};
 pub use folio_storage::{CategoryCount, CategorySum, DaySum, ImportSummary, ListRow};
 pub use goal::{delete_goal, goals, save_goal};
 pub use import::{
