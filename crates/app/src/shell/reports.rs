@@ -293,6 +293,7 @@ fn summary(d: &Data, range: Period, german: bool) -> ReportSummary {
     ReportSummary {
         today: key(today()),
         year: if whole_year { d.from.year() } else { 0 },
+        full_year: matches!(range, Period::LastYear),
         spans_years: d.from.year() != d.to.year(),
         yearly,
         income_change: change(income, was_income),
