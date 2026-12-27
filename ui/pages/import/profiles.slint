@@ -3,7 +3,7 @@ import {
     EmptyState, SampleTable, PreviewRow, RuleBox, StatusChip, FormDialog, ConfirmDialog, FileRow, Switch,
 } from "../../design/index.slint";
 import { Words } from "../shared/words.slint";
-import { Importer, ProfileEditor, ProfileChoice, RuleRow } from "state.slint";
+import { Importer, ProfileEditor, ProfileChoice, RuleRow, ImportFailure } from "state.slint";
 
 // A profile's second line: how many rules, the delimiter and the encoding.
 export global Described {
@@ -160,7 +160,12 @@ component Columns inherits Panel {
         assign(column, role) => { Importer.assign(column, role); }
         pick-header(line) => { Importer.pick-header(line); }
     }
-    if Importer.sample-error != "": Callout { tone: Tone.warn; title: @tr("Folio can’t read this file with this profile."); text: Importer.sample-error; }
+    if Importer.sample-failure != ImportFailure.none: Callout {
+        tone: Tone.warn;
+        title: Importer.sample-failure == ImportFailure.too-large ? @tr("This file is too large.") : @tr("Folio can’t read this file with this profile.");
+        text: Importer.sample-failure == ImportFailure.too-large ? @tr("A bank statement may have up to 32 MB.")
+            : @tr("Check that it is a CSV file and that the profile’s encoding and separator fit.");
+    }
     if Importer.has-sample: Caption { text: @tr("Preview, as Folio reads it").to-uppercase(); font-weight: Theme.semibold; }
     if Importer.has-sample && !(Importer.has-date && Importer.has-amount && Importer.has-description): Callout {
         tone: Tone.warn;
