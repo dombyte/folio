@@ -303,6 +303,13 @@ fn a_copied_workspace_backs_up_to_its_own_folder() {
     let copy = tmp.path().join("elsewhere/workspace");
     fs::create_dir_all(&copy).unwrap();
     fs::copy(dir.join("folio.db"), copy.join("folio.db")).unwrap();
+    // With the drive unplugged its mount point is empty; the next try, with it back, still works.
+    let away = tmp.path().join("away");
+    fs::rename(&usb, &away).unwrap();
+    fs::create_dir(&usb).unwrap();
+    assert_matches!(save_backup(&loaded(&copy)), Err(Error::MirrorUnavailable(_)));
+    fs::remove_dir(&usb).unwrap();
+    fs::rename(&away, &usb).unwrap();
     save_backup(&loaded(&copy)).unwrap();
     assert_eq!(fs::read_dir(&usb).unwrap().count(), 2);
 
