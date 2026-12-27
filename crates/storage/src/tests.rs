@@ -128,6 +128,18 @@ fn import_hash_is_not_unique() {
 }
 
 #[test]
+fn a_typed_rate_beats_a_downloaded_one() {
+    use folio_core::ports::RateRepository;
+    let (_dir, layout) = setup();
+    let mut db = Db::create(&layout).unwrap();
+    let rate = |per_eur, by_hand| folio_core::Rate { currency: "USD".parse().unwrap(), date: date!(2026 - 11 - 23), per_eur, by_hand };
+    for (saved, kept) in [(rate(1, false), 1), (rate(2, false), 2), (rate(3, true), 3), (rate(4, false), 3), (rate(5, true), 5)] {
+        db.transaction(|tx| tx.save_rate(&saved)).unwrap();
+        assert_eq!(db.transaction(|tx| tx.rates()).unwrap()[0].per_eur, kept);
+    }
+}
+
+#[test]
 fn failed_transaction_rolls_back() {
     let (_dir, layout) = setup();
     let mut db = Db::create(&layout).unwrap();

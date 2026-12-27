@@ -61,10 +61,13 @@ fn lex(source: &str) -> (String, Vec<(usize, String)>) {
 
 /// What a page must not do: raw colours and sizes, or imports past the design facade.
 fn violations(source: &str) -> Vec<String> {
-    const COLOURS: [&str; 12] = ["black", "white", "red", "green", "blue", "yellow", "orange", "purple", "pink", "gray", "grey", "silver"];
+    const COLOURS: [&str; 24] = [
+        "black", "white", "red", "green", "blue", "yellow", "orange", "purple", "pink", "gray", "grey", "silver", "cyan", "magenta",
+        "lime", "navy", "teal", "maroon", "olive", "aqua", "fuchsia", "brown", "gold", "violet",
+    ];
     let (code, strings) = lex(source);
     let mut out = Vec::new();
-    for banned in ["#", "rgb(", "rgba(", "hsv(", "hsl(", "Colors."] {
+    for banned in ["#", "rgb(", "rgba(", "hsv(", "hsl(", "hsla(", "oklab(", "oklch(", "Colors."] {
         // `#` opens only colour literals in Slint.
         if code.contains(banned) {
             out.push(format!("raw colour: {banned}"));
@@ -82,7 +85,8 @@ fn violations(source: &str) -> Vec<String> {
     }
     for statement in code.split(';') {
         if let Some((_, value)) = statement.split_once("font-weight:")
-            && value.trim().starts_with(|c: char| c.is_ascii_digit())
+            // Also as one side of a choice.
+            && value.split(|c: char| !(c.is_alphanumeric() || "-_.".contains(c))).any(|word| word.parse::<u32>().is_ok())
         {
             out.push(format!("literal font weight: {}", value.trim()));
         }
@@ -121,6 +125,9 @@ fn design_rules_catch_violations() {
         "color: Colors.red;",
         "background: rgb(1, 2, 3);",
         "font-weight: 700;",
+        "font-weight: root.on ? 700 : Theme.bold;",
+        "color: navy;",
+        "color: oklch(0.5, 0.1, 30);",
         r#"import { Button } from "std-widgets.slint";"#,
         r#"import { X } from "../../design/button.slint";"#,
         r#"import { X } from "../../main.slint";"#,
