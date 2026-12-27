@@ -86,6 +86,10 @@ impl Kept {
         self.profiles.get(i).map(|(b, _)| (b.id, b.name.clone()))
     }
 
+    pub(super) fn profile(&self, id: Uuid) -> Option<&BankProfile> {
+        self.profiles.iter().map(|(b, _)| b).find(|b| b.id == id)
+    }
+
     pub(super) fn profile_with_rules(&self, i: usize) -> Option<(BankProfile, Vec<ImportRule>)> {
         self.profiles.get(i).cloned()
     }

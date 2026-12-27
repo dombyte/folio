@@ -909,6 +909,10 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     press(app, "Save");
     until("saved", || ui.get_editor() == ProfileEditor::None).await;
     assert!(ui.get_step() == ImportStep::Profile && ui.get_rows().row_count() == 0);
+    // The statement picked for the import is another bank's as far as a saved profile knows: it keeps its names.
+    let saved = on_workspace(shell, app, |v| Ok(wf::bank_profiles(v)?)).await;
+    let testbank = &saved.iter().find(|(p, _)| p.name == "Testbank").expect("the profile").0;
+    assert_eq!(testbank.columns.header, Vec::<String>::new());
     bank_profiles(shell, app).await;
     // The statement does not outlive the workspace: opening it again starts over.
     reopen(shell, app).await;

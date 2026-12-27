@@ -512,7 +512,12 @@ fn save(shared: &Shared, app: &App) {
         let line = usize::try_from(profile.header_lines).unwrap_or(0).checked_sub(1);
         let needed = profile.columns.date.max(profile.columns.amount);
         // A sample too narrow for the columns was not read with this profile's format.
-        if let Some(names) = line.and_then(|i| draft.sample.records.get(i)).filter(|r| r.len() > needed) {
+        // The statement picked for an import may be another bank's: a saved profile takes its names only from a
+        // file picked here, or when the way it reads files changed.
+        let stored = kept.profile(profile.id);
+        let reads = |p: &BankProfile| (p.delimiter, p.encoding.clone(), p.header_lines, p.columns.clone());
+        let own_sample = draft.file.is_some() || stored.is_none_or(|p| reads(p) != reads(&draft.profile));
+        if let Some(names) = line.and_then(|i| draft.sample.records.get(i)).filter(|r| own_sample && r.len() > needed) {
             profile.columns.header.clone_from(names);
         }
         (profile, draft.rules.clone(), draft.global)
