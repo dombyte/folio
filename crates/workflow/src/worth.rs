@@ -103,6 +103,8 @@ pub fn edit_valued_account<U: UnitOfWork>(
 
 /// The first value of an account while it still is what the account opened with: correcting it moves the
 /// opening balance too, so that a corrected figure does not show up as a gain.
+// shortcut: told apart by equal amounts, so a turned account without transactions looks the same; store a mark
+// with the account if that comes up.
 fn opening_value(tx: &mut impl Ledger, account: &Account) -> Result<Option<Valuation>> {
     let first = tx.valuations()?.into_iter().filter(|v| v.account_id == account.id).min_by_key(|v| v.date);
     Ok(first.filter(|f| f.value_cents == account.opening_balance_cents))
@@ -123,6 +125,13 @@ pub(crate) fn set_values<U: UnitOfWork>(uow: &mut U, account_id: Uuid, set: &[(D
         let account = account_of(tx, account_id)?;
         if !account.kind.is_valued() {
             return Err(DomainError::NotValued.into());
+        }
+        // A value moved to another day must not replace the one there. Taking it back may.
+        if matches!(opening, Opening::Follows) && set.len() > 1 && set.iter().any(|s| s.1.is_none()) {
+            let held: Vec<Date> = tx.valuations()?.into_iter().filter(|v| v.account_id == account_id).map(|v| v.date).collect();
+            if set.iter().any(|s| s.1.is_some() && held.contains(&s.0)) {
+                return Err(DomainError::ValueTaken.into());
+            }
         }
         let opening = match opening {
             Opening::PutBack(cents) => cents,
@@ -450,6 +459,9 @@ mod tests {
         set_values(&mut m, savings, &[(later, Some(7_000))], Opening::Follows).unwrap();
         assert_matches!(edit(&mut m, 6_600, later, Some(first)), Err(Error::Domain(DomainError::ValueTaken)));
         assert_eq!(valuations(&mut m, savings).unwrap().len(), 2);
+        // Nor from the list of values.
+        let onto = [(first, None), (later, Some(6_600))];
+        assert_matches!(set_values(&mut m, savings, &onto, Opening::Follows), Err(Error::Domain(DomainError::ValueTaken)));
         // A value that happens to equal the opening balance does not turn into it when taken back.
         let undo = Command::Values { account_id: savings, set: vec![(first, Some(1_000))] }.run(&mut m).unwrap();
         undo.run(&mut m).unwrap();
