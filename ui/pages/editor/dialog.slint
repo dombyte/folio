@@ -185,3 +185,14 @@ export component DropFilesQuestion inherits ConfirmDialog {
     dismissed => { Editor.asking = false; }
     confirmed => { Editor.save-confirmed(); }
 }
+
+/// Closing a form that was typed into asks first.
+export component DiscardQuestion inherits ConfirmDialog {
+    title: Editor.editing ? @tr("Discard your changes?") : @tr("Discard this transaction?");
+    text: @tr("What you entered is lost.");
+    cancel-text: @tr("Keep editing");
+    confirm-text: @tr("Discard");
+    danger: true;
+    dismissed => { Editor.discarding = false; }
+    confirmed => { Editor.discard(); }
+}

@@ -33,7 +33,7 @@ import { TransactionsPage } from "../transactions/page.slint";
 import { Transactions, Detail, Question } from "../transactions/state.slint";
 import { ExportDialog } from "../transactions/export.slint";
 import { Editor } from "../editor/state.slint";
-import { EditorDialog, DropFilesQuestion } from "../editor/dialog.slint";
+import { EditorDialog, DropFilesQuestion, DiscardQuestion } from "../editor/dialog.slint";
 import { DetailView, QuestionDialog, ReversalQuestion } from "../transactions/detail.slint";
 
 component Message inherits ToastBar {
@@ -367,7 +367,7 @@ export component MainWindow inherits TouchArea {
     // The details over the page, where there is no room beside the list.
     property <bool> details: Main.page == Page.transactions && Detail.loaded && root.list-width < Theme.break-detail;
     property <bool> asking: Detail.question != Question.none;
-    property <bool> dropping: Editor.open && Editor.asking;
+    property <bool> dropping: Editor.open && (Editor.asking || Editor.discarding);
     changed dropping => {
         if !self.dropping { root.home(); }
     }
@@ -457,9 +457,10 @@ export component MainWindow inherits TouchArea {
                 }
                 return reject;
             }
-            if Editor.open && Editor.asking {
+            if root.dropping {
                 if event.text == Key.Escape {
                     Editor.asking = false;
+                    Editor.discarding = false;
                     return accept;
                 }
                 return reject;
@@ -561,6 +562,7 @@ export component MainWindow inherits TouchArea {
         if root.exporting && Main.page == Page.reports: ReportExport { }
         if Editor.open: EditorDialog { layer: 4; }
         if Editor.open && Editor.asking: DropFilesQuestion { layer: 5; }
+        if Editor.open && Editor.discarding: DiscardQuestion { layer: 5; }
         if Accounts.dialog == AccountDialog.form: AccountForm { }
         if Accounts.dialog == AccountDialog.values: ValuesDialog { }
         if Accounts.dialog == AccountDialog.archive || Accounts.dialog == AccountDialog.delete: AccountQuestion { }

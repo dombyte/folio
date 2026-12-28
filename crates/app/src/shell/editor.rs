@@ -26,7 +26,7 @@ const EXPENSE: i32 = 0;
 const INCOME: i32 = 1;
 const TRANSFER: i32 = 2;
 
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default, PartialEq)]
 struct Part {
     category: Option<Uuid>,
     amount: String,
@@ -39,6 +39,8 @@ pub struct Draft {
     editing: Option<Uuid>,
     /// What saving it would write before anything is changed.
     original: Option<wf::TransactionDraft>,
+    /// The form as it opened, to tell whether closing it would lose input.
+    start: Option<Form>,
     /// The recurring item and due date being recorded.
     due: Option<(Uuid, Date)>,
     kind: i32,
@@ -61,6 +63,20 @@ pub struct Draft {
     /// Kept from an imported transaction; the form does not show it.
     iban: Option<String>,
     german: bool,
+}
+
+/// Everything in the form that can be changed.
+#[derive(Debug, PartialEq)]
+struct Form {
+    texts: [SharedString; 3],
+    kind: i32,
+    account: Uuid,
+    to: Option<Uuid>,
+    category: Option<Uuid>,
+    date: Date,
+    parts: Vec<Part>,
+    files: Vec<PathBuf>,
+    dropped: Vec<bool>,
 }
 
 /// How the typed parts compare with the typed amount.
@@ -139,6 +155,20 @@ impl Draft {
             counterparty_iban: self.iban.clone(),
             splits,
         }))
+    }
+
+    fn form(&self, ui: &Editor<'_>) -> Form {
+        Form {
+            texts: [ui.get_amount(), ui.get_payee(), ui.get_description()],
+            kind: self.kind,
+            account: self.account,
+            to: self.to,
+            category: self.category,
+            date: self.date,
+            parts: self.parts.clone(),
+            files: self.files.clone(),
+            dropped: self.kept.iter().map(|k| k.1).collect(),
+        }
     }
 
     /// The category's place in the menu, after "No category".
@@ -274,6 +304,7 @@ fn draft(opened: Opened, due: Option<&(Recurring, Date)>, preferred: Option<Uuid
     let mut draft = Draft {
         editing: None,
         original: None,
+        start: None,
         due: None,
         kind: EXPENSE,
         accounts,
@@ -393,6 +424,7 @@ fn open(shared: &Shared, app: &App, edit: Option<Uuid>, seed: Option<Seed>) {
             ui.set_description(description.into());
             ui.set_saving(false);
             show(&draft, app);
+            draft.start = Some(draft.form(&ui));
             lock(shared).editor = Some(draft);
             ui.set_open(true);
         },
@@ -409,6 +441,7 @@ pub fn forget(app: &App) {
     let ui = app.global::<Editor>();
     ui.set_open(false);
     ui.set_saving(false);
+    ui.set_discarding(false);
     ui.set_amount(Default::default());
     ui.set_payee(Default::default());
     ui.set_account_leads(Default::default());
@@ -464,7 +497,7 @@ fn write(
 /// Saves the dialog. Removing files asks first; `confirmed` is the answer to that.
 fn save(shared: &Shared, app: &App, again: bool, confirmed: bool) {
     let ui = app.global::<Editor>();
-    if ui.get_saving() || ui.get_asking() != confirmed {
+    if ui.get_saving() || ui.get_discarding() || ui.get_asking() != confirmed {
         return;
     }
     let state = lock(shared);
@@ -503,11 +536,12 @@ fn save(shared: &Shared, app: &App, again: bool, confirmed: bool) {
                 ui.set_amount(Default::default());
                 ui.set_payee(Default::default());
                 ui.set_description(Default::default());
-                change(shared, app, |d, _| {
+                change(shared, app, |d, ui| {
                     d.category = None;
                     d.parts.clear();
                     d.files.clear();
                     d.bad_file = false;
+                    d.start = Some(d.form(ui));
                 });
                 ui.set_round(ui.get_round().wrapping_add(1));
             } else {
@@ -559,10 +593,18 @@ pub fn wire(shared: &Shared, app: &App) {
         }
     });
     on!(on_cancel, |s, app| {
-        if !app.global::<Editor>().get_saving() {
+        let ui = app.global::<Editor>();
+        if ui.get_saving() {
+            return;
+        }
+        // Typed input is only thrown away on a yes.
+        if lock(s).editor.as_ref().is_some_and(|d| d.start != Some(d.form(&ui))) {
+            ui.set_discarding(true);
+        } else {
             close(s, &app);
         }
     });
+    on!(on_discard, |s, app| close(s, &app));
     on!(on_typed, |s, app| typed(s, &app));
     on!(on_pick_kind, |s, app, kind| change(s, &app, |d, _| {
         d.kind = kind;

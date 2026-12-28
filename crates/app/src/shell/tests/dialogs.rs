@@ -303,7 +303,9 @@ async fn editor(app: &App, dir: &Path) {
     settle().await;
     assert!(ui.get_open());
     ui.invoke_cancel();
-    assert!(!ui.get_open());
+    assert!(ui.get_open() && ui.get_discarding());
+    ui.invoke_discard();
+    assert!(!ui.get_open() && !ui.get_discarding());
 }
 
 /// The controls of a bank profile and its rules.

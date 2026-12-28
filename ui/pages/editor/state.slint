@@ -53,6 +53,8 @@ export global Editor {
     in property <int> dropping;
     // Saving is waiting for a yes to that.
     in-out property <bool> asking;
+    // Closing is waiting for a yes to losing what was typed.
+    in-out property <bool> discarding;
     in property <bool> bad-file;
     in property <bool> valid;
     in property <bool> saving;
@@ -60,6 +62,7 @@ export global Editor {
     callback new-transaction();
     callback edit();
     callback cancel();
+    callback discard();
     // A text changed.
     callback typed();
     callback pick-kind(int);

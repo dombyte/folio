@@ -1262,6 +1262,13 @@ async fn editing(shell: &Shell, app: &App) {
     until("one more", || total() == before + 2 && editor.get_amount() == "" && !editor.get_saving()).await;
     assert!(editor.get_open());
     turn().await;
+    // Nothing typed since: it closes without a question.
+    chord(app, &[Key::Escape.into()]);
+    assert!(!editor.get_open() && !editor.get_discarding());
+    turn().await;
+    press(app, "New transaction");
+    until("new once more", || editor.get_open()).await;
+    turn().await;
     // Ctrl+Enter saves too, and Escape closes.
     fill(app, "Amount", "2");
     chord(app, &[Key::Control.into(), Key::Return.into()]);
@@ -1347,8 +1354,17 @@ async fn editing(shell: &Shell, app: &App) {
     drag(app, middle, middle).await;
     press(app, "Add part");
     turn().await;
+    // What was changed is only thrown away on a yes; Escape on the question keeps it.
     chord(app, &[Key::Escape.into()]);
-    assert!(!editor.get_open() && detail.get_loaded(), "Escape closes the dialog only");
+    assert!(editor.get_open() && editor.get_discarding());
+    turn().await;
+    chord(app, &[Key::Escape.into()]);
+    assert!(editor.get_open() && !editor.get_discarding() && editor.get_amount() == "20.00");
+    turn().await;
+    chord(app, &[Key::Escape.into()]);
+    turn().await;
+    press(app, "Discard");
+    assert!(!editor.get_open() && detail.get_loaded(), "the dialog closes only");
     turn().await;
     chord(app, &[Key::Control.into(), "n".into()]);
     until("the keyboard is back", || editor.get_open()).await;
