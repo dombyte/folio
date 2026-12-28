@@ -39,6 +39,13 @@ pub fn parse_balance(input: &str) -> Option<i64> {
     }
 }
 
+/// Whether a separator in `input` groups thousands, which is easily meant as the decimal point.
+pub fn groups_thousands(input: &str) -> bool {
+    input
+        .rfind([',', '.'])
+        .is_some_and(|i| input[i + 1..].chars().filter(char::is_ascii_digit).count() > 2 || input[..i].contains([',', '.']))
+}
+
 fn parse_cents(input: &str) -> Option<i64> {
     let s: String = input.trim().trim_end_matches('€').trim_end_matches("EUR").chars().filter(|c| !c.is_whitespace()).collect();
     let (whole, frac, point) = match s.rfind([',', '.']) {
@@ -158,6 +165,16 @@ pub fn date_time(at: std::time::SystemTime) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn thousands_separators_are_told_from_decimal_points() {
+        for grouped in ["12.345", "1,234", "1.234,50", "1,234.5 €", "1.234.567"] {
+            assert!(groups_thousands(grouped), "{grouped}");
+        }
+        for plain in ["", "12", "12.5", "12,50", "1234.56 €"] {
+            assert!(!groups_thousands(plain), "{plain}");
+        }
+    }
+
     #[test]
     fn typed_amounts() {
         let of = super::parse_amount;

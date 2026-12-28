@@ -1,6 +1,7 @@
 import { PeriodNames } from "../shared/periods.slint";
 import { Theme, Icons, Body, Caption, Title, Button, ButtonKind, MenuButton, Card, Icon, Meter, Spinner, Totals, DragGhost, Eyebrow, LoadFailed } from "../../design/index.slint";
 import { Importer } from "../import/state.slint";
+import { Accounts } from "../accounts/state.slint";
 import { Main, Page } from "../shell/state.slint";
 import { Overview, OverviewState } from "state.slint";
 import { Board, HiddenCard } from "cards.slint";
@@ -80,6 +81,7 @@ component Step inherits HorizontalLayout {
             kind: secondary;
             clicked => {
                 Main.go(root.step == 0 ? Page.accounts : root.step == 2 ? Page.categories : root.step == 4 ? Page.settings : Page.imports);
+                if root.step == 0 { Accounts.add(); }
                 // The rules live with the bank profiles.
                 if root.step == 1 || root.step == 3 { Importer.pick-tab(root.step == 3 ? 1 : 0); }
             }

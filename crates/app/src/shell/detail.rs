@@ -195,11 +195,15 @@ fn forget_shown(app: &App) {
 
 /// Lets go of everything that may name transactions that are gone.
 pub(super) fn forget(shared: &Shared, app: &App) {
+    forget_history(shared);
+    close(shared, app);
+}
+
+/// After an action that cannot be undone, so that "Undo" never reaches back past it.
+pub(super) fn forget_history(shared: &Shared) {
     let mut state = lock(shared);
     state.acted.undo.clear();
     state.acted.redo.clear();
-    drop(state);
-    close(shared, app);
 }
 
 fn close(shared: &Shared, app: &App) {

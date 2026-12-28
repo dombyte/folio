@@ -1,5 +1,5 @@
 import { Theme, Icons, Caption, Button, ButtonKind, FormDialog, Dates, Field, FileRow, DateField, Segmented, AmountField, Switch, Chip, Labelled, LabelledMenu, ConfirmDialog, KeyReturn } from "../../design/index.slint";
-import { Editor, SplitHint } from "state.slint";
+import { Editor, SplitHint, AmountHint } from "state.slint";
 
 component Day inherits Labelled {
     in property <bool> short;
@@ -36,14 +36,23 @@ export component EditorDialog inherits FormDialog {
         picked(index) => { Editor.pick-kind(index); }
         clicked => { KeyReturn.wanted += 1; }
     }
-    amount := AmountField {
-        label: @tr("Amount");
-        text <=> Editor.amount;
-        currency: Editor.currency;
-        sign: Editor.entry-kind == 2 ? 0 : Editor.entry-kind == 1 ? 1 : 2;
-        edited => { Editor.typed(); }
-        accepted => { root.submit(); }
-        autofocus: true;
+    VerticalLayout {
+        spacing: Theme.space-xs;
+        amount := AmountField {
+            label: @tr("Amount");
+            text <=> Editor.amount;
+            currency: Editor.currency;
+            sign: Editor.entry-kind == 2 ? 0 : Editor.entry-kind == 1 ? 1 : 2;
+            edited => { Editor.typed(); }
+            accepted => { root.submit(); }
+            autofocus: true;
+        }
+        if Editor.amount-hint != AmountHint.none: Caption {
+            text: Editor.amount-hint == AmountHint.reads ? @tr("Reads as {}", Editor.amount-read) : @tr("Enter an amount such as {}", Editor.amount-read);
+            color: Editor.amount-hint == AmountHint.reads ? Theme.mut : Theme.neg;
+            horizontal-alignment: right;
+            wrap: word-wrap;
+        }
     }
     HorizontalLayout {
         spacing: Theme.space-s;
@@ -184,4 +193,15 @@ export component DropFilesQuestion inherits ConfirmDialog {
     danger: true;
     dismissed => { Editor.asking = false; }
     confirmed => { Editor.save-confirmed(); }
+}
+
+/// Closing a form that was typed into asks first.
+export component DiscardQuestion inherits ConfirmDialog {
+    title: Editor.editing ? @tr("Discard your changes?") : @tr("Discard this transaction?");
+    text: @tr("What you entered is lost.");
+    cancel-text: @tr("Keep editing");
+    confirm-text: @tr("Discard");
+    danger: true;
+    dismissed => { Editor.discarding = false; }
+    confirmed => { Editor.discard(); }
 }

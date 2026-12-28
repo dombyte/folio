@@ -3169,3 +3169,24 @@ msgstr "Die Anleitung durch die ersten Schritte, auf der Übersicht."
 msgctxt "language code"
 msgid "en"
 msgstr "de"
+
+msgid "Discard your changes?"
+msgstr "Änderungen verwerfen?"
+
+msgid "Discard this transaction?"
+msgstr "Diese Buchung verwerfen?"
+
+msgid "What you entered is lost."
+msgstr "Deine Eingaben gehen verloren."
+
+msgid "Keep editing"
+msgstr "Weiter bearbeiten"
+
+msgid "Discard"
+msgstr "Verwerfen"
+
+msgid "Reads as {}"
+msgstr "Wird als {} gelesen"
+
+msgid "Enter an amount such as {}"
+msgstr "Gib einen Betrag ein, zum Beispiel {}"

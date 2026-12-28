@@ -9,10 +9,10 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 
 use folio_core::{AccountKind, Contract, Currency, EntryDraft, EntryKind, Interval, NoticeUnit, Recurring};
 use folio_ui::{
-    AccountDialog, Accounts, AccountsState, Agenda, BackupsState, Budgets, BudgetsState, CalendarState, Categories, CategoriesState,
-    CategoryDialog, ContractDialog, Contracts, ContractsState, DataCheck, Detail, Editor, FullCheckState, GoalDialog, Goals, GoalsState,
-    ImportFailure, ImportStep, Importer, ListState, Main, NoticeKind, Overview, OverviewState, Page, PlainExport, ProfileEditor, Question,
-    RangePick, Reports, ReportsState, RowKind, Settings, SettingsDialog, SplitHint, ToastKind, Transactions,
+    AccountDialog, Accounts, AccountsState, Agenda, AmountHint, BackupsState, Budgets, BudgetsState, CalendarState, Categories,
+    CategoriesState, CategoryDialog, ContractDialog, Contracts, ContractsState, DataCheck, Detail, Editor, FullCheckState, GoalDialog,
+    Goals, GoalsState, ImportFailure, ImportStep, Importer, ListState, Main, NoticeKind, Overview, OverviewState, Page, PlainExport,
+    ProfileEditor, Question, RangePick, Reports, ReportsState, RowKind, Settings, SettingsDialog, SplitHint, ToastKind, Transactions,
 };
 use slint::platform::{Key, WindowEvent};
 use slint::{Model, SharedString};
@@ -1245,9 +1245,15 @@ async fn editing(shell: &Shell, app: &App) {
     until("new", || editor.get_open()).await;
     turn().await;
     assert!(!editor.get_valid(), "an amount is needed");
+    let hint = || (editor.get_amount_hint(), editor.get_amount_read());
+    assert_eq!(hint().0, AmountHint::None, "nothing typed, nothing to say");
+    fill(app, "Amount", "12.345");
+    assert_eq!(hint(), (AmountHint::Reads, "−12,345.00 €".into()));
+    fill(app, "Amount", "12+3");
+    assert_eq!(hint(), (AmountHint::Unreadable, "12.50".into()));
     fill(app, "Amount", "12,34");
     fill(app, "Payee", "Zebra");
-    assert!(editor.get_valid());
+    assert!(editor.get_valid() && hint().0 == AmountHint::None, "two decimals need no reading");
     // Enter saves from a field.
     chord(app, &[Key::Return.into()]);
     until("saved", || !editor.get_open() && total() == before + 1).await;
@@ -1261,6 +1267,13 @@ async fn editing(shell: &Shell, app: &App) {
     press(app, "Save and add another");
     until("one more", || total() == before + 2 && editor.get_amount() == "" && !editor.get_saving()).await;
     assert!(editor.get_open());
+    turn().await;
+    // Nothing typed since: it closes without a question.
+    chord(app, &[Key::Escape.into()]);
+    assert!(!editor.get_open() && !editor.get_discarding());
+    turn().await;
+    press(app, "New transaction");
+    until("new once more", || editor.get_open()).await;
     turn().await;
     // Ctrl+Enter saves too, and Escape closes.
     fill(app, "Amount", "2");
@@ -1288,6 +1301,45 @@ async fn editing(shell: &Shell, app: &App) {
     turn().await;
     assert!(!shows(app, "Zebra, −12.34 €") && shows(app, "Zebra, −20.00 €"));
 
+    // Saving without a change writes nothing.
+    let shown = detail.get_selected();
+    press(app, "Edit");
+    until("edit, nothing to change", || editor.get_open()).await;
+    turn().await;
+    press(app, "Save");
+    assert!(!editor.get_open() && !editor.get_saving());
+    settle().await;
+    assert!(detail.get_selected() == shown && total() == before + 3);
+    turn().await;
+
+    // An edit cannot be undone, so "Undo" must not take back the step before it instead.
+    press(app, "Reverse");
+    turn().await;
+    activate_last(app, "Reverse");
+    until("reversed", || detail.get_data().row.reversed && total() == before + 4).await;
+    turn().await;
+    pick("Expense, −2.00 €");
+    until("another row", || detail.get_data().row.amount == "−2.00 €").await;
+    turn().await;
+    press(app, "Edit");
+    until("edit the other", || editor.get_open()).await;
+    turn().await;
+    fill(app, "Description", "changed");
+    press(app, "Save");
+    until("saved the other", || !editor.get_open() && detail.get_data().description == "changed").await;
+    turn().await;
+    chord(app, &[Key::Control.into(), "z".into()]);
+    settle().await;
+    turn().await;
+    pick("Zebra, −20.00 €");
+    until("still reversed", || detail.get_data().row.amount == "−20.00 €" && detail.get_data().row.reversed).await;
+    turn().await;
+    press(app, "Undo reversal");
+    turn().await;
+    activate_last(app, "Undo reversal");
+    until("counts again", || !detail.get_data().row.reversed && total() == before + 3).await;
+    turn().await;
+
     press(app, "Edit");
     until("edit again", || editor.get_open()).await;
     turn().await;
@@ -1308,8 +1360,17 @@ async fn editing(shell: &Shell, app: &App) {
     drag(app, middle, middle).await;
     press(app, "Add part");
     turn().await;
+    // What was changed is only thrown away on a yes; Escape on the question keeps it.
     chord(app, &[Key::Escape.into()]);
-    assert!(!editor.get_open() && detail.get_loaded(), "Escape closes the dialog only");
+    assert!(editor.get_open() && editor.get_discarding());
+    turn().await;
+    chord(app, &[Key::Escape.into()]);
+    assert!(editor.get_open() && !editor.get_discarding() && editor.get_amount() == "20.00");
+    turn().await;
+    chord(app, &[Key::Escape.into()]);
+    turn().await;
+    press(app, "Discard");
+    assert!(!editor.get_open() && detail.get_loaded(), "the dialog closes only");
     turn().await;
     chord(app, &[Key::Control.into(), "n".into()]);
     until("the keyboard is back", || editor.get_open()).await;

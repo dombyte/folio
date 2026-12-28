@@ -90,6 +90,7 @@ export component ConfirmDialog inherits Dialog {
     in property <string> title;
     in property <string> text;
     in property <string> confirm-text;
+    in property <string> cancel-text: @tr("Cancel");
     in property <bool> danger;
     in property <bool> confirm-enabled: true;
     callback confirmed();
@@ -99,7 +100,7 @@ export component ConfirmDialog inherits Dialog {
     HorizontalLayout {
         alignment: end;
         spacing: Theme.space-s;
-        Button { text: @tr("Cancel"); kind: secondary; clicked => { root.dismissed(); } }
+        Button { text: root.cancel-text; kind: secondary; clicked => { root.dismissed(); } }
         Button {
             text: root.confirm-text;
             kind: root.danger ? ButtonKind.danger : ButtonKind.primary;
