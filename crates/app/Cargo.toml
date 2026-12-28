@@ -48,3 +48,7 @@ binaries = [{ path = "folio", main = true }]
 formats = ["nsis"]
 # Installed beside folio.exe; windows.yml writes the notices first (packaging/notices.sh).
 resources = ["../../LICENSE", "../../NOTICE", "../../target/THIRD-PARTY-LICENSES.txt"]
+
+[package.metadata.packager.nsis]
+# The setup's own icon; cargo-packager does not take it from `icons`.
+installer-icon = "assets/icons/windows/folio.ico"
