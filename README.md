@@ -744,8 +744,19 @@ You must have Rust 1.100 or a newer version and a C compiler.
 ```sh
 git clone https://github.com/dombyte/folio.git
 cd folio
-cargo build --release
+make build
 target/release/folio
+```
+
+A release build needs the license notices, which `make build` generates with cargo-about
+(`cargo install cargo-about --version 0.9.3 --locked --features cli`). Build releases through `make`: a plain
+`cargo build --release` embeds whatever list is already there, which may be out of date.
+
+Without `make` (usual on Windows), run these two commands in Git Bash instead:
+
+```sh
+sh packaging/licenses.sh
+cargo build --release
 ```
 
 On Linux, `make install-desktop` adds the build to the application menu. `make check` does all
@@ -759,4 +770,4 @@ same license with a DCO sign-off, refer to [CONTRIBUTING.md](CONTRIBUTING.md).
 
 Folio contains open-source components by other authors under their own licenses (MIT, Apache 2.0,
 BSD, MPL 2.0, OFL and others). Every package ships them as `THIRD-PARTY-LICENSES.txt`, and the app
-lists them under Settings > About. `make licenses` regenerates the list after a dependency change.
+lists them under Settings > About. The list is generated at build time (`make licenses`).

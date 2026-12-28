@@ -35,8 +35,8 @@ employer, make sure they allow it.
   ```
 
 - Only dependencies under the licenses in `deny.toml` (permissive, or MPL-2.0); no GPL, LGPL or
-  AGPL dependencies. After a dependency change run `make licenses` and commit
-  `crates/app/assets/licenses.txt`.
+  AGPL dependencies. The license notices are generated
+  (`make licenses`), not committed.
 - `make check` passes before you open the pull request. It needs cargo-deny and cargo-about;
   on Linux, building needs the fontconfig development package.
 - Do not submit code you did not write unless its license allows it and you name its source and

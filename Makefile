@@ -1,7 +1,7 @@
 # Entry points for contributors and CI. `make check` is the gate before every merge.
-.PHONY: check fmt fmt-check lint test deny licenses licenses-check dev build cksumvfs release install-desktop clean e2e
+.PHONY: check fmt fmt-check lint test deny notices licenses dev build cksumvfs release install-desktop clean e2e
 
-check: fmt-check lint test deny licenses-check
+check: licenses fmt-check lint test deny
 
 fmt:
 	cargo fmt --all
@@ -13,7 +13,7 @@ lint:
 	cargo clippy --workspace --all-targets -- -D warnings
 
 # Includes the 100-run crash loop (~25 s).
-test:
+test: notices
 	cargo test --workspace
 
 # Advisories need network access to the RustSec database.
@@ -22,15 +22,11 @@ deny:
 
 # Third-party notices for the app and every package; after every dependency change.
 # Needs cargo-about: cargo install cargo-about --version 0.9.3 --locked --features cli
-licenses:
+notices:
 	packaging/licenses.sh
-	packaging/check-licenses.sh
 
-# Like `licenses`, but fails when the notices were out of date (they are regenerated either way).
-licenses-check:
-	@old=$$(mktemp) && trap 'rm -f "$$old"' EXIT && cp crates/app/assets/licenses.txt "$$old" && \
-	  $(MAKE) licenses && { cmp -s "$$old" crates/app/assets/licenses.txt || \
-	  { echo "error: licenses.txt was out of date and is now regenerated; commit it" >&2; exit 1; }; }
+licenses: notices
+	packaging/check-licenses.sh
 
 # The app with Slint's MCP server on http://127.0.0.1:8080/mcp (no authentication: dev only), beside a
 # fake-data workspace under target/dev/. SLINT_BACKEND=headless runs it without a display.
@@ -51,7 +47,7 @@ cksumvfs:
 COMMIT = $(shell git describe --always --dirty=.dirty --exclude='*')
 
 # Local build with thin LTO, much faster. CI and `make release` keep the fat LTO of Cargo.toml.
-build:
+build: notices
 	FOLIO_VERSION=dev-$(COMMIT) CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release
 
 # Every Linux and Windows package from one x86_64 Linux machine, in a container (podman, or
@@ -62,7 +58,7 @@ release:
 # Linux: Wayland takes the taskbar icon from the .desktop file named like the app id ("folio"),
 # never from the window. Registers the release build for the current user.
 ICONS := crates/app/assets/icons/linux
-install-desktop:
+install-desktop: notices
 	cargo build --release -p folio
 	mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor
 	cp -r $(ICONS)/hicolor/. ~/.local/share/icons/hicolor/
