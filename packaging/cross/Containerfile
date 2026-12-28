@@ -16,6 +16,9 @@ RUN rustup target add aarch64-unknown-linux-gnu x86_64-pc-windows-gnu aarch64-pc
 # renovate: datasource=crate depName=cargo-packager versioning=semver
 ARG PACKAGER_VERSION=0.11.8
 RUN cargo install cargo-packager --version "$PACKAGER_VERSION" --locked
+# No Renovate marker: change it by hand together with ci.yml, linux.yml, macos.yml, windows.yml and licenses.sh.
+ARG ABOUT_VERSION=0.9.3
+RUN cargo install cargo-about --version "$ABOUT_VERSION" --locked --features cli
 # renovate: datasource=github-releases depName=goreleaser/nfpm
 ARG NFPM_VERSION=v2.49.2
 # A new NFPM_VERSION needs its new checksum here.

@@ -3,14 +3,14 @@
 
 //! Third-party notices (Drittanbieter-Lizenzen) shown in Settings > About. The text comes from
 //! `assets/licenses.txt`, written by `packaging/licenses.sh` (cargo-about plus the vendored font
-//! and notices the crate graph misses), and is compiled in so a copied binary still carries every notice. The same file
+//! and notices the crate graph misses; not committed, and empty in a debug build without it), and is compiled in so a copied binary still carries every notice. The same file
 //! becomes `THIRD-PARTY-LICENSES.txt` in every package (`packaging/notices.sh`).
 
 use std::sync::LazyLock;
 
 /// The generated file: `@@license <spdx id>\t<name>`, `@@crate <name> <version>\t<source>`
 /// lines, then `@@text` and the notice up to the next `@@license`.
-const SOURCE: &str = include_str!("../assets/licenses.txt");
+const SOURCE: &str = include_str!(concat!(env!("OUT_DIR"), "/licenses.txt"));
 
 /// Folio's own license, shown above the third-party notices.
 pub const FOLIO: &str = include_str!("../../../LICENSE");
@@ -118,6 +118,7 @@ mod tests {
 
     #[test]
     fn every_component_is_listed_once_with_its_licenses() {
+        assert!(!SOURCE.is_empty(), "no license notices: run `make licenses`");
         let listed = super::components();
         let slint = listed.iter().find(|c| c.name == "slint").unwrap();
         assert!(slint.version.starts_with(|v: char| v.is_ascii_digit()) && !slint.under.is_empty());
@@ -128,6 +129,7 @@ mod tests {
 
     #[test]
     fn the_shipped_file_covers_the_vendored_sources() {
+        assert!(!SOURCE.is_empty(), "no license notices: run `make licenses`");
         let components: Vec<&Component> = all().iter().flat_map(|l| &l.notices).flat_map(|n| &n.components).collect();
         for needle in ["Plus Jakarta Sans ", "slint ", "taffy repository", "rspolib repository", "objc2 repository ", "rusqlite "] {
             assert!(components.iter().any(|c| c.name.starts_with(needle)), "{needle}");

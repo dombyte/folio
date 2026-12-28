@@ -28,6 +28,7 @@ if [ "${2:-}" != inside ]; then
   exit
 fi
 
+packaging/licenses.sh
 for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu; do
   cargo build --release --locked -p folio --target "$target"
   # linux.sh and nfpm.yaml package target/release/folio.

@@ -93,9 +93,10 @@ flowchart TD
   `deny.toml` and `about.toml`, never in the general list). Slint is not covered by Apache-2.0 and `NOTICE` says
   so. The license requires attribution (Folio shows `AboutSlint` in Settings > About) and
   forbids use on embedded devices, shipping Slint on its own and exposing its APIs. Closed-source builds stay
-  possible under these terms. After
-  every dependency change run `make licenses` (cargo-about, then `packaging/check-licenses.sh`) and
-  commit `crates/app/assets/licenses.txt`; CI fails otherwise. The file is compiled into the app
+  possible under these terms. The notices,
+  `crates/app/assets/licenses.txt`, are generated and never committed: `make licenses` (cargo-about, then
+  `packaging/check-licenses.sh`) locally, `packaging/licenses.sh` in CI and before every release build. A release
+  build fails without the file; a debug build goes without, and then its license tests fail. The file is compiled into the app
   (Settings > About, `licenses.rs`) and `packaging/notices.sh` turns it into
   `THIRD-PARTY-LICENSES.txt`, which every package ships with `LICENSE` and `NOTICE`. Notices outside
   the crate graph (font, objc2) are added by `packaging/licenses.sh`; crates whose notice
@@ -241,7 +242,7 @@ make check   # fmt-check, clippy -D warnings, tests (incl. 100-run crash loop, ~
 make fmt     # format
 make dev     # run with Slint's MCP server against a fake-data workspace under target/dev/
 make build                  # local release build with thin LTO, version dev-<commit>
-make licenses               # third-party notices after a dependency change (needs cargo-about)
+make licenses               # generate the third-party notices (needs cargo-about)
 make cksumvfs               # after a SQLite update (a storage test fails until then): read the diff, then commit
 make install-desktop        # Linux: register the release build so Wayland shows the icon
 make release                # Linux and Windows packages in a container into dist/ (needs podman); see below
