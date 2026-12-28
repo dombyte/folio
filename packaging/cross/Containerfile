@@ -7,7 +7,7 @@ RUN dpkg --add-architecture arm64 && apt-get update && apt-get install -y --no-i
 # The exe icon for Windows on arm64: llvm-windres takes its target from the name it is called by.
 RUN ln -s /usr/bin/llvm-windres-14 /usr/local/bin/aarch64-w64-mingw32-windres
 # renovate: datasource=pypi depName=cargo-zigbuild
-ARG ZIGBUILD_VERSION=0.25.0
+ARG ZIGBUILD_VERSION=0.25.1
 # renovate: datasource=pypi depName=ziglang
 ARG ZIG_VERSION=0.17.1
 RUN pip install --break-system-packages "cargo-zigbuild==$ZIGBUILD_VERSION" "ziglang==$ZIG_VERSION"
