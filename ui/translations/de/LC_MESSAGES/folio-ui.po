@@ -3184,3 +3184,9 @@ msgstr "Weiter bearbeiten"
 
 msgid "Discard"
 msgstr "Verwerfen"
+
+msgid "Reads as {}"
+msgstr "Wird als {} gelesen"
+
+msgid "Enter an amount such as {}"
+msgstr "Gib einen Betrag ein, zum Beispiel {}"

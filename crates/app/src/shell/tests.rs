@@ -9,10 +9,10 @@ use i_slint_backend_testing::{AccessibleRole, ElementHandle};
 
 use folio_core::{AccountKind, Contract, Currency, EntryDraft, EntryKind, Interval, NoticeUnit, Recurring};
 use folio_ui::{
-    AccountDialog, Accounts, AccountsState, Agenda, BackupsState, Budgets, BudgetsState, CalendarState, Categories, CategoriesState,
-    CategoryDialog, ContractDialog, Contracts, ContractsState, DataCheck, Detail, Editor, FullCheckState, GoalDialog, Goals, GoalsState,
-    ImportFailure, ImportStep, Importer, ListState, Main, NoticeKind, Overview, OverviewState, Page, PlainExport, ProfileEditor, Question,
-    RangePick, Reports, ReportsState, RowKind, Settings, SettingsDialog, SplitHint, ToastKind, Transactions,
+    AccountDialog, Accounts, AccountsState, Agenda, AmountHint, BackupsState, Budgets, BudgetsState, CalendarState, Categories,
+    CategoriesState, CategoryDialog, ContractDialog, Contracts, ContractsState, DataCheck, Detail, Editor, FullCheckState, GoalDialog,
+    Goals, GoalsState, ImportFailure, ImportStep, Importer, ListState, Main, NoticeKind, Overview, OverviewState, Page, PlainExport,
+    ProfileEditor, Question, RangePick, Reports, ReportsState, RowKind, Settings, SettingsDialog, SplitHint, ToastKind, Transactions,
 };
 use slint::platform::{Key, WindowEvent};
 use slint::{Model, SharedString};
@@ -1245,9 +1245,15 @@ async fn editing(shell: &Shell, app: &App) {
     until("new", || editor.get_open()).await;
     turn().await;
     assert!(!editor.get_valid(), "an amount is needed");
+    let hint = || (editor.get_amount_hint(), editor.get_amount_read());
+    assert_eq!(hint().0, AmountHint::None, "nothing typed, nothing to say");
+    fill(app, "Amount", "12.345");
+    assert_eq!(hint(), (AmountHint::Reads, "−12,345.00 €".into()));
+    fill(app, "Amount", "12+3");
+    assert_eq!(hint(), (AmountHint::Unreadable, "12.50".into()));
     fill(app, "Amount", "12,34");
     fill(app, "Payee", "Zebra");
-    assert!(editor.get_valid());
+    assert!(editor.get_valid() && hint().0 == AmountHint::None, "two decimals need no reading");
     // Enter saves from a field.
     chord(app, &[Key::Return.into()]);
     until("saved", || !editor.get_open() && total() == before + 1).await;

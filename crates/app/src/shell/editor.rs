@@ -11,7 +11,7 @@ use super::with_picked;
 use std::path::PathBuf;
 
 use folio_core::{Account, Attachment, Category, Currency, EntryDraft, EntryKind, Posting, Recurring, Split, TransferDraft};
-use folio_ui::{App, Detail, Editor, EditorFile, EditorPart, SplitHint, ToastKind};
+use folio_ui::{AmountHint, App, Detail, Editor, EditorFile, EditorPart, SplitHint, ToastKind};
 use folio_workflow as wf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use time::Date;
@@ -194,6 +194,20 @@ fn judge(draft: &Draft, app: &App) {
     let ui = app.global::<Editor>();
     let amount = ui.get_amount();
     ui.set_valid(draft.complete(&amount, "", "").is_some());
+    // Says how the amount was read where it may not be what was meant, and why saving is off.
+    let (read, text) = match format::parse_amount(&amount) {
+        Some(c) if format::groups_thousands(&amount) => {
+            let signed = if draft.kind == EXPENSE { -c } else { c };
+            let text = draft.currency(draft.account).map(|cur| format::money(signed, cur, draft.german)).unwrap_or_default();
+            // A transfer has no sign.
+            let text = if draft.kind == TRANSFER { text.trim_start_matches('+').to_owned() } else { text };
+            (AmountHint::Reads, text)
+        }
+        None if !amount.trim().is_empty() => (AmountHint::Unreadable, format::amount_input(1250, draft.german)),
+        _ => (AmountHint::None, String::new()),
+    };
+    ui.set_amount_hint(read);
+    ui.set_amount_read(text.into());
     let (hint, cents) = match compare(&amount, &draft.parts) {
         Parts::Left(c) if !draft.parts.is_empty() => (SplitHint::Left, c),
         Parts::Over(c) if !draft.parts.is_empty() => (SplitHint::Over, c),

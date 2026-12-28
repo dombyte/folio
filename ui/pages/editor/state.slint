@@ -8,6 +8,9 @@ import { Month } from "../../design/index.slint";
 // Where the parts of a split stand against the amount.
 export enum SplitHint { none, left, over }
 
+// What the line under the amount says.
+export enum AmountHint { none, reads, unreadable }
+
 export struct EditorPart { category: int, amount: string }
 
 // `dropped`: saving removes it.
@@ -25,6 +28,9 @@ export global Editor {
     // Counted up when the form starts over.
     in property <int> round;
     in-out property <string> amount;
+    // `amount-read` is the amount as understood, or an example of one.
+    in property <AmountHint> amount-hint;
+    in property <string> amount-read;
     in-out property <string> payee;
     in-out property <string> description;
     in property <string> currency;
