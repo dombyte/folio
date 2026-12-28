@@ -128,7 +128,6 @@ export component OverviewPage inherits VerticalLayout {
             Button { width: Theme.control; icon: Icons.x; label: @tr("Dismiss"); kind: ghost; clicked => { Overview.dismiss-steps(); } }
         }
         Title { text: @tr("Set up your workspace"); min-width: 0; }
-        Body { text: @tr("Complete these steps to see your overview."); color: Theme.mut; min-width: 0; }
         HorizontalLayout {
             spacing: Theme.space-m;
             VerticalLayout {

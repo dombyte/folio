@@ -177,8 +177,8 @@ export global Overview {
     callback pick-period(int);
     // How much room the cards have: 0 one a row, 1 halves take a row, 2 as set.
     callback set-columns(int);
-    // Whether the page has its period and card controls. An empty workspace gets them once the steps are hidden.
-    out property <bool> controls: self.state == OverviewState.ready && (!self.empty || self.steps-hidden);
+    // Whether the page has its period and card controls.
+    out property <bool> controls: self.state == OverviewState.ready;
     callback dismiss-steps();
     callback show-steps();
     // Shows a card in the place of another one, or with the width nearest these sixths, until `drop-card` keeps

@@ -906,9 +906,6 @@ msgstr "Ausgaben"
 msgid "Year"
 msgstr "Jahr"
 
-msgid "Complete these steps to see your overview."
-msgstr "Schließe diese Schritte ab, um deine Übersicht zu sehen."
-
 msgid "e.g. a USB stick or NAS"
 msgstr "z. B. ein USB-Stick oder NAS"
 
