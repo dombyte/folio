@@ -3,7 +3,9 @@
 FROM docker.io/library/rust:1.100-bookworm
 RUN dpkg --add-architecture arm64 && apt-get update && apt-get install -y --no-install-recommends \
     gcc-aarch64-linux-gnu libc6-dev-arm64-cross gcc-mingw-w64-x86-64 \
-    pkg-config libfontconfig1-dev libfontconfig1-dev:arm64 python3-pip nsis file
+    pkg-config libfontconfig1-dev libfontconfig1-dev:arm64 python3-pip nsis file llvm clang
+# The exe icon for Windows on arm64: llvm-windres takes its target from the name it is called by.
+RUN ln -s /usr/bin/llvm-windres-14 /usr/local/bin/aarch64-w64-mingw32-windres
 # renovate: datasource=pypi depName=cargo-zigbuild
 ARG ZIGBUILD_VERSION=0.25.0
 # renovate: datasource=pypi depName=ziglang

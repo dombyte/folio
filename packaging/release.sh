@@ -43,4 +43,5 @@ windows() { # cargo command, target, installer architecture
   mv /w/dist/folio_*_"$3"-setup.exe "/w/dist/folio_${version}_$3-setup.exe"
 }
 windows build x86_64-pc-windows-gnu x64
+export WINDRES=aarch64-w64-mingw32-windres
 windows zigbuild aarch64-pc-windows-gnullvm arm64

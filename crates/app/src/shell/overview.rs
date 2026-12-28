@@ -512,12 +512,7 @@ fn available(data: &Data, card: u8) -> bool {
     if data.cards.iter().any(|c| c.card == card && c.removed) {
         return false;
     }
-    match (data.empty, data.accounts.is_empty()) {
-        // Without a transaction there is only what the accounts opened with.
-        (true, false) => card == board::WORTH || card == board::OWNED,
-        (true, true) => false,
-        _ => card != board::PLAN || !data.goals.is_empty() || !data.budgets.is_empty(),
-    }
+    !data.accounts.is_empty() && (card != board::PLAN || !data.goals.is_empty() || !data.budgets.is_empty())
 }
 
 /// The cards on screen, in order.

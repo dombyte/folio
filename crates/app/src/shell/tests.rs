@@ -128,13 +128,22 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     assert!(main.get_page() == Page::Overview, "a new session starts on the overview");
     assert_eq!(main.get_notices().row_count(), 1, "the reminder returns");
 
-    // Without a transaction the steps fill the page; once hidden, its controls are there.
+    // Without a transaction the steps stand above the cards, and hiding them changes no card.
     let page = app.global::<Overview>();
     until("an empty overview", || page.get_state() == OverviewState::Ready && page.get_empty()).await;
-    assert!(!shows(app, "Customize overview"));
+    let cards = || page.get_places().iter().filter(|p| p.present).map(|p| p.card).collect::<Vec<_>>();
+    // All but "Plan": there is no budget and no goal.
+    assert_eq!(cards(), [0, 1, 2, 3, 4, 5, 6, 8]);
+    press(app, "Customize overview");
+    turn().await;
+    press(app, "Add card");
+    fill(app, "Name", "Pocket");
+    activate_last(app, "Add card");
+    until("a card of one's own", || cards().contains(&9)).await;
+    press(app, "Done");
     page.invoke_dismiss_steps();
     turn().await;
-    assert!(shows(app, "Customize overview"));
+    assert!(shows(app, "Customize overview") && cards().contains(&9));
     page.invoke_show_steps();
     turn().await;
 
