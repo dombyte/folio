@@ -146,7 +146,7 @@ component Columns inherits Panel {
         Need { done: Importer.has-date; required: true; name: @tr("Date"); }
         Need { done: Importer.has-amount; required: true; name: @tr("Amount"); }
         Need { done: Importer.has-description; required: true; name: @tr("Description"); }
-        if !root.narrow: Need { done: Importer.has-counterparty; name: @tr("csv" => "Counterparty"); }
+        if !root.narrow: Need { done: Importer.has-counterparty; name: @tr("Payee"); }
         if !root.narrow: Need { done: Importer.has-reference; name: @tr("Bank reference"); }
         if !root.narrow: Need { done: Importer.has-balance; name: @tr("column" => "Balance"); }
     }

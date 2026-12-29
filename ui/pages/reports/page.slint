@@ -1,3 +1,4 @@
+import { Editor } from "../editor/state.slint";
 import { PlainExport } from "../shared/types.slint";
 import { PeriodPicker } from "../shared/filters.slint";
 import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, Spinner, Totals, RowList, EmptyState, MenuButton, Selectable, PairChart, TrendChart, Donut, TableLine, LinkButton, Dates, Eyebrow, LoadFailed } from "../../design/index.slint";
@@ -147,7 +148,10 @@ export component ReportsPage inherits VerticalLayout {
             icon: Icons.reports;
             title: Reports.empty == 2 ? @tr("No transactions in {}", Reports.currencies[Reports.currency]) : @tr("No transactions in this period");
             text: @tr("Reports show one currency and one period at a time. Choose a different one.");
-            Button { icon: Icons.calendar; text: @tr("Show this year in {}", Reports.main-currency); clicked => { Reports.reset(); } }
+            // Nothing in this year: showing this year again would change nothing.
+            property <bool> current: Reports.empty == 1 && Reports.period == 4;
+            if !self.current: Button { icon: Icons.calendar; text: @tr("Show this year in {}", Reports.main-currency); clicked => { Reports.reset(); } }
+            if self.current: Button { icon: Icons.plus; text: @tr("New transaction"); clicked => { Editor.new-transaction(); } }
         }
     }
     if Reports.state == ReportsState.ready && Reports.empty == 0: VerticalLayout {

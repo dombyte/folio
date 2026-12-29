@@ -162,7 +162,6 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     press(app, "Close workspace");
 
     // A restored export announces its contract at once.
-    press(app, "More options");
     press(app, "Import a workspace");
     check_restore(&shell.0, app, zip);
     until("contract export checked", || app.global::<Gate>().get_restore_check() == Check::Ok).await;
@@ -1548,7 +1547,7 @@ async fn categories(app: &App) {
     turn().await;
     assert!(!page.get_valid(), "a name is needed");
     fill(app, "Name", "Pets");
-    press(app, "Colour 3");
+    press(app, "Ochre");
     turn().await;
     chord(app, &[Key::Return.into()]);
     until("created", || page.get_dialog() == CategoryDialog::None && shown().contains(&"Pets 0 []".to_owned())).await;
@@ -2162,7 +2161,6 @@ async fn restoring(shell: &Shell, app: &App, dir: &Path, source: &Path) {
     let garbage = dir.join("kaputt.zip");
     std::fs::write(&garbage, "not a zip").unwrap();
 
-    press(app, "More options");
     press(app, "Import a workspace");
     assert!(screen() == Screen::Restore);
     check_restore(&shell.0, app, garbage);

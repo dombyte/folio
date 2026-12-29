@@ -218,8 +218,6 @@ def exports(app):
 
 
 def import_workspace(app, source, name, folder=False):
-    if app.shows("More options"):  # stays open once opened
-        app.press("More options")
     if not app.shows("Import a workspace"):  # below the fold once there are a few recent workspaces
         app.scroll_down()
     app.press("Import a workspace")

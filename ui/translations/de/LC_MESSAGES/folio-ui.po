@@ -3187,3 +3187,171 @@ msgstr "Wird als {} gelesen"
 
 msgid "Enter an amount such as {}"
 msgstr "Gib einen Betrag ein, zum Beispiel {}"
+
+msgid "All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it on the start screen."
+msgstr "Alle Daten als ZIP: Konten, Kategorien, Buchungen, Bankprofile und Anhänge, dazu eine CSV für Tabellenprogramme. Daraus lässt sich auf dem Startbildschirm ein neuer Arbeitsbereich wiederherstellen."
+
+msgid "Blue"
+msgstr "Blau"
+
+msgid "Green"
+msgstr "Grün"
+
+msgid "Ochre"
+msgstr "Ocker"
+
+msgid "Purple"
+msgstr "Violett"
+
+msgid "Orange"
+msgstr "Orange"
+
+msgid "Grey"
+msgstr "Grau"
+
+msgid "Teal"
+msgstr "Petrol"
+
+msgid "Pink"
+msgstr "Pink"
+
+msgid "Olive"
+msgstr "Olivgrün"
+
+msgid "Indigo"
+msgstr "Indigo"
+
+msgid "Crimson"
+msgstr "Karminrot"
+
+msgid "Brown"
+msgstr "Braun"
+
+msgid "Shopping cart"
+msgstr "Einkaufswagen"
+
+msgid "Home"
+msgstr "Zuhause"
+
+msgid "Car"
+msgstr "Auto"
+
+msgid "Train"
+msgstr "Zug"
+
+msgid "Cup"
+msgstr "Tasse"
+
+msgid "Heart"
+msgstr "Herz"
+
+msgid "Gift"
+msgstr "Geschenk"
+
+msgid "Electricity"
+msgstr "Strom"
+
+msgid "Phone"
+msgstr "Telefon"
+
+msgid "Book"
+msgstr "Buch"
+
+msgid "Plane"
+msgstr "Flugzeug"
+
+msgid "Ticket"
+msgstr "Eintrittskarte"
+
+msgid "Paw"
+msgstr "Pfote"
+
+msgid "Tools"
+msgstr "Werkzeug"
+
+msgid "Bank"
+msgstr "Bank"
+
+msgid "Tag"
+msgstr "Etikett"
+
+msgid "Food"
+msgstr "Essen"
+
+msgid "Shopping bag"
+msgstr "Einkaufstasche"
+
+msgid "Shirt"
+msgstr "Shirt"
+
+msgid "Fuel"
+msgstr "Kraftstoff"
+
+msgid "Bicycle"
+msgstr "Fahrrad"
+
+msgid "Bus"
+msgstr "Bus"
+
+msgid "Medical"
+msgstr "Gesundheit"
+
+msgid "Dumbbell"
+msgstr "Hantel"
+
+msgid "Music"
+msgstr "Musik"
+
+msgid "Film"
+msgstr "Film"
+
+msgid "Games"
+msgstr "Spiele"
+
+msgid "Screen"
+msgstr "Bildschirm"
+
+msgid "Wi-Fi"
+msgstr "WLAN"
+
+msgid "Water"
+msgstr "Wasser"
+
+msgid "Flame"
+msgstr "Flamme"
+
+msgid "Leaf"
+msgstr "Blatt"
+
+msgid "Umbrella"
+msgstr "Regenschirm"
+
+msgid "Education"
+msgstr "Bildung"
+
+msgid "Work"
+msgstr "Arbeit"
+
+msgid "Wallet"
+msgstr "Geldbörse"
+
+msgid "Coins"
+msgstr "Münzen"
+
+msgid "Shield"
+msgstr "Schild"
+
+msgid "Scissors"
+msgstr "Schere"
+
+msgid "Globe"
+msgstr "Weltkugel"
+
+msgid "Other colour"
+msgstr "Andere Farbe"
+
+msgid "Undo (not a saved or deleted transaction)"
+msgstr "Rückgängig (nicht für gespeicherte oder gelöschte Buchungen)"
+
+msgid "Customize"
+msgstr "Anpassen"

@@ -4,7 +4,7 @@ export global Words {
     out property <[string]> csv-headers: [@tr("Date"), @tr("Account"), @tr("Type"), @tr("Amount"), @tr("Currency"), @tr("Description"), @tr("Category"), @tr("csv" => "Counterparty"), @tr("IBAN"), @tr("ID"), @tr("Reverses")];
     out property <[string]> csv-kinds: [@tr("kind" => "Income"), @tr("Expense"), @tr("Transfer")];
     // What the export of everything holds.
-    out property <string> zip-holds: @tr("All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it.");
+    out property <string> zip-holds: @tr("All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it on the start screen.");
     // Why a line of a statement was left out.
     public pure function skipped-line(line: int, quote: bool, amount: bool, value: string) -> string {
         return quote ? @tr("Line {0}: a quote is never closed, so the lines after it are lost: “{1}”", line, value)

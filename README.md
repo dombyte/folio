@@ -671,7 +671,7 @@ spreadsheets and the folder `attachments/`.
 
 You can make a new workspace from a `.zip` export or a backup folder. The source does not change.
 
-1. On the start screen, click **More options** and then **Import a workspace**.
+1. On the start screen, click **Import a workspace**.
 2. Click **Choose a file** and select the `.zip` file, or click **Choose a backup folder** and
    select the folder of the workspace in your second location.
 3. Type a name and select the folder that will contain the new workspace.
