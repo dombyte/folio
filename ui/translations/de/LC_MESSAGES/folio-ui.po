@@ -126,8 +126,8 @@ msgstr "Letzte Version wiederherstellen"
 msgid "Stays on your computer"
 msgstr "Deine Daten bleiben lokal"
 
-msgid "No account, no cloud. Offline unless you download exchange rates."
-msgstr "Kein Konto, keine Cloud. Offline, solange du keine Wechselkurse lädst."
+msgid "No account, no cloud. Offline unless you turn on rate downloads or update checks."
+msgstr "Kein Konto, keine Cloud. Offline, solange du weder Wechselkurse noch die Updatesuche einschaltest."
 
 msgid "Automatic versions and backups"
 msgstr "Automatische Versionen und Sicherungen"
@@ -3384,3 +3384,187 @@ msgstr "Das korrigiert den ersten Wert, daher ändert sich auch „Eingezahlt“
 
 msgid "Add an account first."
 msgstr "Lege zuerst ein Konto an."
+
+msgid "Should Folio check for updates?"
+msgstr "Soll Folio nach Updates suchen?"
+
+msgid "Folio can ask its download server once a day and tell you when there is a new version."
+msgstr "Folio kann einmal am Tag seinen Download-Server fragen und dir sagen, wenn es eine neue Version gibt."
+
+msgid "The server then sees your IP address. Your accounts, amounts and files are not sent."
+msgstr "Der Server sieht dabei deine IP-Adresse. Konten, Beträge und Dateien werden nicht übertragen."
+
+msgid "You can change this in Settings › About Folio."
+msgstr "Du kannst das unter Einstellungen › Über Folio ändern."
+
+msgid "Don’t check"
+msgstr "Nicht suchen"
+
+msgid "Check once a day"
+msgstr "Einmal am Tag suchen"
+
+msgid "{} of {}"
+msgstr "{} von {}"
+
+msgid "Waiting for the connection…"
+msgstr "Warte auf die Verbindung …"
+
+msgid "Working out the time left…"
+msgstr "Restzeit wird berechnet …"
+
+msgid "{} per second"
+msgstr "{} pro Sekunde"
+
+msgid "Update to Folio {}?"
+msgstr "Auf Folio {} aktualisieren?"
+
+msgid "▾ What’s new"
+msgstr "▾ Das ist neu"
+
+msgid "▸ What’s new"
+msgstr "▸ Das ist neu"
+
+msgid "Downloading Folio {}"
+msgstr "Folio {} wird heruntergeladen"
+
+msgid "▾ Details"
+msgstr "▾ Details"
+
+msgid "▸ Details"
+msgstr "▸ Details"
+
+msgid "File: {}"
+msgstr "Datei: {}"
+
+msgid "From: {}"
+msgstr "Von: {}"
+
+msgid "Installed now: {}"
+msgstr "Jetzt installiert: {}"
+
+msgid "The signature is checked before installing."
+msgstr "Vor der Installation wird die Signatur geprüft."
+
+msgid "Installing Folio {}"
+msgstr "Folio {} wird installiert"
+
+msgid "Folio closes now and opens again by itself. Please don’t turn off your computer."
+msgstr "Folio beendet sich jetzt und startet von selbst neu. Bitte schalte den Computer nicht aus."
+
+msgid "The download stopped"
+msgstr "Der Download ist abgebrochen"
+
+msgid "Update not installed"
+msgstr "Update nicht installiert"
+
+msgid "Folio could not get the update. Check your internet connection or try again later. You still have Folio {}."
+msgstr "Folio konnte das Update nicht laden. Prüfe deine Internetverbindung oder versuche es später noch einmal. Du hast weiterhin Folio {}."
+
+msgid "The download is damaged or not from Folio, so it was not installed. You still have Folio {}."
+msgstr "Der Download ist beschädigt oder stammt nicht von Folio, deshalb wurde er nicht installiert. Du hast weiterhin Folio {}."
+
+msgid "The file could not be saved. You still have Folio {}."
+msgstr "Die Datei konnte nicht gespeichert werden. Du hast weiterhin Folio {}."
+
+msgid "Open download page"
+msgstr "Download-Seite öffnen"
+
+msgid "Folio {} is available"
+msgstr "Folio {} ist verfügbar"
+
+msgid "Download it, then install it the same way as the first time."
+msgstr "Lade es herunter und installiere es so wie beim ersten Mal."
+
+msgid "You have Folio {}."
+msgstr "Du hast Folio {}."
+
+msgid "Update…"
+msgstr "Aktualisieren …"
+
+msgid "Not now"
+msgstr "Nicht jetzt"
+
+msgid "Check for updates"
+msgstr "Nach Updates suchen"
+
+msgid "Once a day. The server sees your IP address. Your data is not sent."
+msgstr "Einmal am Tag. Der Server sieht deine IP-Adresse. Deine Daten werden nicht übertragen."
+
+msgid "On"
+msgstr "An"
+
+msgid "Checking…"
+msgstr "Wird gesucht …"
+
+msgid "You have the newest version"
+msgstr "Du hast die neueste Version"
+
+msgid "Could not check"
+msgstr "Suche nicht möglich"
+
+msgid "Updates"
+msgstr "Updates"
+
+msgid "Check your internet connection or try again later."
+msgstr "Prüfe deine Internetverbindung oder versuche es später noch einmal."
+
+msgid "Get the newest version from the download page."
+msgstr "Hol dir die neueste Version von der Download-Seite."
+
+msgid "Folio {} · Last checked {}"
+msgstr "Folio {} · Zuletzt gesucht {}"
+
+msgid "Folio {}"
+msgstr "Folio {}"
+
+msgid "About {n} second left"
+msgid_plural "About {n} seconds left"
+msgstr[0] "Noch etwa {n} Sekunde"
+msgstr[1] "Noch etwa {n} Sekunden"
+
+msgid "About {n} minute left"
+msgid_plural "About {n} minutes left"
+msgstr[0] "Noch etwa {n} Minute"
+msgstr[1] "Noch etwa {n} Minuten"
+
+msgid "Folio closes now. Drag Folio onto Applications in the window that opens."
+msgstr "Folio beendet sich jetzt. Ziehe Folio im Fenster, das sich öffnet, auf Programme."
+
+msgid "Close the other Folio window first"
+msgstr "Schließe zuerst das andere Folio-Fenster"
+
+msgid "Folio is also open in another window. Close that window, then try again."
+msgstr "Folio ist auch in einem anderen Fenster geöffnet. Schließe dieses Fenster und versuche es noch einmal."
+
+msgid "The update didn’t finish"
+msgstr "Das Update wurde nicht abgeschlossen"
+
+msgid "You still have Folio {}. Your data was not changed. Download the new version and install it as you did the first time."
+msgstr "Du hast weiterhin Folio {}. Deine Daten wurden nicht verändert. Lade die neue Version herunter und installiere sie so wie beim ersten Mal."
+
+msgid "If a window with Folio opens instead, drag Folio onto the folder next to it."
+msgstr "Öffnet sich stattdessen ein Fenster mit Folio, ziehe Folio auf den Ordner daneben."
+
+msgid "Download"
+msgstr "Herunterladen"
+
+msgid "Folio {} is ready to install"
+msgstr "Folio {} kann installiert werden"
+
+msgid "Restart now"
+msgstr "Jetzt neu starten"
+
+msgid "Install now"
+msgstr "Jetzt installieren"
+
+msgid "Later"
+msgstr "Später"
+
+msgid "Folio downloads the update first. Then you choose when to install it. Your data stays where it is."
+msgstr "Folio lädt das Update zuerst herunter. Dann bestimmst du, wann es installiert wird. Deine Daten bleiben, wo sie sind."
+
+msgid "Folio closes and opens the update. Drag Folio onto Applications, as the first time. Your data stays where it is."
+msgstr "Folio beendet sich und öffnet das Update. Ziehe Folio wie beim ersten Mal auf Programme. Deine Daten bleiben, wo sie sind."
+
+msgid "Folio closes, installs the update and opens again. Your data stays where it is."
+msgstr "Folio beendet sich, installiert das Update und startet neu. Deine Daten bleiben, wo sie sind."

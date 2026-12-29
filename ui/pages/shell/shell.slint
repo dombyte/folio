@@ -29,6 +29,8 @@ import { Settings, SettingsDialog, SettingsSection, Rates } from "../settings/st
 import { RateForm } from "../settings/rates.slint";
 import { HintLayer, Theme, Icons, Body, Title, Button, ButtonKind, NavItem, NavGroup, NavBrand, NoticeBar, NavTip, NavTipBubble, Tone, StatusChip, Dialog, ToastBar, KeyReturn, Layers } from "../../design/index.slint";
 import { Gate } from "../gate/state.slint";
+import { Update, UpdateDialog } from "../update/state.slint";
+import { UpdateNotice, UpdateProgressDialog } from "../update/views.slint";
 import { Main, Page, NoticeKind, Notice, FullCheckState, ToastKind, Toast } from "state.slint";
 import { TransactionsPage, TransactionActions } from "../transactions/page.slint";
 import { Transactions, Detail, Question } from "../transactions/state.slint";
@@ -165,6 +167,7 @@ component Sidebar inherits Rectangle {
 
 component Notices inherits VerticalLayout {
     spacing: Theme.space-s;
+    if Update.notice: UpdateNotice { }
     for notice[index] in Main.notices: VerticalLayout {
         // A deadline is a banner where it is acted on; elsewhere the sidebar counts it.
         if notice.kind != NoticeKind.contract-deadline || Main.page == Page.overview || Main.page == Page.contracts: NoticeBar {
@@ -385,12 +388,15 @@ export component MainWindow inherits TouchArea {
     // A dialog over the page, which keeps the shortcuts of the page away.
     property <bool> asked: Accounts.dialog != AccountDialog.none || Categories.dialog != CategoryDialog.none
         || Settings.dialog != SettingsDialog.none || Importer.doomed != "" || Importer.rolling != "" || Budgets.open || Rates.open || Goals.dialog != GoalDialog.none || Contracts.dialog != ContractDialog.none
-        || Overview.configuring >= 0;
+        || Overview.configuring >= 0 || Update.dialog != UpdateDialog.none;
     changed asked => {
         if !self.asked { root.home(); }
     }
     property <int> license: Settings.license;
     changed license => { root.home(); }
+    // The update dialog swaps its buttons from step to step.
+    property <UpdateDialog> updating: Update.dialog;
+    changed updating => { root.home(); }
     property <bool> editing: Editor.open;
     changed editing => {
         if !self.editing { root.home(); }
@@ -435,7 +441,9 @@ export component MainWindow inherits TouchArea {
         capture-key-pressed(event) => {
             if root.asked {
                 if event.text == Key.Escape {
-                    if Accounts.dialog != AccountDialog.none {
+                    if Update.dialog != UpdateDialog.none {
+                        Update.close();
+                    } else if Accounts.dialog != AccountDialog.none {
                         Accounts.cancel();
                     } else if Settings.dialog != SettingsDialog.none {
                         Settings.cancel();
@@ -585,6 +593,7 @@ export component MainWindow inherits TouchArea {
         if Contracts.dialog == ContractDialog.delete: ContractQuestion { }
         if Settings.dialog == SettingsDialog.export-zip: ExportZipDialog { }
         if Settings.dialog == SettingsDialog.profile: ProfileDialog { }
+        if Update.dialog != UpdateDialog.none: UpdateProgressDialog { dismissed => { if Update.dialog == UpdateDialog.confirm || Update.dialog == UpdateDialog.ready { Update.close(); } } }
         if Settings.dialog == SettingsDialog.licenses && Settings.license < 0: LicenseList { }
         if Settings.dialog == SettingsDialog.licenses && Settings.license >= 0: LicenseText { layer: 6; }
         message := Message {

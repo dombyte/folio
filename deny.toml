@@ -45,7 +45,7 @@ ignore = true
 multiple-versions = "warn"
 wildcards = "deny"
 allow-wildcard-paths = true
-# No telemetry, and no network code but folio-online's downloads, which the user turns on.
+# No telemetry, and no network code but folio-online's downloads (exchange rates and updates), which the user turns on.
 deny = [{ name = "reqwest" }, { name = "hyper" }, { name = "ureq", wrappers = ["folio-online"] }, { name = "curl" }]
 
 [sources]

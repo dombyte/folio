@@ -1,0 +1,183 @@
+import { Theme, Body, Caption, Title, Button, ButtonKind, LinkButton, Dialog, Meter, NoticeBar, Tone, Callout, SettingCard, SettingRow, Switch } from "../../design/index.slint";
+import { Update, UpdateDialog, UpdateStatus } from "state.slint";
+
+component Head inherits Title {
+    font-size: Theme.text-brand;
+    wrap: word-wrap;
+    min-width: 0;
+}
+
+component Text inherits Body {
+    wrap: word-wrap;
+    min-width: 0;
+}
+
+component Small inherits Caption {
+    wrap: word-wrap;
+    min-width: 0;
+}
+
+component Buttons inherits HorizontalLayout {
+    alignment: end;
+    spacing: Theme.space-s;
+}
+
+/// Asked once; closing it without an answer asks again at the next start.
+export component UpdateQuestion inherits Dialog {
+    Head { text: @tr("Should Folio check for updates?"); }
+    Text { text: @tr("Folio can ask its download server once a day and tell you when there is a new version."); }
+    Text { text: @tr("The server then sees your IP address. Your accounts, amounts and files are not sent."); }
+    Small { text: @tr("You can change this in Settings › About Folio."); }
+    Buttons {
+        Button { text: @tr("Don’t check"); kind: secondary; clicked => { Update.answer(false); } }
+        Button { text: @tr("Check once a day"); kind: secondary; clicked => { Update.answer(true); } }
+    }
+}
+
+component Progress inherits VerticalLayout {
+    spacing: Theme.space-s;
+    Meter { fraction: Update.fraction; }
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        Body { text: @tr("{} of {}", Update.received, Update.total); font-weight: Theme.semibold; horizontal-stretch: 1; min-width: 0; }
+        Body {
+            text: Update.stalled ? @tr("Waiting for the connection…")
+                : Update.remaining < 0 ? @tr("Working out the time left…")
+                : Update.remaining < 60 ? @tr("About {n} second left" | "About {n} seconds left" % max(1, Update.remaining))
+                : @tr("About {n} minute left" | "About {n} minutes left" % round(Update.remaining / 60));
+            color: Theme.mut;
+        }
+    }
+    if Update.speed != "" && !Update.stalled: Small { text: @tr("{} per second", Update.speed); }
+}
+
+export component UpdateProgressDialog inherits Dialog {
+    if Update.dialog == UpdateDialog.confirm: Head { text: @tr("Update to Folio {}?", Update.version); }
+    if Update.dialog == UpdateDialog.confirm: Text { text: @tr("Folio downloads the update first. Then you choose when to install it. Your data stays where it is."); }
+    if Update.dialog == UpdateDialog.confirm && Update.notes != "": HorizontalLayout {
+        alignment: start;
+        LinkButton { text: Update.show-notes ? @tr("▾ What’s new") : @tr("▸ What’s new"); clicked => { Update.show-notes = !Update.show-notes; } }
+    }
+    if Update.dialog == UpdateDialog.confirm && Update.notes != "" && Update.show-notes: Text { text: Update.notes; color: Theme.mut; }
+    if Update.dialog == UpdateDialog.confirm: Buttons {
+        Button { text: @tr("Cancel"); kind: secondary; clicked => { Update.close(); } }
+        Button { text: @tr("Download"); clicked => { Update.start(); } }
+    }
+
+    if Update.dialog == UpdateDialog.ready: Head { text: @tr("Folio {} is ready to install", Update.version); }
+    if Update.dialog == UpdateDialog.ready: Text {
+        text: Update.by-hand ? @tr("Folio closes and opens the update. Drag Folio onto Applications, as the first time. Your data stays where it is.")
+            : @tr("Folio closes, installs the update and opens again. Your data stays where it is.");
+    }
+    if Update.dialog == UpdateDialog.ready && Update.may-drag: Text { text: @tr("If a window with Folio opens instead, drag Folio onto the folder next to it."); }
+    if Update.dialog == UpdateDialog.ready: Buttons {
+        Button { text: @tr("Later"); kind: secondary; clicked => { Update.close(); } }
+        Button { text: Update.by-hand ? @tr("Install now") : @tr("Restart now"); clicked => { Update.install(); } }
+    }
+
+    if Update.dialog == UpdateDialog.downloading: Head { text: @tr("Downloading Folio {}", Update.version); }
+    if Update.dialog == UpdateDialog.downloading: Progress { }
+    if Update.dialog == UpdateDialog.downloading: HorizontalLayout {
+        alignment: start;
+        LinkButton { text: Update.show-details ? @tr("▾ Details") : @tr("▸ Details"); clicked => { Update.show-details = !Update.show-details; } }
+    }
+    if Update.dialog == UpdateDialog.downloading && Update.show-details: VerticalLayout {
+        spacing: Theme.space-xs;
+        Small { text: @tr("File: {}", Update.file); wrap: char-wrap; }
+        Small { text: @tr("From: {}", Update.server); wrap: char-wrap; }
+        Small { text: @tr("Installed now: {}", Update.current); }
+        Small { text: @tr("The signature is checked before installing."); }
+    }
+    if Update.dialog == UpdateDialog.downloading: Buttons {
+        Button { text: @tr("Cancel"); kind: secondary; clicked => { Update.close(); } }
+    }
+
+    if Update.dialog == UpdateDialog.installing: Head { text: @tr("Installing Folio {}", Update.version); }
+    if Update.dialog == UpdateDialog.installing: Text {
+        text: Update.by-hand ? @tr("Folio closes now. Drag Folio onto Applications in the window that opens.")
+            : @tr("Folio closes now and opens again by itself. Please don’t turn off your computer.");
+    }
+
+    if Update.dialog == UpdateDialog.other-window: Head { text: @tr("Close the other Folio window first"); }
+    if Update.dialog == UpdateDialog.other-window: Text { text: @tr("Folio is also open in another window. Close that window, then try again."); }
+    if Update.dialog == UpdateDialog.other-window: Buttons {
+        Button { text: @tr("Cancel"); kind: secondary; clicked => { Update.close(); } }
+        Button { text: @tr("Try again"); clicked => { Update.install(); } }
+    }
+
+    if Update.dialog == UpdateDialog.failed: Head { text: Update.failure == 1 ? @tr("The download stopped") : @tr("Update not installed"); }
+    if Update.dialog == UpdateDialog.failed: Callout {
+        tone: Tone.neg;
+        text: Update.failure == 1 ? @tr("Folio could not get the update. Check your internet connection or try again later. You still have Folio {}.", Update.current)
+            : Update.failure == 2 ? @tr("The download is damaged or not from Folio, so it was not installed. You still have Folio {}.", Update.current)
+            : @tr("The file could not be saved. You still have Folio {}.", Update.current);
+    }
+    if Update.dialog == UpdateDialog.failed: Buttons {
+        Button { text: @tr("Close"); kind: secondary; clicked => { Update.close(); } }
+        if Update.failure == 1: Button { text: @tr("Try again"); clicked => { Update.start(); } }
+        if Update.failure != 1: Button { text: @tr("Open download page"); clicked => { Update.open-page(); } }
+    }
+}
+
+/// At the start after an install that did not take.
+export component UpdateUnfinished inherits Dialog {
+    dismissed => { Update.close-unfinished(); }
+    Head { text: @tr("The update didn’t finish"); }
+    Callout { tone: Tone.neg; text: @tr("You still have Folio {}. Your data was not changed. Download the new version and install it as you did the first time.", Update.current); }
+    Buttons {
+        Button { text: @tr("Close"); kind: secondary; clicked => { Update.close-unfinished(); } }
+        Button { text: @tr("Open download page"); clicked => { Update.open-page(); } }
+    }
+}
+
+export component UpdateNotice inherits NoticeBar {
+    tone: Tone.accent;
+    title: Update.ready ? @tr("Folio {} is ready to install", Update.version) : @tr("Folio {} is available", Update.version);
+    text: Update.manual ? @tr("Download it, then install it the same way as the first time.") : @tr("You have Folio {}.", Update.current);
+    action: Update.manual ? @tr("Open download page")
+        : !Update.ready ? @tr("Update…")
+        : Update.by-hand ? @tr("Install now") : @tr("Restart now");
+    dismiss-label: @tr("Not now");
+    act => { if Update.manual { Update.open-page(); } else if Update.ready { Update.install(); } else { Update.show(); } }
+    dismiss => { Update.hide-notice(); }
+}
+
+export component UpdateSettings inherits SettingCard {
+    in property <bool> narrow;
+    SettingRow {
+        first: true;
+        narrow: root.narrow;
+        title: @tr("Check for updates");
+        hint: @tr("Once a day. The server sees your IP address. Your data is not sent.");
+        Switch {
+            text: Update.automatic ? @tr("On") : @tr("Off");
+            accessible-label: @tr("Check for updates");
+            checked: Update.automatic;
+            toggled => { Update.pick-automatic(!Update.automatic); }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: Update.status == UpdateStatus.checking ? @tr("Checking…")
+            : Update.status == UpdateStatus.newest ? @tr("You have the newest version")
+            : Update.status == UpdateStatus.found ? (Update.ready ? @tr("Folio {} is ready to install", Update.version) : @tr("Folio {} is available", Update.version))
+            : Update.status == UpdateStatus.failed ? @tr("Could not check")
+            : @tr("Updates");
+        hint: Update.status == UpdateStatus.failed ? (Update.failure == 1 ? @tr("Check your internet connection or try again later.") : @tr("Get the newest version from the download page."))
+            : Update.checked != "" ? @tr("Folio {} · Last checked {}", Update.current, Update.checked)
+            : @tr("Folio {}", Update.current);
+        if Update.status == UpdateStatus.found: Button {
+            text: Update.manual ? @tr("Open download page")
+                : !Update.ready ? @tr("Update…")
+                : Update.by-hand ? @tr("Install now") : @tr("Restart now");
+            clicked => { if Update.manual { Update.open-page(); } else if Update.ready { Update.install(); } else { Update.show(); } }
+        }
+        if Update.status == UpdateStatus.failed && Update.failure != 1: Button { text: @tr("Open download page"); kind: secondary; clicked => { Update.open-page(); } }
+        if Update.status != UpdateStatus.found: Button {
+            text: Update.status == UpdateStatus.failed && Update.failure == 1 ? @tr("Try again") : @tr("Check now");
+            kind: secondary;
+            enabled: Update.status != UpdateStatus.checking;
+            clicked => { Update.check(); }
+        }
+    }
+}

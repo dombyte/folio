@@ -1,5 +1,7 @@
 import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll, LoadFailed } from "../../design/index.slint";
 import { Words } from "../shared/words.slint";
+import { Update } from "../update/state.slint";
+import { UpdateSettings } from "../update/views.slint";
 import { Gate } from "../gate/state.slint";
 import { Main, Page } from "../shell/state.slint";
 import { Overview } from "../overview/state.slint";
@@ -274,6 +276,7 @@ component About inherits VerticalLayout {
             Caption { text: @tr("Version {} · Local, offline by default.", Main.version); min-width: 0; }
         }
     }
+    if Update.offered: UpdateSettings { narrow: root.narrow; }
     SettingCard {
         SettingRow {
             first: true;

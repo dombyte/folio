@@ -1,0 +1,58 @@
+// New versions of Folio. Rust passes values and codes; the words are in the views.
+
+export enum UpdateDialog { none, confirm, downloading, installing, failed, other-window, ready }
+
+export enum UpdateStatus { unchecked, checking, newest, found, failed }
+
+export global Update {
+    // False where this build cannot look for updates: nothing about them is shown then.
+    in property <bool> offered;
+    // The one question after the first start.
+    in property <bool> asking;
+    in property <bool> automatic;
+    // The newer version; empty if none is known.
+    in property <string> version;
+    in property <string> current;
+    in property <bool> notice;
+    // Downloaded and checked, waiting for the user to say when.
+    in property <bool> ready;
+    // This copy cannot replace itself: the download page instead.
+    in property <bool> manual;
+    // macOS: the disk image opens and the user drags the app across.
+    in property <bool> by-hand;
+    // macOS: Folio tries to replace itself and shows a window to drag from if that fails.
+    in property <bool> may-drag;
+    // The last install did not take.
+    in property <bool> unfinished;
+    in property <UpdateStatus> status;
+    // When the last check succeeded; empty for never.
+    in property <string> checked;
+    in property <UpdateDialog> dialog;
+    in property <string> notes;
+    in property <float> fraction;
+    in property <string> received;
+    in property <string> total;
+    // Empty until measured.
+    in property <string> speed;
+    // Seconds left; -1 not known yet.
+    in property <int> remaining: -1;
+    // Nothing has arrived for a while.
+    in property <bool> stalled;
+    in property <string> file;
+    in property <string> server;
+    // 1 the connection, 2 the file failed the check, 3 it could not be saved, 4 the list is of a later format.
+    in property <int> failure;
+    in-out property <bool> show-notes: true;
+    in-out property <bool> show-details;
+
+    callback answer(bool);
+    callback pick-automatic(bool);
+    callback check();
+    callback show();
+    callback start();
+    callback close();
+    callback hide-notice();
+    callback open-page();
+    callback install();
+    callback close-unfinished();
+}

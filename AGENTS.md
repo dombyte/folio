@@ -12,7 +12,7 @@ contradict it and do not quietly extend it; when in doubt, stop and ask.
 | `crates/fs`    | `folio-fs`    | Atomic file writes, hex names and content hashes                                           | –                        |
 | `crates/storage`  | `folio-storage`  | All SQL (SQLite with `cksumvfs`), schema, blob store, versions with retention, integrity check, port impls | core, fs              |
 | `crates/importer` | `folio-importer` | CSV decoding by bank profile, rule engine (first match wins), duplicate candidates. No I/O | core, fs                 |
-| `crates/online`   | `folio-online`   | Downloads exchange rates, off unless the user turns it on: the only crate that goes online | core |
+| `crates/online`   | `folio-online`   | Downloads exchange rates and updates, each off unless the user turns it on: the only crate that goes online | core |
 | `crates/export`   | `folio-export`   | Plain ZIP export, app profile JSON, CSV. Formats only | core, fs              |
 | `crates/workflow` | `folio-workflow` | Actions and queries: everything the UI can do or read; owns every transaction boundary; serial job schedule (`jobs::JobRunner`)     | core, fs, storage, importer, export |
 | `crates/ui`       | `folio-ui`       | The compiled Slint UI: generated code only, plus the design rules and headless UI tests | –                        |
@@ -106,10 +106,21 @@ flowchart TD
 - The viewer's private temp folder is deleted when the workspace closes and on exit.
 - Folio works fully offline. Network access is only for optional features the user turns on, off by default. No
   telemetry, analytics or crash reports to third parties. Workspace data leaves the computer only when the user exports
-  it. The one online feature is the download of exchange rates (`folio-online`): it sends currency codes and
+  it. There are two online features, both in `folio-online`. The download of exchange rates sends currency codes and
   dates, never amounts; choice and address are preferences of the device, never part of a workspace, export or
   app profile; no error or log holds the address, which may hold a key. It runs on a thread of its own, not on
   the job worker, and only its result is stored through a job. `deny.toml` allows `ureq` for that crate only.
+- The update check is asked about once, then at most daily; "Check now" is the user's own request. It reads
+  `latest.json` and `latest.json.minisig` from one fixed HTTPS address (static files, no API; GitHub now) and sends
+  nothing about the user or their data. The list must carry a signature by one of the two keys built into the app (the
+  second is a spare whose private key is only kept offline); it names the version, the release notes and each file's
+  size and SHA-256. Only a newer version is offered, nothing is downloaded before the user asks, and a file that
+  does not match is deleted. Installing happens only when the user says so, after the
+  workspace is saved and closed; closing Folio installs nothing. The AppImage, the Windows
+  setup and the macOS app replace themselves (where it cannot, a disk image or a Finder window opens and the user
+  drags the app across); other packages only link to the download page. The Windows setup ends every Folio, so it
+  waits until no other runs. The code is Folio's own.
+  Release notes are written by hand in plain English and German.
 - A new dependency needs the maintainer's approval and a license that
   `deny.toml` allows; the approved ones are listed in the root `Cargo.toml` and the crate manifests.
   `zip` is limited to deflate. Font: Plus Jakarta Sans, vendored under `ui/assets/fonts`
@@ -230,9 +241,8 @@ database writes a version (reason `migration`) before migrating.
   earlier state of it keeps the old tables, and is only refused when a table, index, trigger or view is missing or new.
 - A released migration is never changed. At each release add its hash to the test `a_released_migration_never_changes`.
 - Every migration has a test that migrates a filled workspace of the release before it.
-- Old migrations may be merged into one starting schema at a major release. It keeps the number it leads to (numbers are
-  never reused), older workspaces are refused with a message naming the last version that reads them, and the release
-  notes say so.
+- Migrations are never merged or dropped: an update can jump over any number of releases, and the new version must
+  open every older workspace.
 
 ## Commands
 

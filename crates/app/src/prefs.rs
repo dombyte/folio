@@ -49,6 +49,13 @@ pub struct Prefs {
     pub rate_url: String,
     pub rate_dates: String,
     pub rate_values: String,
+    /// Looking for new versions: 0 not asked yet, 1 once a day, 2 no.
+    pub update_check: u8,
+    /// Seconds since 1970 of the last check that worked, and of the last try.
+    pub update_checked: u64,
+    pub update_tried: u64,
+    /// The version an install was started for; the next start says so if it is not running.
+    pub update_to: String,
 }
 
 pub fn now() -> u64 {

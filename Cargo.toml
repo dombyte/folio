@@ -22,6 +22,8 @@ folio-export = { path = "crates/export" }
 folio-importer = { path = "crates/importer" }
 folio-online = { path = "crates/online" }
 
+# Signature of an update's release list (folio-online).
+minisign-verify = "0.3.2"
 # Online, only through folio-online and only what the user turns on. No webpki-roots: its license is not on
 # the allow list; the certificates are the system's. `ring` instead of rustls's default aws-lc, which needs cmake.
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider"] }
