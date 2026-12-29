@@ -10,7 +10,7 @@ use super::german;
 use super::with_picked;
 use std::path::PathBuf;
 
-use folio_core::{Account, Attachment, Category, Currency, EntryDraft, EntryKind, Posting, Recurring, Split, TransferDraft};
+use folio_core::{Account, AccountKind, Attachment, Category, Currency, EntryDraft, EntryKind, Posting, Recurring, Split, TransferDraft};
 use folio_ui::{AmountHint, App, Detail, Editor, EditorFile, EditorPart, SplitHint, ToastKind};
 use folio_workflow as wf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
@@ -116,6 +116,17 @@ impl Draft {
         let targets = self.targets();
         let to = self.to.filter(|to| targets.iter().any(|a| a.id == *to)).or_else(|| targets.first().map(|a| a.id));
         self.to = to;
+    }
+
+    /// Makes this a transfer between `account` and the money to spend; `false` without any in its currency.
+    fn transfer(&mut self, account: Uuid, out: bool, preferred: Option<Uuid>) -> bool {
+        let currency = self.currency(account);
+        let money = |a: &&Account| spends(a.kind) && Some(a.currency) == currency;
+        let preferred = preferred.and_then(|id| self.accounts.iter().find(|a| a.id == id)).filter(money);
+        let Some(money) = preferred.or_else(|| self.accounts.iter().find(money)).map(|a| a.id) else { return false };
+        (self.account, self.to) = if out { (account, Some(money)) } else { (money, Some(account)) };
+        self.kind = TRANSFER;
+        true
     }
 
     /// The draft to save; `None` while something is missing.
@@ -313,7 +324,13 @@ fn draft(opened: Opened, due: Option<&(Recurring, Date)>, preferred: Option<Uuid
     used.extend(item.and_then(|r| r.category_id));
     let accounts: Vec<Account> = accounts.into_iter().filter(|a| !a.archived || used_accounts.contains(&a.id)).collect();
     let categories = rows::category_names(&categories).into_iter().filter(|(c, _)| !c.archived || used.contains(&c.id)).collect();
-    let first = preferred.filter(|id| accounts.iter().any(|a| a.id == *id)).or_else(|| accounts.first().map(|a| a.id))?;
+    // Only what is edited or already due may sit on an investment or asset without one being picked.
+    let kept = entry.is_some() || item.is_some();
+    let other = || accounts.iter().find(|a| kept || !a.kind.is_valued());
+    let fallback = || accounts.iter().find(|a| spends(a.kind)).or_else(other).map(|a| a.id);
+    // The last one used or filtered for may be valued: money paid out of it would go unnoticed.
+    let usable = |id: &Uuid| accounts.iter().any(|a| a.id == *id && (entry.is_some() || !a.kind.is_valued()));
+    let first = preferred.filter(usable).or_else(fallback)?;
     let today = dates::today();
     let mut draft = Draft {
         editing: None,
@@ -369,6 +386,16 @@ fn draft(opened: Opened, due: Option<&(Recurring, Date)>, preferred: Option<Uuid
     Some(draft)
 }
 
+/// Money that payments are made from.
+pub(super) fn spends(kind: AccountKind) -> bool {
+    !kind.is_valued() && kind != AccountKind::Loan
+}
+
+/// Opens the dialog for a transfer into `account`, or with `out` out of it.
+pub(super) fn move_money(shared: &Shared, app: &App, account: Uuid, out: bool) {
+    open(shared, app, None, Some(Seed::Move(account, out)));
+}
+
 /// Opens the dialog to record the due date `date` of `item`.
 pub(super) fn record(shared: &Shared, app: &App, item: Recurring, date: Date) {
     open(shared, app, None, Some(Seed::Due(item, date)));
@@ -383,6 +410,8 @@ pub(super) fn new_on(shared: &Shared, app: &App, day: Date) {
 enum Seed {
     Due(Recurring, Date),
     Day(Date),
+    /// A transfer into the account, or with `true` out of it.
+    Move(Uuid, bool),
 }
 
 /// Opens the dialog, empty, filled with the transaction `edit`, or started from `seed`.
@@ -415,10 +444,11 @@ fn open(shared: &Shared, app: &App, edit: Option<Uuid>, seed: Option<Seed>) {
                 let amount = format::amount_input(e.amount_cents, german);
                 (amount, e.counterparty.clone().unwrap_or_default(), e.description.clone())
             });
-            let (due, day) = match seed {
-                Some(Seed::Due(item, date)) => (Some((item, date)), None),
-                Some(Seed::Day(day)) => (None, Some(day)),
-                None => (None, None),
+            let (due, day, moved) = match seed {
+                Some(Seed::Due(item, date)) => (Some((item, date)), None, None),
+                Some(Seed::Day(day)) => (None, Some(day), None),
+                Some(Seed::Move(account, out)) => (None, None, Some((account, out))),
+                None => (None, None, None),
             };
             // A due date fills the dialog as its item says.
             let (amount, payee, description) = due.as_ref().map_or((amount, payee, description), |(r, date)| {
@@ -427,8 +457,14 @@ fn open(shared: &Shared, app: &App, edit: Option<Uuid>, seed: Option<Seed>) {
                 (amount, suggested.counterparty.unwrap_or_default(), suggested.description)
             });
             let Some(mut draft) = draft(opened, due.as_ref(), preferred, german) else {
-                return toast(app, ToastKind::NoAccount, 0, false, "");
+                return super::accounts::add_first(shared, app, true);
             };
+            // The dialog offers this only where there is money of the currency; it may be gone meanwhile.
+            if let Some((account, out)) = moved
+                && !draft.transfer(account, out, preferred)
+            {
+                return;
+            }
             if let Some(day) = day {
                 (draft.date, draft.month) = (day, day);
             }
@@ -612,7 +648,14 @@ pub fn wire(shared: &Shared, app: &App) {
             return;
         }
         // Typed input is only thrown away on a yes.
-        if lock(s).editor.as_ref().is_some_and(|d| d.start != Some(d.form(&ui))) {
+        let changed = |d: &Draft| {
+            let mut now = d.form(&ui);
+            if let (None, Some(start)) = (d.editing, &d.start) {
+                now.kind = start.kind;
+            }
+            d.start != Some(now)
+        };
+        if lock(s).editor.as_ref().is_some_and(changed) {
             ui.set_discarding(true);
         } else {
             close(s, &app);
@@ -707,6 +750,34 @@ mod tests {
         assert_eq!(of("80", &["52", "28,00"]), Parts::Complete);
         // Beyond what `f32` holds exactly.
         assert_eq!(of("200000,01", &["200000", "0,01"]), Parts::Complete);
+    }
+
+    #[test]
+    fn a_new_transaction_starts_on_money_to_spend() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = wf::create_workspace(&dir.path().join("v")).unwrap();
+        let day = dates::today();
+        wf::create_valued_account(&mut v, "Auto", AccountKind::Asset, Currency::EUR, 100, day, None).unwrap();
+        wf::create_account(&mut v, "Bank loan", AccountKind::Loan, Currency::EUR, -100, None).unwrap();
+        let giro = wf::create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        assert_eq!(draft(read(&mut v, None).unwrap(), None, None, false).unwrap().account, giro);
+        // Nor on the asset that was used or filtered for last.
+        let car = wf::accounts(&mut v).unwrap().iter().find(|a| a.name == "Auto").unwrap().id;
+        assert_eq!(draft(read(&mut v, None).unwrap(), None, Some(car), false).unwrap().account, giro);
+    }
+
+    #[test]
+    fn paying_in_and_taking_out_go_opposite_ways() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = wf::create_workspace(&dir.path().join("v")).unwrap();
+        let day = dates::today();
+        let car = wf::create_valued_account(&mut v, "Car", AccountKind::Asset, Currency::EUR, 100, day, None).unwrap();
+        let giro = wf::create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+        for (out, from, to) in [(false, giro, car), (true, car, giro)] {
+            let mut d = draft(read(&mut v, None).unwrap(), None, None, false).unwrap();
+            assert!(d.transfer(car, out, None));
+            assert_eq!((d.kind, d.account, d.to), (TRANSFER, from, Some(to)));
+        }
     }
 
     #[test]

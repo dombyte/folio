@@ -23,9 +23,9 @@ component Day inherits Labelled {
 }
 
 export component ContractForm inherits FormDialog {
-    title: Contracts.editing ? @tr("Edit recurring item") : @tr("New recurring item");
+    title: Contracts.editing ? @tr("Edit regular payment") : @tr("New regular payment");
     across: Theme.goal-dialog;
-    save-text: Contracts.editing ? @tr("Save") : @tr("Create item");
+    save-text: Contracts.editing ? @tr("Save") : @tr("Add payment");
     save-enabled: Contracts.valid && !Contracts.saving;
     dismissed => { Contracts.cancel(); }
     save => { Contracts.save(); }
@@ -124,7 +124,7 @@ export component ContractForm inherits FormDialog {
 
 export component ContractQuestion inherits ConfirmDialog {
     title: @tr("Delete “{}”?", Contracts.target-name);
-    text: @tr("The item and its contract terms are deleted. Recorded transactions stay.") + " " + @tr("This cannot be undone.");
+    text: @tr("The payment and its contract terms are deleted. Recorded transactions stay.") + " " + @tr("This cannot be undone.");
     confirm-text: @tr("Delete");
     confirm-enabled: !Contracts.saving;
     danger: true;

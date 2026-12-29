@@ -198,7 +198,8 @@ fn worth_of(tx: &mut impl Ledger, account: Account, all: &[Valuation], today: Da
 const MAIN_CURRENCY: &str = "main_currency";
 /// Older than this, in days, a rate and a value are named with their date.
 const OLD_RATE: i64 = 7;
-const OLD_VALUE: i64 = 90;
+/// An investment or asset whose last value is older than this, in days, is due for a new one.
+pub const OLD_VALUE: i64 = 90;
 
 /// Net worth over some days, and what to know about it.
 #[derive(Debug, Clone, PartialEq, Eq)]

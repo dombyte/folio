@@ -294,11 +294,11 @@ pub use overview::{overview_cards, set_overview_cards};
 pub use profile::{OWN_CARDS, Parts, export_app_profile, import_app_profile, read_app_profile, write_app_profile};
 pub use recurring::{
     Hints, Ticked, contract_reminders, delete_recurring, due_draft, recurring, reserve_accounts, save_recurring, set_reserve_account,
-    subscription_hints, ticked_off,
+    subscription_hints, ticked_off, today,
 };
 pub use undo::{Command, budgets, uncancel_command};
 pub use worth::{
-    FirstValue, NetWorth, Worth, account_values, create_valued_account, edit_valued_account, main_currency, net_worth, rates,
+    FirstValue, NetWorth, OLD_VALUE, Worth, account_values, create_valued_account, edit_valued_account, main_currency, net_worth, rates,
     save_downloaded_rates, set_main_currency, valuations, wanted_rates,
 };
 

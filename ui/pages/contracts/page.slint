@@ -145,9 +145,9 @@ export component ContractsPage inherits VerticalLayout {
     if Contracts.state == ContractsState.ready && root.empty: RowList {
         EmptyState {
             icon: Icons.repeat;
-            title: @tr("No recurring items yet.");
+            title: @tr("No regular payments yet.");
             text: @tr("Add rent, subscriptions or your salary.");
-            Button { icon: Icons.plus; text: @tr("New recurring item"); clicked => { Contracts.add(); } }
+            Button { icon: Icons.plus; text: @tr("New regular payment"); clicked => { Contracts.add(); } }
         }
     }
     if Contracts.state == ContractsState.ready && !root.empty: VerticalLayout {
@@ -171,7 +171,7 @@ export component ContractsPage inherits VerticalLayout {
             VerticalLayout {
                 spacing: Theme.space-xs;
                 Title { text: @tr("Detected regular payments"); font-size: Theme.text-brand; min-width: 0; }
-                Caption { text: @tr("Regular payments with no item here yet. Add one to plan for it, or dismiss the hint."); wrap: word-wrap; min-width: 0; }
+                Caption { text: @tr("Not planned here yet. Add one to plan for it, or dismiss the hint."); wrap: word-wrap; min-width: 0; }
                 for hint in Contracts.hints: ActionLine {
                     narrow: root.narrow;
                     icon: Icons.repeat;
@@ -212,7 +212,7 @@ export component ContractsPage inherits VerticalLayout {
             }
         }
         for reserve in Contracts.reserves: Pot { reserve: reserve; narrow: root.narrow; }
-        if Contracts.item-count > 0: Eyebrow { name: @tr("All items"); }
+        if Contracts.item-count > 0: Eyebrow { name: @tr("All payments"); }
         // On its own the width limit would narrow the whole page.
         if Contracts.item-count > 0: Rectangle {
             height: filter.height;
@@ -226,7 +226,7 @@ export component ContractsPage inherits VerticalLayout {
             }
         }
         if Contracts.item-count > 0: RowList {
-            if Contracts.items.length == 0: Body { text: @tr("No items match this filter."); color: Theme.mut; horizontal-alignment: center; height: Theme.row; vertical-alignment: center; }
+            if Contracts.items.length == 0: Body { text: @tr("No payments match this filter."); color: Theme.mut; horizontal-alignment: center; height: Theme.row; vertical-alignment: center; }
             for item in Contracts.items: Row { item: item; }
         }
         if Contracts.handled.length > 0: Card {

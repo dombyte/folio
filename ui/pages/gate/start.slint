@@ -1,11 +1,10 @@
-import { Theme, Icons, Body, Caption, Button, ActionRow, GateCard, GateHead, LinkButton, MenuButton } from "../../design/index.slint";
+import { Theme, Icons, Body, Caption, Button, ActionRow, GateCard, GateHead, MenuButton } from "../../design/index.slint";
 import { Gate, Screen } from "state.slint";
 import { Problem } from "shared.slint";
 
 /// Recent workspaces and the ways to a new one.
 export component StartPage inherits GateCard {
     property <bool> first: Gate.recent.length == 0;
-    property <bool> more;
 
     GateHead {
         icon: Icons.workspace;
@@ -49,12 +48,7 @@ export component StartPage inherits GateCard {
         enabled: !Gate.busy;
         clicked => { Gate.go(Screen.create); }
     }
-    HorizontalLayout {
-        alignment: start;
-        LinkButton { text: root.more ? @tr("Fewer options") : @tr("More options"); clicked => { root.more = !root.more; } }
-    }
-    if root.more: Caption { text: @tr("Already have data?"); }
-    if root.more: ActionRow {
+    ActionRow {
         icon: Icons.download;
         title: @tr("Import a workspace");
         text: @tr("From a ZIP export or a backup folder");

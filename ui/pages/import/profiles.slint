@@ -146,7 +146,7 @@ component Columns inherits Panel {
         Need { done: Importer.has-date; required: true; name: @tr("Date"); }
         Need { done: Importer.has-amount; required: true; name: @tr("Amount"); }
         Need { done: Importer.has-description; required: true; name: @tr("Description"); }
-        if !root.narrow: Need { done: Importer.has-counterparty; name: @tr("csv" => "Counterparty"); }
+        if !root.narrow: Need { done: Importer.has-counterparty; name: @tr("Payee"); }
         if !root.narrow: Need { done: Importer.has-reference; name: @tr("Bank reference"); }
         if !root.narrow: Need { done: Importer.has-balance; name: @tr("column" => "Balance"); }
     }
@@ -346,6 +346,18 @@ component Example inherits Panel {
     }
 }
 
+/// Cancel, save and delete, below the form so they never scroll away.
+export component ProfileEditorActions inherits HorizontalLayout {
+    in property <bool> narrow;
+    property <bool> profile: Importer.editor == ProfileEditor.profile;
+    alignment: end;
+    spacing: Theme.space-s;
+    if root.profile && Importer.exists: Button { icon: Icons.trash; text: root.narrow ? "" : @tr("Delete"); label: @tr("Delete"); kind: danger; clicked => { Importer.ask-delete(-1); } }
+    if root.profile && Importer.exists: Rectangle { horizontal-stretch: 1; }
+    Button { text: @tr("Cancel"); kind: secondary; clicked => { Importer.close-editor(); } }
+    Button { text: @tr("Save"); enabled: !Importer.saving && (!root.profile || Importer.ready); clicked => { Importer.save-editor(); } }
+}
+
 export component ProfileEditorPage inherits VerticalLayout {
     in property <bool> narrow;
     property <bool> profile: Importer.editor == ProfileEditor.profile;
@@ -358,14 +370,6 @@ export component ProfileEditorPage inherits VerticalLayout {
         text: !root.profile ? @tr("Global rules") : Importer.exists ? @tr("Edit bank profile") : @tr("New bank profile");
         wrap: word-wrap;
         min-width: 0;
-    }
-    HorizontalLayout {
-        alignment: end;
-        spacing: Theme.space-s;
-        if root.profile && Importer.exists: Button { icon: Icons.trash; text: root.narrow ? "" : @tr("Delete"); label: @tr("Delete"); kind: danger; clicked => { Importer.ask-delete(-1); } }
-        if root.profile && Importer.exists: Rectangle { horizontal-stretch: 1; }
-        Button { text: @tr("Cancel"); kind: secondary; clicked => { Importer.close-editor(); } }
-        Button { text: @tr("Save"); enabled: !Importer.saving && (!root.profile || Importer.ready); clicked => { Importer.save-editor(); } }
     }
     Example { profile: root.profile; }
     if root.profile: FileFormat { narrow: root.narrow; }

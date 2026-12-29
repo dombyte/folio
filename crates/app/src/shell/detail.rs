@@ -21,6 +21,7 @@ use super::dates;
 use super::with_picked;
 use super::{Shared, State, back, lock, main_window, open_private, transactions};
 use super::{failure, raw};
+use crate::format;
 
 /// What the open workspace remembers about picking and acting; dropped on close.
 #[derive(Default)]
@@ -125,10 +126,9 @@ pub(super) fn failed(app: &App, error: &wf::Error) {
 }
 
 /// The day a UUIDv7 was made.
-// shortcut: the UTC day, like every default date.
 fn made_on(id: Uuid) -> DateParts {
     let secs = id.get_timestamp().and_then(|t| i64::try_from(t.to_unix().0).ok());
-    secs.and_then(|s| OffsetDateTime::from_unix_timestamp(s).ok()).map(|t| dates::parts(t.date())).unwrap_or_default()
+    secs.and_then(|s| OffsetDateTime::from_unix_timestamp(s).ok()).map(|t| dates::parts(format::local(t).date())).unwrap_or_default()
 }
 
 /// In groups of four, as banks print it.

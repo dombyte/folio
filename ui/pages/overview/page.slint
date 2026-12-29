@@ -25,10 +25,9 @@ export component OverviewActions inherits HorizontalLayout {
     if !Overview.customizing: PeriodPicker { }
     if root.narrow && Overview.customizing: Rectangle { horizontal-stretch: 1; }
     if !Overview.customizing: Button {
-        width: Theme.control;
         icon: Icons.edit;
+        text: root.narrow ? "" : @tr("Customize");
         label: @tr("Customize overview");
-        hint: @tr("Customize overview");
         kind: secondary;
         clicked => {
             Overview.customizing = true;

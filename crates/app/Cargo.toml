@@ -21,7 +21,8 @@ serde_json.workspace = true
 slint.workspace = true
 # Private folder for the PDFs opened to print.
 tempfile.workspace = true
-time.workspace = true
+# The offset of the local time zone, for "today" and shown timestamps; storage stays UTC.
+time = { workspace = true, features = ["local-offset"] }
 uuid.workspace = true
 
 [build-dependencies]

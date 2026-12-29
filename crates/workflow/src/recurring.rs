@@ -9,7 +9,7 @@ use folio_core::ports::{Ledger, RecurringRepository, SettingRepository, UnitOfWo
 use folio_core::recurring::{ContractStatus, contract_status};
 use folio_core::subscription::Candidate;
 use folio_core::{Currency, DomainError, Entry, EntryDraft, EntryKind, Recurring};
-use time::{Date, OffsetDateTime};
+use time::{Date, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
 use crate::entry::{account_of, category_of, checked_entry, delete_all};
@@ -213,6 +213,12 @@ pub fn due_draft(r: &Recurring, date: Date) -> EntryDraft {
     }
 }
 
+/// Today on this computer's calendar; UTC where the system does not say.
+pub fn today() -> Date {
+    let now = OffsetDateTime::now_utc();
+    UtcOffset::local_offset_at(now).map_or(now, |offset| now.to_offset(offset)).date()
+}
+
 /// Settles the due date `due` of an item, which goes in order: with a `draft` (as suggested by
 /// [`due_draft`], possibly changed) records it and returns its id; without, only ticks the date off
 /// because it was recorded already (by import). Also returns how far the item was settled before.
@@ -232,7 +238,7 @@ pub(crate) fn settle(tx: &mut impl Ledger, id: Uuid, due: Date, draft: Option<En
     let before = r.settled_until.replace(due);
     tx.save_recurring(&r)?;
     let mut all = ticks(tx)?;
-    all.push(Ticked { id, due, before, on: OffsetDateTime::now_utc().date(), entry });
+    all.push(Ticked { id, due, before, on: today(), entry });
     save_ticks(tx, &all)?;
     Ok((entry, before))
 }

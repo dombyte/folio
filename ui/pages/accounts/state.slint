@@ -4,17 +4,19 @@ import { Month, LinePlot } from "../../design/index.slint";
 
 export enum AccountsState { loading, ready, failed }
 
-export enum AccountDialog { none, form, archive, delete, values }
+export enum AccountDialog { none, form, archive, delete, values, update }
 
-// One value entered by hand. `key`: its day; `first`: the oldest one.
-export struct ValueRow { key: int, date: string, value: string, first: bool }
+// A line of an investment's history. `moved`: 0 a value entered by hand, 1 money paid in, 2 taken out, `other` the
+// account on the other side, empty without. `key`: a value's day; `first`: the oldest value.
+export struct ValueRow { key: int, date: string, value: string, first: bool, moved: int, other: string }
 
 // `kind`: 0 checking, 1 credit card, 2 savings, 3 cash, 4 investment, 5 asset, 6 loan. `tail`: the last digits
 // of its number. `balance`: what it is worth. `valued-on` and `rate`: the day of the value and an asset's yearly
-// change, empty without. `note`: 0 none, 1 a gain, 2 a loss, 3 `figure` in the main currency, 4 an estimate, 5 no value yet.
+// change, empty without. `note`: 0 none, 1 a gain, 2 a loss, 3 `figure` in the main currency, 4 an estimate,
+// 5 no value yet, 6 a value `months` old.
 export struct AccountRow {
     id: string, name: string, kind: int, currency: string, tail: string, balance: string, negative: bool,
-    valued-on: string, rate: string, note: int, figure: string,
+    valued-on: string, rate: string, note: int, figure: string, months: int,
 }
 
 // Accounts in another currency, counted with its rate of `date`.
@@ -25,19 +27,28 @@ export global Accounts {
     in property <string> error;
     // Totals in the main currency; `missing` lists currencies left out for want of a rate.
     in property <string> main-currency;
-    in property <string> assets;
+    // Money accounts: what is in them, what is owed and the two together.
+    in property <string> in-accounts;
     in property <string> debts;
-    in property <string> net-worth;
+    in property <string> balance;
+    // Investments and assets: what they are worth, what was paid into them and the difference.
+    in property <string> worth-now;
+    in property <string> paid-total;
+    in property <string> change-total;
+    in property <int> change-tone;
     in property <bool> in-debt;
     in property <bool> below-zero;
     in property <[Converted]> converted;
     in property <[string]> missing;
+    in property <[Converted]> converted-assets;
+    in property <[string]> missing-assets;
     in property <[AccountRow]> cards;
     in property <[AccountRow]> savings;
     in property <[AccountRow]> investments;
     in property <[AccountRow]> assets-held;
     in property <[AccountRow]> loans;
     in property <[AccountRow]> archived;
+    in property <[AccountRow]> archived-assets;
     in-out property <bool> archive-open;
 
     in-out property <AccountDialog> dialog;
@@ -74,10 +85,29 @@ export global Accounts {
     in property <int> gain-tone;
     in property <string> yearly;
     in property <bool> estimated;
-    // A value of the history is being changed.
+    // Where the popover for a new value opens, the day of the last one and what the typed one changes.
+    in-out property <length> anchor-x;
+    in-out property <length> anchor-y;
+    in property <string> since;
+    // The typed value replaces the first one, and what was paid in with it.
+    in property <bool> corrects;
+    in property <string> difference;
+    in property <int> difference-tone;
+    in property <bool> against-estimate;
+    // A value of the history is being changed, or a new one typed.
     in property <bool> changing;
+    in-out property <bool> entering;
+    // Two values make a line.
+    in property <bool> charted;
+    // Paying in and out: offered for an asset in use with money of its currency, else `lacking` names that currency.
+    in property <bool> movable;
+    in property <string> lacking;
 
     callback show-values(string);
+    callback update-value(string);
+    // From the value dialog: a transfer into the account, or out of it.
+    callback move-money(bool);
+    callback list-money();
     callback typed-value();
     callback add-value();
     callback edit-value(int);

@@ -258,6 +258,21 @@ component Swatch inherits Rectangle {
 /// A colour out of a few.
 export component Swatches inherits Rectangle {
     in property <[color]> colours;
+    // The design's category colours in their order; one past them came from elsewhere.
+    property <[string]> names: [
+        @tr("Blue"),
+        @tr("Green"),
+        @tr("Ochre"),
+        @tr("Purple"),
+        @tr("Orange"),
+        @tr("Grey"),
+        @tr("Teal"),
+        @tr("Pink"),
+        @tr("Olive"),
+        @tr("Indigo"),
+        @tr("Crimson"),
+        @tr("Brown"),
+    ];
     in property <int> current;
     callback picked(int);
     property <length> step: Theme.swatch + Theme.space-xs;
@@ -271,7 +286,7 @@ export component Swatches inherits Rectangle {
         x: mod(index, root.across) * root.step;
         y: floor(index / root.across) * root.step;
         colour: colour;
-        label: @tr("Colour {}", index + 1);
+        label: index < root.names.length ? root.names[index] : @tr("Other colour");
         on: index == root.current;
         clicked => { root.picked(index); }
     }
@@ -319,7 +334,7 @@ export component IconChoice inherits Rectangle {
         x: mod(index + 1, root.across) * root.step;
         y: floor((index + 1) / root.across) * root.step;
         icon: icon;
-        label: @tr("Icon {}", index + 1);
+        label: CategoryIcons.names[index];
         on: root.current == index + 1;
         clicked => { root.picked(index + 1); }
     }

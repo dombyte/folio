@@ -257,7 +257,7 @@ component Roles inherits MenuButton {
     property <string> date: column.date ? @tr("Date") + " " : "";
     property <string> amount: column.amount ? @tr("Amount") + " " : "";
     property <string> description: column.description ? @tr("Description") + " " : "";
-    property <string> counterparty: column.counterparty ? @tr("csv" => "Counterparty") + " " : "";
+    property <string> counterparty: column.counterparty ? @tr("Payee") + " " : "";
     property <string> reference: column.reference ? @tr("Bank reference") + " " : "";
     property <string> balance: column.balance ? @tr("column" => "Balance") + " " : "";
     property <string> iban: column.iban ? @tr("IBAN") + " " : "";
@@ -270,7 +270,7 @@ component Roles inherits MenuButton {
     text-limit: Theme.sample-column - Theme.control - 2 * Theme.space-m;
     text: self.set ? self.all : @tr("Ignore");
     label: @tr("What column {} holds", column.number);
-    fixed: [@tr("Date"), @tr("Amount"), @tr("Description (several allowed)"), @tr("csv" => "Counterparty"), @tr("Bank reference"), @tr("column" => "Balance"), @tr("IBAN"), @tr("Bank category"), @tr("Ignore this column")];
+    fixed: [@tr("Date"), @tr("Amount"), @tr("Description (several allowed)"), @tr("Payee"), @tr("Bank reference"), @tr("column" => "Balance"), @tr("IBAN"), @tr("Bank category"), @tr("Ignore this column")];
     current: column.date ? 0 : column.amount ? 1 : column.description ? 2 : column.counterparty ? 3 : column.reference ? 4 : column.balance ? 5 : column.iban ? 6 : column.bank-category ? 7 : self.set ? -1 : 8;
 }
 

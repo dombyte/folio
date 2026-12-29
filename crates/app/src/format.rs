@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicU8, Ordering};
 
 use folio_core::Currency;
-use time::{Date, OffsetDateTime};
+use time::{Date, OffsetDateTime, UtcOffset};
 
 /// A count with thousands grouped: "412.000" in German, "412,000" in English.
 pub fn count(n: usize, german: bool) -> String {
@@ -151,16 +151,21 @@ pub fn date(d: Date) -> String {
     date_in(d, DATE_STYLE.load(Ordering::Relaxed))
 }
 
-/// The date of a stored RFC 3339 timestamp; empty if it is not one.
+/// The day of a stored RFC 3339 timestamp on this computer's calendar; empty if it is not one.
 pub fn date_of(timestamp: &str) -> String {
-    let day = time::macros::format_description!("[year]-[month]-[day]");
-    timestamp.get(..10).and_then(|d| Date::parse(d, day).ok()).map(date).unwrap_or_default()
+    let at = OffsetDateTime::parse(timestamp, &time::format_description::well_known::Rfc3339);
+    at.map(|at| date(local(at).date())).unwrap_or_default()
 }
 
-/// shortcut: shown in UTC and saying so; local time needs a way to read the offset safely.
+/// `at` on this computer's clock; UTC where the system does not say.
+pub fn local(at: OffsetDateTime) -> OffsetDateTime {
+    UtcOffset::local_offset_at(at).map_or(at, |offset| at.to_offset(offset))
+}
+
+/// A timestamp as this computer's clock showed it.
 pub fn date_time(at: std::time::SystemTime) -> String {
-    let t = OffsetDateTime::from(at);
-    format!("{}, {:02}:{:02} UTC", date(t.date()), t.hour(), t.minute())
+    let t = local(OffsetDateTime::from(at));
+    format!("{}, {:02}:{:02}", date(t.date()), t.hour(), t.minute())
 }
 
 #[cfg(test)]
@@ -240,8 +245,9 @@ mod tests {
         assert_eq!(count(999, false), "999");
         assert_eq!(count(2000, true), "2.000");
         assert_eq!(count(1_234_567, false), "1,234,567");
-        assert_eq!(date_of("2026-12-03T10:15:00Z"), "03.12.2026");
+        assert_eq!(date_of("2026-12-03T12:00:00Z"), date(local(time::macros::datetime!(2026-12-03 12:00 UTC)).date()));
         assert_eq!(date_of("junk"), "");
-        assert_eq!(date_time(std::time::UNIX_EPOCH), "01.01.1970, 00:00 UTC");
+        let t = local(time::OffsetDateTime::UNIX_EPOCH);
+        assert_eq!(date_time(std::time::UNIX_EPOCH), format!("{}, {:02}:{:02}", date(t.date()), t.hour(), t.minute()));
     }
 }

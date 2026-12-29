@@ -13,7 +13,7 @@ Folio operates on Linux, macOS and Windows. The user interface is in English and
 3. [Make a workspace](#3-make-a-workspace)
 4. [Open and close a workspace](#4-open-and-close-a-workspace)
 5. [The main window](#5-the-main-window)
-6. [Wealth](#6-wealth)
+6. [Accounts and assets](#6-accounts-and-assets)
 7. [Categories](#7-categories)
 8. [Transactions](#8-transactions)
 9. [Import a bank statement](#9-import-a-bank-statement)
@@ -146,39 +146,38 @@ also closes the workspace.
 
 The navigation bar on the left side opens the pages:
 
-- **Overview**, **Transactions** and **Reports**
-- **Planning**: **Calendar**, **Budgets**, **Goals** and **Bills & subscriptions**
-- **Manage**: **Wealth** and **Categories**
-- **Settings**.
+- **Overview**, **Transactions**, **Import** and **Reports**
+- **Money**: **Accounts**, **Assets** and **Categories**
+- **Planning**: **Calendar**, **Budgets**, **Goals** and **Regular payments**
+- **Settings** and **Close workspace**.
 
 To add a transaction from all pages, click **New transaction** at the top of the navigation bar.
 
 To close a dialog and discard the changes, click **Cancel** or **X**, or push `Esc`.
 
-## 6. Wealth
+## 6. Accounts and assets
 
-The page **Wealth** shows what you own and owe: bank accounts, cards, savings and cash,
-investments, property and valuables, and loans. Each has one currency. The **Net worth** adds them
-up in the **Main currency**. A different currency counts only when the workspace has an exchange rate
+The page **Accounts** shows the money you spend from and owe: bank accounts, cards, savings, cash
+and loans. The page **Assets** shows what changes in value: investments, property and valuables.
+Each has one currency. The totals are in the **Main currency**. A different currency counts only when the workspace has an exchange rate
 for it. Archived accounts do not count. To select the main currency, go to **Settings**, then
 **Currencies and rates**.
 
 ### 6.1 Add an account, investment, asset or loan
 
-1. Go to **Wealth**.
-2. Click **Add**.
-3. Select the **Type**: **Checking**, **Credit card**, **Savings**, **Cash**, **Investment**,
-   **Asset** or **Loan**.
-4. Type a **Name**.
-5. Select the **Currency**.
-6. Type the amount:
+1. Go to **Accounts** and click **Add account**, or go to **Assets** and click **Add asset**.
+2. Select the **Type**. On **Accounts**: **Checking**, **Credit card**, **Savings**, **Cash** or
+   **Loan**. On **Assets**: **Investment** or **Asset**. When you edit one, you can select any type.
+3. Type a **Name**.
+4. Select the **Currency**.
+5. Type the amount:
    - For an account, the **Opening balance**. For a debt, type a minus sign before the amount.
    - For an investment or an asset, the **Value**, and select the date of this value (**Value on**).
    - For a loan, the **Amount owed**, without a minus sign.
-7. Optional: for an asset, type the **Change in value per year**, for example `-15` for a car.
+6. Optional: for an asset, type the **Change in value per year**, for example `-15` for a car.
    Folio then estimates the value.
-8. Optional: type the **IBAN or account number** as your bank export shows it.
-9. Click **Add**.
+7. Optional: type the **IBAN or account number** as your bank export shows it.
+8. Click **Add**.
 
 **CAUTION:** Make sure that the currency is correct. You cannot change the currency after you make
 the account.
@@ -189,8 +188,11 @@ automatically. Payments to this account become transfers.
 **NOTE:** To put money into an investment or to repay a loan, add a transfer. It does not count as
 an expense.
 
-**Value over time:** click an investment or an asset to see what it was worth and to add a value.
-You can change or delete each value.
+**New value:** on the page **Assets**, click **Update value**, type the value and click
+**Save value**. Folio shows a note when a value is more than 90 days old.
+
+**Value over time:** click an investment or an asset to see its history. There you can also change
+or delete a value, and click **Pay in** or **Take out** to add a transfer.
 
 **Exchange rates:** see 6.3.
 
@@ -540,20 +542,20 @@ The suggested amount is the median of the 6 full months before the month that th
 
 When the goal has a target date, Folio shows the monthly sum that is necessary.
 
-### 11.4 Bills & subscriptions
+### 11.4 Regular payments
 
-A recurring item is a payment or an income that occurs at a regular interval, for example rent or
+A regular payment is a payment or an income that occurs at a regular interval, for example rent or
 a salary.
 
-1. Go to **Bills & subscriptions**.
-2. Click **New recurring item**.
+1. Go to **Regular payments**.
+2. Click **New regular payment**.
 3. Type the **Name**, select **Expense** or **Income**, type the **Amount** and select the
    **Account**.
 4. Select the **Interval** and the **First due date**.
 5. Optional: set the **Last due date**.
-6. If the item is a contract, select **It's a contract with a minimum term and notice period**.
+6. If it is a contract, select **It's a contract with a minimum term and notice period**.
    Then set **Minimum term ends**, **Notice period**, **Renews for** and **Remind me**.
-7. Click **Create item**.
+7. Click **Add payment**.
 
 Folio does not record due payments automatically. When a payment is due, do one of these steps:
 
@@ -562,7 +564,7 @@ Folio does not record due payments automatically. When a payment is due, do one 
 
 Before a notice deadline, Folio shows a message.
 
-The card **Detected regular payments** shows regular payments that have no recurring item. For
+The card **Detected regular payments** shows regular payments that are not planned yet. For
 a payment, click **Add** or **Dismiss**.
 
 ## 12. Undo, redo and keyboard shortcuts
@@ -671,7 +673,7 @@ spreadsheets and the folder `attachments/`.
 
 You can make a new workspace from a `.zip` export or a backup folder. The source does not change.
 
-1. On the start screen, click **More options** and then **Import a workspace**.
+1. On the start screen, click **Import a workspace**.
 2. Click **Choose a file** and select the `.zip` file, or click **Choose a backup folder** and
    select the folder of the workspace in your second location.
 3. Type a name and select the folder that will contain the new workspace.

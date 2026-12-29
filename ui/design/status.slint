@@ -132,6 +132,8 @@ export component Spinner inherits Rectangle {
 export component StatusChip inherits Rectangle {
     in property <string> text;
     in property <bool> busy;
+    // The mark alone, where the text would push a title out.
+    in property <bool> compact;
     height: Theme.chip;
     border-radius: self.height / 2;
     background: root.busy ? Theme.track : Theme.card.mix(Theme.pos, 0.86);
@@ -149,7 +151,7 @@ export component StatusChip inherits Rectangle {
             alignment: center;
             Icon { source: Icons.check; colorize: Theme.pos; width: Theme.icon-chip; height: self.width; }
         }
-        Caption { text: root.text; color: root.busy ? Theme.mut : Theme.pos; font-weight: Theme.medium; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+        if !root.compact: Caption { text: root.text; color: root.busy ? Theme.mut : Theme.pos; font-weight: Theme.medium; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
     }
 }
 

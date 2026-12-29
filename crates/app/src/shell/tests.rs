@@ -69,7 +69,7 @@ fn workspace_with_contract(dir: &Path) -> PathBuf {
     let path = dir.join("Vertrag");
     let mut workspace = wf::create_workspace(&path).unwrap();
     let account = wf::create_account(&mut workspace, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
-    let today = time::OffsetDateTime::now_utc().date();
+    let today = dates::today();
     let gym = Recurring {
         payee: None,
         note: String::new(),
@@ -117,9 +117,9 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     assert_eq!(lock(&shell.0).prefs.sidebar, 2);
     press(app, "Expand sidebar");
     app.window().set_size(slint::LogicalSize::new(600., 900.));
-    assert!(!shows(app, "Wealth"), "a narrow window hides the sidebar");
+    assert!(!shows(app, "Accounts"), "a narrow window hides the sidebar");
     press(app, "Menu");
-    press(app, "Wealth");
+    press(app, "Accounts");
     assert!(main.get_page() == Page::Accounts && !main.get_drawer());
     // Tall enough for every card: what is below the window cannot be pressed.
     app.window().set_size(slint::LogicalSize::new(1100., 2600.));
@@ -149,7 +149,8 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
 
     // The shortcuts still work after the focused control is gone with its notice. On an empty page
     // the notice is the last thing the keyboard reaches.
-    press(app, "Wealth");
+    // The keyboard reaches a notice where it is shown; the overview has controls after it.
+    press(app, "Regular payments");
     turn().await;
     chord(app, &[Key::Backtab.into()]);
     chord(app, &[Key::Return.into()]);
@@ -162,7 +163,6 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     press(app, "Close workspace");
 
     // A restored export announces its contract at once.
-    press(app, "More options");
     press(app, "Import a workspace");
     check_restore(&shell.0, app, zip);
     until("contract export checked", || app.global::<Gate>().get_restore_check() == Check::Ok).await;
@@ -177,7 +177,7 @@ fn workspace_with_history(dir: &Path) -> PathBuf {
     let path = dir.join("Verlauf");
     let mut workspace = wf::create_workspace(&path).unwrap();
     let account = wf::create_account(&mut workspace, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
-    let today = time::OffsetDateTime::now_utc().date();
+    let today = dates::today();
     // Without payee and description: the row is named by its kind.
     let nameless = EntryDraft {
         account_id: account,
@@ -289,7 +289,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     press(app, "Custom range…");
     until("picker", || shows(app, "Previous month")).await;
     assert_eq!(range.get_months().row_count(), 2);
-    let now = time::OffsetDateTime::now_utc().date();
+    let now = dates::today();
     let today = format::date(now);
     press(app, &today);
     assert!(range.get_from() != 0 && range.get_to() == 0);
@@ -411,13 +411,8 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     let goals = app.global::<Goals>();
     try_again(app, "Goals", || goals.set_state(GoalsState::Failed), || goals.get_state() == GoalsState::Ready).await;
     let contracts = app.global::<Contracts>();
-    try_again(
-        app,
-        "Bills & subscriptions",
-        || contracts.set_state(ContractsState::Failed),
-        || contracts.get_state() == ContractsState::Ready,
-    )
-    .await;
+    try_again(app, "Regular payments", || contracts.set_state(ContractsState::Failed), || contracts.get_state() == ContractsState::Ready)
+        .await;
     let calendar = app.global::<Agenda>();
     try_again(app, "Calendar", || calendar.set_state(CalendarState::Failed), || calendar.get_state() == CalendarState::Ready).await;
     let reports = app.global::<Reports>();
@@ -643,7 +638,7 @@ async fn exports(shell: &Shell, app: &App, dir: &Path) {
     until("asked", || ui.get_dialog() == SettingsDialog::Profile).await;
     assert!(ui.get_importing() && ui.get_has_settings() && !ui.get_has_categories());
     turn().await;
-    press(app, "Import");
+    activate_last(app, "Import");
     until("applied", || app.global::<Main>().get_toast().kind == ToastKind::ProfileApplied).await;
     let kept = |state: &State| (state.prefs.theme, state.prefs.language, state.prefs.date_style);
     assert_eq!(kept(&lock(&shell.0)), (2, 2, 1));
@@ -730,6 +725,9 @@ async fn bank_profiles(shell: &Shell, app: &App) {
     assert!(ui.get_editor() == ProfileEditor::Profile && ui.get_ready() && ui.get_rules().row_count() == 2);
     fill(app, "Name", "Alt 2");
     turn().await;
+    // A link to a tab, such as "Import rules" on the categories page, keeps the profile being edited.
+    ui.invoke_pick_tab(0);
+    assert!(ui.get_editor() == ProfileEditor::Profile);
     press(app, "Save");
     until("saved", || ui.get_editor() == ProfileEditor::None && position("Alt 2").is_some()).await;
     let id = old.id;
@@ -1397,13 +1395,14 @@ async fn accounts(app: &App) {
     let names = |m: slint::ModelRc<folio_ui::AccountRow>| {
         (0..m.row_count()).filter_map(|i| m.row_data(i)).map(|r| format!("{} {}", r.name, r.balance)).collect::<Vec<_>>()
     };
-    press(app, "Wealth");
+    press(app, "Accounts");
     until("accounts", || page.get_state() == AccountsState::Ready).await;
     assert_eq!(names(page.get_cards()).len(), 1);
     turn().await;
-    press(app, "Add to wealth");
+    press(app, "Add account");
     turn().await;
     assert!(!page.get_valid(), "a name is needed");
+    assert!(shows(app, "Loan") && !shows(app, "Investment") && !shows(app, "Asset"), "only what belongs to this page");
     // Typing goes on in the field while the window is narrowed.
     let size = app.window().size();
     app.window().set_size(slint::LogicalSize::new(600., 900.));
@@ -1506,6 +1505,77 @@ async fn accounts(app: &App) {
     press(app, "Delete permanently");
     until("deleted", || page.get_dialog() == AccountDialog::None && page.get_savings().row_count() == 0).await;
     turn().await;
+    // Investments and assets have a page of their own, and a new value is typed at the row's button.
+    let main = app.global::<Main>();
+    main.invoke_go(Page::Assets);
+    turn().await;
+    press(app, "Add asset");
+    turn().await;
+    assert_eq!(page.get_kind(), 4);
+    assert!(shows(app, "Asset") && !shows(app, "Checking") && !shows(app, "Loan"), "only what belongs to this page");
+    fill(app, "Name", "Shares");
+    fill(app, "Value", "100");
+    activate_last(app, "Add");
+    until("asset", || page.get_dialog() == AccountDialog::None && page.get_investments().row_count() == 1).await;
+    turn().await;
+    press(app, "Update value of Shares");
+    turn().await;
+    assert!(page.get_dialog() == AccountDialog::Update && !page.get_valid());
+    fill(app, "Value", "130");
+    turn().await;
+    chord(app, &[Key::Return.into()]);
+    until("valued", || page.get_dialog() == AccountDialog::None && page.get_worth_now() == "130.00 €").await;
+    // Typed on the day it opened, it corrects what was paid in: nothing was gained.
+    assert_eq!(page.get_paid_total(), "130.00 €");
+    // Paying in from the value dialog is a transfer into it, listed in its history.
+    press(app, "Shares");
+    until("history", || page.get_history().row_count() == 1).await;
+    turn().await;
+    assert!(!page.get_charted(), "one value makes no line");
+    press(app, "Pay in");
+    let editor = app.global::<Editor>();
+    until("transfer", || editor.get_open()).await;
+    assert!(page.get_dialog() == AccountDialog::None);
+    turn().await;
+    fill(app, "Amount", "5");
+    turn().await;
+    chord(app, &[Key::Return.into()]);
+    until("paid in", || !editor.get_open() && page.get_paid_total() == "135.00 €").await;
+    press(app, "Shares");
+    until("listed", || page.get_history().iter().any(|r| r.moved == 1 && r.other == "Giro")).await;
+    assert!(page.get_movable());
+    // Editing the first value changes what was paid in, also when its date moves with it.
+    let first = page.get_history().iter().find(|r| r.moved == 0).unwrap().key;
+    page.invoke_edit_value(first);
+    assert!(page.get_corrects());
+    page.invoke_pick_date(first - 10);
+    assert!(page.get_corrects());
+    page.invoke_cancel();
+    turn().await;
+    // An archived asset offers no transfer.
+    let shares = page.get_investments().row_data(0).unwrap().id;
+    page.invoke_ask_archive(shares.clone());
+    turn().await;
+    page.invoke_confirm();
+    until("put away", || page.get_archived_assets().row_count() == 1).await;
+    turn().await;
+    page.invoke_show_values(shares.clone());
+    until("its history", || page.get_history().row_count() > 0).await;
+    assert!(!page.get_movable() && page.get_lacking().is_empty());
+    page.invoke_cancel();
+    page.invoke_restore(shares);
+    until("restored", || page.get_archived_assets().row_count() == 0).await;
+    turn().await;
+    // An edit that makes it a money account opens the page it now lives on.
+    let shares = page.get_investments().row_data(0).unwrap().id;
+    page.invoke_edit(shares);
+    until("its form", || page.get_dialog() == AccountDialog::Form).await;
+    page.invoke_pick_kind(2);
+    page.invoke_save();
+    until("followed", || main.get_page() == Page::Accounts && page.get_savings().row_count() == 1).await;
+    turn().await;
+    main.invoke_go(Page::Accounts);
+    turn().await;
     // A row leads to its transactions.
     press(app, "Giro");
     let list = app.global::<Transactions>();
@@ -1548,7 +1618,7 @@ async fn categories(app: &App) {
     turn().await;
     assert!(!page.get_valid(), "a name is needed");
     fill(app, "Name", "Pets");
-    press(app, "Colour 3");
+    press(app, "Ochre");
     turn().await;
     chord(app, &[Key::Return.into()]);
     until("created", || page.get_dialog() == CategoryDialog::None && shown().contains(&"Pets 0 []".to_owned())).await;
@@ -1805,7 +1875,7 @@ async fn goals(shell: &Shell, app: &App) {
     // A goal whose account was archived keeps it in the form.
     let account = on_workspace(shell, app, |v| {
         let id = wf::create_account(v, "Alt", AccountKind::Savings, Currency::EUR, 0, None)?;
-        let today = time::OffsetDateTime::now_utc().date();
+        let today = dates::today();
         let source = folio_core::GoalSource::Account(id);
         wf::save_goal(v, folio_core::SavingsGoal::new(uuid::Uuid::now_v7(), "Boat", 100, None, source, today)?)?;
         wf::set_account_archived(v, id, true)
@@ -1834,14 +1904,18 @@ async fn contracts(app: &App) {
     let editor = app.global::<Editor>();
     // A reminder whose contract is gone goes when the items are read.
     let main = app.global::<Main>();
+    let due = wf::Notice::ContractDeadline { recurring: uuid::Uuid::nil(), name: "Gone".into(), deadline: super::dates::today() };
+    main_window::add_notices(app, &[due]);
+    main.invoke_dismiss(0);
+    assert_eq!((main.get_notices().row_count(), main.get_deadlines()), (0, 1), "a closed banner is still due");
     let stale = folio_ui::Notice { kind: NoticeKind::ContractDeadline, name: "Gone".into(), ..Default::default() };
     main.set_notices(slint::ModelRc::new(slint::VecModel::from(vec![stale])));
-    press(app, "Bills & subscriptions");
+    press(app, "Regular payments");
     until("items", || page.get_state() == ContractsState::Ready).await;
     let before = page.get_item_count();
-    assert_eq!(main.get_notices().row_count(), 0);
+    assert_eq!((main.get_notices().row_count(), main.get_deadlines()), (0, 0));
     turn().await;
-    activate_last(app, "New recurring item");
+    activate_last(app, "New regular payment");
     turn().await;
     assert!(!page.get_valid());
     fill(app, "Name", "Gym");
@@ -1851,7 +1925,7 @@ async fn contracts(app: &App) {
     // The first due date is today unless another is picked.
     let today = super::dates::today();
     assert!(page.get_valid());
-    activate_last(app, "Create item");
+    activate_last(app, "Add payment");
     until("created", || page.get_item_count() == before + 1 && page.get_dialog() == ContractDialog::None).await;
     let due = || (0..page.get_upcoming().row_count()).filter_map(|i| page.get_upcoming().row_data(i)).find(|d| d.name == "Gym");
     assert_eq!(due().expect("due today").days, 0);
@@ -1866,12 +1940,12 @@ async fn contracts(app: &App) {
     until("recorded", || !editor.get_open() && due().is_none()).await;
 
     // Ticking off the next one adds no transaction: a second item, due today.
-    activate_last(app, "New recurring item");
+    activate_last(app, "New regular payment");
     turn().await;
     fill(app, "Name", "Water");
     fill(app, "Amount", "5");
     turn().await;
-    activate_last(app, "Create item");
+    activate_last(app, "Add payment");
     let water = || (0..page.get_upcoming().row_count()).filter_map(|i| page.get_upcoming().row_data(i)).find(|d| d.name == "Water");
     until("due", || water().is_some()).await;
     turn().await;
@@ -1894,13 +1968,13 @@ async fn contracts(app: &App) {
     // A quarterly bill asks for a reserve account; picking one keeps it.
     assert_eq!(page.get_reserves().row_count(), 0);
     turn().await;
-    activate_last(app, "New recurring item");
+    activate_last(app, "New regular payment");
     turn().await;
     fill(app, "Name", "Insurance");
     fill(app, "Amount", "90");
     page.invoke_pick_interval(1);
     turn().await;
-    activate_last(app, "Create item");
+    activate_last(app, "Add payment");
     until("a reserve", || page.get_reserves().row_count() == 1).await;
     let pot = page.get_reserves().row_data(0).unwrap();
     assert_eq!((pot.account, pot.bills.row_count(), pot.monthly.as_str()), (0, 1, "30.00 €"));
@@ -2096,6 +2170,19 @@ async fn start_screens(dir: PathBuf) {
     fill(&app, "Workspace name", "Neu");
     press(&app, "Create");
     until("new workspace open", || screen() == Screen::Open).await;
+    // Without an account a new transaction asks for one first and follows it.
+    let (accounts, editor) = (app.global::<Accounts>(), app.global::<Editor>());
+    press(&app, "New transaction");
+    until("the account form", || accounts.get_dialog() == AccountDialog::Form).await;
+    fill(&app, "Name", "Giro");
+    fill(&app, "Opening balance", "0");
+    turn().await;
+    activate_last(&app, "Add");
+    until("the transaction after the account", || editor.get_open()).await;
+    // Another type alone is nothing to discard.
+    editor.invoke_pick_kind(2);
+    editor.invoke_cancel();
+    assert!(!editor.get_open());
     press(&app, "Close workspace");
 
     // A damaged database without a version says so.
@@ -2162,7 +2249,6 @@ async fn restoring(shell: &Shell, app: &App, dir: &Path, source: &Path) {
     let garbage = dir.join("kaputt.zip");
     std::fs::write(&garbage, "not a zip").unwrap();
 
-    press(app, "More options");
     press(app, "Import a workspace");
     assert!(screen() == Screen::Restore);
     check_restore(&shell.0, app, garbage);

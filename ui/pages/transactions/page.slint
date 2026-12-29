@@ -1,6 +1,7 @@
 import { AccountFilter, CategoryFilter, PeriodPicker } from "../shared/filters.slint";
 import { Words } from "../shared/words.slint";
-import { RowKind, TxRow } from "../shared/types.slint";
+import { Importer } from "../import/state.slint";
+import { RowKind, TxRow, PlainExport } from "../shared/types.slint";
 import { PeriodNames } from "../shared/periods.slint";
 import {
     Theme, Icons, Body, Button, ButtonKind, Card, LinkButton, Spinner, Badge, Tone, ListView, SearchField, Totals,
@@ -78,6 +79,8 @@ component Filters inherits HorizontalLayout {
     in property <bool> two-months;
     // Where the page ends, as the window counts.
     in property <length> edge;
+    // Where the header has no room for the period.
+    in property <bool> dated;
     alignment: start;
     spacing: Theme.space-s;
     AccountFilter {
@@ -94,7 +97,7 @@ component Filters inherits HorizontalLayout {
         current: Transactions.category;
         picked(index) => { Transactions.pick-category(index); }
     }
-    PeriodPicker {
+    if root.dated: PeriodPicker {
         period: Transactions.period;
         custom-from: Transactions.custom-from;
         custom-to: Transactions.custom-to;
@@ -107,7 +110,43 @@ component Filters inherits HorizontalLayout {
     if root.clearable: Button { icon: Icons.x; label: @tr("Clear"); kind: ghost; clicked => { Transactions.clear(); } }
 }
 
+/// The header of the page: the period, then what to do with the list, then the import.
+export component TransactionActions inherits HorizontalLayout {
+    in property <bool> narrow;
+    in property <length> edge;
+    spacing: Theme.space-s;
+    if !root.narrow: PeriodPicker {
+        period: Transactions.period;
+        custom-from: Transactions.custom-from;
+        custom-to: Transactions.custom-to;
+        two-months: true;
+        edge: root.edge;
+        picked(index) => { Transactions.pick-period(index); }
+        apply => { Transactions.apply-range(); }
+    }
+    Button {
+        property <bool> fits: Transactions.total <= Transactions.print-limit;
+        icon: Icons.printer;
+        text: root.narrow ? "" : @tr("Print");
+        label: @tr("Print");
+        hint: self.fits ? "" : @tr("Up to 10,000 transactions can be printed. Narrow the filter.");
+        kind: secondary;
+        enabled: Transactions.total > 0 && self.fits;
+        clicked => { Transactions.asked = PlainExport.print; }
+    }
+    Button {
+        icon: Icons.upload;
+        text: root.narrow ? "" : @tr("Export");
+        label: @tr("Export");
+        kind: secondary;
+        enabled: Transactions.total > 0;
+        clicked => { Transactions.asked = PlainExport.csv; }
+    }
+    Button { icon: Icons.download; text: root.narrow ? "" : @tr("Import"); label: @tr("Import"); clicked => { Main.go(Page.imports); Importer.pick-tab(0); } }
+}
+
 export component TransactionsPage inherits VerticalLayout {
+    in property <bool> dated;
     in property <length> gutter;
     // Set from the window: asking the own width would loop through the layout.
     in property <bool> narrow;
@@ -157,6 +196,7 @@ export component TransactionsPage inherits VerticalLayout {
             content-width: max(self.width, filters.preferred-width);
             filters := Filters {
                 clearable: root.set;
+                dated: root.dated;
                 two-months: root.available >= Theme.break-range;
                 edge: root.absolute-position.x + root.gutter + root.available;
                 name-limit: clamp((root.available - root.beside - Theme.filters-rest) / 2, Theme.filter-text-min, Theme.filter-text-max);

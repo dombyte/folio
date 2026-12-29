@@ -10,7 +10,7 @@ use std::time::Duration;
 use folio_ui::{App, FullCheckState, Gate, Main, MenuSearch, Notice, NoticeKind, Screen};
 use folio_workflow as wf;
 use folio_workflow::jobs::{FullCheckRun, Priority};
-use slint::{ComponentHandle, Model, ModelRc, Timer, TimerMode};
+use slint::{ComponentHandle, Model, Timer, TimerMode};
 
 use super::chart::model;
 use super::{
@@ -124,6 +124,12 @@ fn checked(shared: &Shared, app: &App, result: wf::Result<Option<String>>) {
     );
 }
 
+/// The count beside Regular payments: what is due, whether or not its banner is still up.
+fn count_deadlines(app: &App, found: &[wf::Notice]) {
+    let due = found.iter().filter(|n| matches!(n, wf::Notice::ContractDeadline { .. })).count();
+    app.global::<Main>().set_deadlines(i32::try_from(due).unwrap_or(i32::MAX));
+}
+
 fn add(app: &App, more: impl IntoIterator<Item = Notice>) {
     let main = app.global::<Main>();
     let all: Vec<Notice> = main.get_notices().iter().chain(more).collect();
@@ -162,6 +168,10 @@ pub fn add_notices(app: &App, found: &[wf::Notice]) {
             shown.push(Notice { count: number(count), ..of(kind) });
         }
     }
+    // Only opening finds deadlines; a later check must not clear the number.
+    if found.iter().any(|n| matches!(n, wf::Notice::ContractDeadline { .. })) {
+        count_deadlines(app, found);
+    }
     add(app, shown);
 }
 
@@ -174,6 +184,7 @@ pub fn add_losses(app: &App, attachments: usize, older_backup: bool) {
 
 /// Drops the deadline reminders whose contract was deleted, ended or changed; a dismissed one stays gone.
 pub fn keep_reminders(app: &App, due: &[wf::Notice]) {
+    count_deadlines(app, due);
     let main = app.global::<Main>();
     let holds = |n: &Notice| {
         due.iter().any(|d| match d {
@@ -190,7 +201,8 @@ pub fn keep_reminders(app: &App, due: &[wf::Notice]) {
 /// Forgets what the closed workspace was showing.
 pub fn reset(app: &App) {
     let main = app.global::<Main>();
-    main.set_notices(ModelRc::default());
+    main.set_notices(model(Vec::new()));
+    main.set_deadlines(0);
     main.set_page(folio_ui::Page::Overview);
     main.set_drawer(false);
     main.set_full_check(FullCheckState::Idle);

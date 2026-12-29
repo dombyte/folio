@@ -26,6 +26,8 @@ export component NavItem inherits Rectangle {
     in property <string> label: self.text;
     in property <bool> mini;
     in property <bool> current;
+    // How much waits on this page; none shows nothing.
+    in property <int> badge;
     callback clicked();
 
     height: Theme.control;
@@ -36,6 +38,7 @@ export component NavItem inherits Rectangle {
     forward-focus: focus;
     accessible-role: button;
     accessible-label: root.label;
+    accessible-description: root.badge > 0 ? "" + root.badge : "";
     accessible-checked: root.current;
     accessible-action-default => { root.clicked(); }
 
@@ -56,6 +59,23 @@ export component NavItem inherits Rectangle {
             wrap: no-wrap;
             accessible-role: none;
         }
+    }
+    // Beside the layout, so a long name never pushes it out.
+    if !root.mini && root.badge > 0: Caption {
+        x: parent.width - self.width - Theme.space-xs;
+        y: (parent.height - self.height) / 2;
+        text: root.badge;
+        color: Theme.warn;
+        font-weight: Theme.bold;
+        accessible-role: none;
+    }
+    if root.mini && root.badge > 0: Rectangle {
+        x: parent.width - self.width - Theme.space-s;
+        y: Theme.space-s;
+        width: Theme.space-s;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.warn;
     }
     touch := TouchArea {
         mouse-cursor: pointer;

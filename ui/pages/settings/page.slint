@@ -249,7 +249,7 @@ component Shortcuts inherits SettingCard {
     property <string> ctrl: Settings.mac ? "⌘" : @tr("Ctrl");
     for shortcut[index] in [
         { text: @tr("New transaction"), keys: [root.ctrl, "N"] },
-        { text: @tr("Undo"), keys: [root.ctrl, "Z"] },
+        { text: @tr("Undo (not a saved or deleted transaction)"), keys: [root.ctrl, "Z"] },
         { text: @tr("Redo"), keys: [root.ctrl, "Y"] },
         { text: @tr("Redo"), keys: [root.ctrl, @tr("Shift"), "Z"] },
         { text: @tr("Save a form"), keys: [@tr("Enter")] },
