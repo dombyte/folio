@@ -35,5 +35,7 @@ PLIST
 codesign --force --deep -s - "$app"
 ln -s /Applications "$work/Applications"
 cp LICENSE NOTICE "$app/Contents/Resources/THIRD-PARTY-LICENSES.txt" "$work/"
-hdiutil create -volname Folio -srcfolder "$work" -format UDZO "dist/Folio-$version-macos-universal.dmg"
+# hdiutil's own size estimate can be too small ("No space left on device"); UDZO drops the spare.
+size=$(($(du -sm "$work" | cut -f1) + 50))
+hdiutil create -volname Folio -srcfolder "$work" -size "${size}m" -format UDZO "dist/Folio-$version-macos-universal.dmg"
 rm -rf "$work"
