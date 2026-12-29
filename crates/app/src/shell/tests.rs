@@ -113,8 +113,23 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     press(app, "Dismiss");
     assert_eq!(main.get_notices().row_count(), 0);
 
+    // At the size the window opens with, the toggle stays put and the last page stays in view above it.
+    app.window().set_size(slint::LogicalSize::new(1100., 760.));
+    let entry = |label| {
+        let mut found = ElementHandle::find_by_accessible_label(app, label);
+        found.find(|e| e.accessible_role() == Some(AccessibleRole::Button)).unwrap()
+    };
+    let toggle = entry("Collapse sidebar").absolute_position().y;
+    let in_view = || {
+        let last = entry("Regular payments");
+        // Between them: the gap, the divider and the gap.
+        assert!(last.absolute_position().y + last.size().height <= toggle - 9.);
+    };
+    in_view();
     press(app, "Collapse sidebar");
     assert_eq!(lock(&shell.0).prefs.sidebar, 2);
+    assert_eq!(entry("Expand sidebar").absolute_position().y, toggle);
+    in_view();
     press(app, "Expand sidebar");
     app.window().set_size(slint::LogicalSize::new(600., 900.));
     assert!(!shows(app, "Accounts"), "a narrow window hides the sidebar");

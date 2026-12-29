@@ -96,7 +96,7 @@ export component NavItem inherits Rectangle {
 export component NavGroup inherits Rectangle {
     in property <string> text;
     in property <bool> mini;
-    height: root.mini ? Theme.space-l : Theme.control;
+    height: root.mini ? Theme.space-l : Theme.space-l + Theme.space-xs;
     if root.mini: Rectangle {
         width: parent.width - 2 * Theme.space-s;
         height: Theme.stroke;

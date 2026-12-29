@@ -106,17 +106,13 @@ component Message inherits ToastBar {
 
 component Sidebar inherits Rectangle {
     in property <bool> mini;
-    // As a drawer it has no collapse button: it closes instead.
+    // As a drawer it has no collapse entry: it closes instead.
     in property <bool> drawer;
     background: Theme.bg;
     VerticalLayout {
         padding: Theme.space-s + Theme.space-xs;
         spacing: Theme.space-xs;
-        HorizontalLayout {
-            NavBrand { mini: root.mini; horizontal-stretch: 1; }
-            if !root.mini && !root.drawer: Button { width: Theme.control; icon: Icons.collapse; label: @tr("Collapse sidebar"); hint: self.label; kind: ghost; clicked => { Main.pick-sidebar(2); } }
-        }
-        if root.mini: Button { icon: Icons.collapse; label: @tr("Expand sidebar"); hint: self.label; kind: ghost; clicked => { Main.pick-sidebar(1); } }
+        NavBrand { mini: root.mini; }
         Rectangle { height: Theme.space-s; }
         Button {
             icon: Icons.plus;
@@ -150,12 +146,19 @@ component Sidebar inherits Rectangle {
             }
         }
         Rectangle { height: Theme.stroke; background: Theme.line; }
+        // Anchored at the bottom so that it stays put: a second click undoes the first.
+        if !root.drawer: NavItem {
+            icon: root.mini ? Icons.expand : Icons.collapse;
+            text: root.mini ? @tr("Expand sidebar") : @tr("Collapse sidebar");
+            mini: root.mini;
+            clicked => {
+                // The tip's name changes with the click, so the entry would not clear it itself.
+                NavTip.text = "";
+                Main.pick-sidebar(root.mini ? 1 : 2);
+            }
+        }
         NavItem { icon: Icons.settings; text: @tr("Settings"); mini: root.mini; current: Main.page == Page.settings; clicked => { Main.go(Page.settings); } }
         NavItem { icon: Icons.workspace; text: @tr("Close workspace"); mini: root.mini; clicked => { Gate.close-workspace(); } }
-        if !root.mini: HorizontalLayout {
-            padding-left: Theme.space-s + Theme.space-xs;
-            Body { text: @tr("Version {}", Main.version); color: Theme.faint; font-size: Theme.text-group; }
-        }
     }
     Rectangle { x: parent.width - self.width; width: Theme.stroke; background: Theme.line; }
 }

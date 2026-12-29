@@ -223,9 +223,6 @@ msgstr "Seitenleiste ausklappen"
 msgid "Collapse sidebar"
 msgstr "Seitenleiste einklappen"
 
-msgid "Version {}"
-msgstr "Version {}"
-
 msgid "Menu"
 msgstr "Menü"
 
