@@ -11,16 +11,32 @@ permissions:
   contents: read
 
 jobs:
+  # What the last job needs for the update list, checked before the long builds.
+  ready:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          v=${GITHUB_REF_NAME#v}
+          test -s "packaging/notes/$v.en.txt" && test -s "packaging/notes/$v.de.txt" || { echo "missing release notes for $v"; exit 1; }
+          grep -qv -e '^#' -e '^$' crates/online/update-keys.txt || { echo "no key in update-keys.txt"; exit 1; }
+
   linux:
+    needs: ready
     uses: ./.github/workflows/linux.yml
   macos:
+    needs: ready
     uses: ./.github/workflows/macos.yml
   windows:
+    needs: ready
     uses: ./.github/workflows/windows.yml
 
   publish:
     needs: [linux, macos, windows]
     runs-on: ubuntu-latest
+    # Holds MINISIGN_KEY and MINISIGN_PASSWORD; only this job signs.
+    environment: release
     permissions:
       contents: write
       id-token: write
@@ -30,6 +46,15 @@ jobs:
         with: { fetch-depth: 0 }
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with: { path: dist, merge-multiple: true }
+      # The signed list Folio finds updates in. Pre-releases are not offered to anyone.
+      - name: update list
+        if: ${{ !contains(github.ref_name, '-') }}
+        env:
+          MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
+          MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
+          packaging/update-list.sh "${GITHUB_REF_NAME#v}" dist "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
       # Attestations need a public repository, or GitHub Enterprise.
       - if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4

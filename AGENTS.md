@@ -270,6 +270,12 @@ workflow per platform (`linux.yml`, `macos.yml`, `windows.yml`). Wayland shows a
 app id: deb and rpm install it, the AppImage offers "Add to app
 menu" in the settings, the tar.gz has none.
 
+Before a release with updates: add `packaging/notes/<version>.en.txt` and `.de.txt`. `release.yml` signs
+`latest.json` (`packaging/update-list.sh`) with the key in the `release` environment; its public key and the spare's
+are in `crates/online/update-keys.txt`. To move to another server, upload the files there (`latest.json` and its
+signature last), release a version with the new `update::FEED`, and keep publishing the list on GitHub for older
+installs.
+
 ## Git
 
 - Work on a branch named `type/description` and open a pull request. CI MUST be green before the merge
