@@ -298,7 +298,7 @@ pub use recurring::{
 };
 pub use undo::{Command, budgets, uncancel_command};
 pub use worth::{
-    FirstValue, NetWorth, Worth, account_values, create_valued_account, edit_valued_account, main_currency, net_worth, rates,
+    FirstValue, NetWorth, OLD_VALUE, Worth, account_values, create_valued_account, edit_valued_account, main_currency, net_worth, rates,
     save_downloaded_rates, set_main_currency, valuations, wanted_rates,
 };
 

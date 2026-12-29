@@ -158,12 +158,6 @@ msgstr[1] "Vor {n} Tagen verwendet"
 msgid "More options"
 msgstr "Weitere Optionen"
 
-msgid "Fewer options"
-msgstr "Weniger Optionen"
-
-msgid "Already have data?"
-msgstr "Bereits Daten vorhanden?"
-
 msgid "Choose a file"
 msgstr "Datei auswählen"
 
@@ -220,12 +214,6 @@ msgstr "Budgets"
 msgid "Goals"
 msgstr "Sparziele"
 
-msgid "Bills & subscriptions"
-msgstr "Rechnungen & Abos"
-
-msgid "Manage"
-msgstr "Verwalten"
-
 msgid "Settings"
 msgstr "Einstellungen"
 
@@ -266,9 +254,6 @@ msgid "{n} attachment is damaged."
 msgid_plural "{n} attachments are damaged."
 msgstr[0] "{n} Anhang ist beschädigt."
 msgstr[1] "{n} Anhänge sind beschädigt."
-
-msgid "Collapse"
-msgstr "Einklappen"
 
 msgid "Checking the workspace …"
 msgstr "Arbeitsbereich wird geprüft …"
@@ -785,8 +770,8 @@ msgstr "Als Storno und neue Buchung gespeichert."
 msgid "A file could not be attached. Nothing was saved."
 msgstr "Eine Datei konnte nicht angehängt werden. Nichts wurde gespeichert."
 
-msgid "Add an account first."
-msgstr "Lege zuerst ein Konto an."
+msgid "Add a checking, savings, cash or credit card account first."
+msgstr "Lege zuerst ein Giro-, Spar-, Bargeld- oder Kreditkartenkonto an."
 
 msgctxt "type"
 msgid "Expense"
@@ -851,9 +836,6 @@ msgstr "Kontoauszug importieren"
 
 msgid "Month"
 msgstr "Monat"
-
-msgid "Total in accounts"
-msgstr "Summe der Konten"
 
 msgid "No expenses in this period."
 msgstr "Keine Ausgaben in diesem Zeitraum."
@@ -1091,9 +1073,6 @@ msgstr[1] "{n} Buchungen werden mit ihren Anhängen gelöscht, Umbuchungen auf b
 msgid "Budgets and savings goals of deleted categories are removed too. This cannot be undone."
 msgstr "Budgets und Sparziele gelöschter Kategorien werden mit entfernt. Das lässt sich nicht rückgängig machen."
 
-msgid "Its recurring items, contracts and savings goals are deleted with it."
-msgstr "Seine wiederkehrenden Posten, Verträge und Sparziele werden mit gelöscht."
-
 msgid "This cannot be undone."
 msgstr "Das lässt sich nicht rückgängig machen."
 
@@ -1135,9 +1114,6 @@ msgstr "{} aufklappen"
 
 msgid "Colour"
 msgstr "Farbe"
-
-msgid "Colour {}"
-msgstr "Farbe {}"
 
 msgid "Create category"
 msgstr "Kategorie anlegen"
@@ -1490,8 +1466,8 @@ msgstr "Profil übernommen."
 msgid "Export everything"
 msgstr "Alles exportieren"
 
-msgid "All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it."
-msgstr "Alle Daten als ZIP: Konten, Kategorien, Buchungen, Bankprofile und Anhänge, dazu eine CSV für Tabellenprogramme. Daraus lässt sich ein neuer Arbeitsbereich wiederherstellen."
+msgid "All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it on the start screen."
+msgstr "Alle Daten als ZIP: Konten, Kategorien, Buchungen, Bankprofile und Anhänge, dazu eine CSV für Tabellenprogramme. Daraus lässt sich auf dem Startbildschirm ein neuer Arbeitsbereich wiederherstellen."
 
 msgid "Export everything as ZIP …"
 msgstr "Alles als ZIP exportieren …"
@@ -1669,9 +1645,6 @@ msgstr "Keine Zeile passt zu diesem Filter."
 
 msgid "Rule added to {0}: “{1}”."
 msgstr "Regel zu {0} hinzugefügt: „{1}“."
-
-msgid "Back to transactions"
-msgstr "Zurück zu den Buchungen"
 
 msgctxt "step"
 msgid "Done"
@@ -2090,14 +2063,8 @@ msgstr "Vertrag läuft am {} aus"
 msgid "Contract over"
 msgstr "Vertrag beendet"
 
-msgid "No recurring items yet."
-msgstr "Noch keine wiederkehrenden Posten."
-
 msgid "Add rent, subscriptions or your salary."
 msgstr "Füge Miete, Abos oder dein Gehalt hinzu."
-
-msgid "New recurring item"
-msgstr "Neuer wiederkehrender Posten"
 
 msgid "Regular payments and income, with contract terms and notice periods."
 msgstr "Regelmäßige Ausgaben und Einnahmen mit Vertragslaufzeiten und Kündigungsfristen."
@@ -2110,9 +2077,6 @@ msgstr "Fixkosten je Jahr"
 
 msgid "Detected regular payments"
 msgstr "Erkannte regelmäßige Zahlungen"
-
-msgid "Regular payments with no item here yet. Add one to plan for it, or dismiss the hint."
-msgstr "Regelmäßige Zahlungen ohne Posten. Lege einen an, um sie einzuplanen, oder blende den Hinweis aus."
 
 msgid "Dismiss {}"
 msgstr "{} ausblenden"
@@ -2141,9 +2105,6 @@ msgstr "Erfassen"
 msgid "Record {}"
 msgstr "{} erfassen"
 
-msgid "All items"
-msgstr "Alle Posten"
-
 msgid "Filter"
 msgstr "Filter"
 
@@ -2152,15 +2113,6 @@ msgstr "Alle"
 
 msgid "Contracts"
 msgstr "Verträge"
-
-msgid "No items match this filter."
-msgstr "Keine Einträge für diesen Filter."
-
-msgid "Edit recurring item"
-msgstr "Wiederkehrenden Posten bearbeiten"
-
-msgid "Create item"
-msgstr "Posten anlegen"
 
 msgid "Rent, streaming, salary"
 msgstr "Miete, Streaming, Gehalt"
@@ -2209,15 +2161,6 @@ msgstr "Erinnern (Tage vor der Frist)"
 
 msgid "Delete “{}”?"
 msgstr "„{}“ löschen?"
-
-msgid "The item and its contract terms are deleted. Recorded transactions stay."
-msgstr "Der Posten und seine Vertragsdaten werden gelöscht. Erfasste Buchungen bleiben."
-
-msgid "Recurring item saved."
-msgstr "Wiederkehrender Posten gespeichert."
-
-msgid "Recurring item deleted."
-msgstr "Wiederkehrender Posten gelöscht."
 
 msgid "Marked as recorded."
 msgstr "Als erfasst markiert."
@@ -2444,9 +2387,6 @@ msgstr "Symbol"
 
 msgid "No icon"
 msgstr "Kein Symbol"
-
-msgid "Icon {}"
-msgstr "Symbol {}"
 
 msgid "{0} · next {1}"
 msgstr "{0} · nächste am {1}"
@@ -2887,17 +2827,8 @@ msgstr "Es endet im {}."
 msgid "From {0} on, {1} is already set."
 msgstr "Ab {0} ist bereits {1} festgelegt."
 
-msgid "Wealth"
-msgstr "Vermögen"
-
-msgid "What you own and owe, including all transactions."
-msgstr "Was du besitzt und schuldest, einschließlich aller Buchungen."
-
 msgid "Net worth"
 msgstr "Nettovermögen"
-
-msgid "Add to wealth"
-msgstr "Zum Vermögen hinzufügen"
 
 msgid "{} gain"
 msgstr "{} Gewinn"
@@ -2973,9 +2904,6 @@ msgstr "Kurs entfernt."
 msgid "Nothing here yet"
 msgstr "Noch nichts erfasst"
 
-msgid "Add what you own and owe, such as your checking account, cash, a car or a loan."
-msgstr "Füge hinzu, was du besitzt und schuldest, etwa dein Girokonto, Bargeld, ein Auto oder einen Kredit."
-
 msgid "Update value"
 msgstr "Wert aktualisieren"
 
@@ -2999,9 +2927,6 @@ msgstr "Wert an diesem Tag"
 
 msgid "Save value"
 msgstr "Wert speichern"
-
-msgid "Add value"
-msgstr "Wert hinzufügen"
 
 msgid "first value"
 msgstr "erster Wert"
@@ -3188,9 +3113,6 @@ msgstr "Wird als {} gelesen"
 msgid "Enter an amount such as {}"
 msgstr "Gib einen Betrag ein, zum Beispiel {}"
 
-msgid "All data as a ZIP: accounts, categories, transactions, bank profiles and attachments, plus a CSV for spreadsheets. A new workspace can be restored from it on the start screen."
-msgstr "Alle Daten als ZIP: Konten, Kategorien, Buchungen, Bankprofile und Anhänge, dazu eine CSV für Tabellenprogramme. Daraus lässt sich auf dem Startbildschirm ein neuer Arbeitsbereich wiederherstellen."
-
 msgid "Blue"
 msgstr "Blau"
 
@@ -3355,3 +3277,113 @@ msgstr "Rückgängig (nicht für gespeicherte oder gelöschte Buchungen)"
 
 msgid "Customize"
 msgstr "Anpassen"
+
+msgid "Money"
+msgstr "Geld"
+
+msgid "Regular payments"
+msgstr "Regelmäßige Zahlungen"
+
+msgid "Import rules"
+msgstr "Importregeln"
+
+msgid "Add account"
+msgstr "Konto hinzufügen"
+
+msgid "Add asset"
+msgstr "Besitz hinzufügen"
+
+msgid "New regular payment"
+msgstr "Neue regelmäßige Zahlung"
+
+msgid "Regular payment saved."
+msgstr "Regelmäßige Zahlung gespeichert."
+
+msgid "Regular payment deleted."
+msgstr "Regelmäßige Zahlung gelöscht."
+
+msgid "No regular payments yet."
+msgstr "Noch keine regelmäßigen Zahlungen."
+
+msgid "Not planned here yet. Add one to plan for it, or dismiss the hint."
+msgstr "Hier noch nicht eingeplant. Füge sie hinzu, um sie einzuplanen, oder blende den Hinweis aus."
+
+msgid "All payments"
+msgstr "Alle Zahlungen"
+
+msgid "No payments match this filter."
+msgstr "Keine Zahlung passt zu diesem Filter."
+
+msgid "Edit regular payment"
+msgstr "Regelmäßige Zahlung bearbeiten"
+
+msgid "Add payment"
+msgstr "Zahlung hinzufügen"
+
+msgid "The payment and its contract terms are deleted. Recorded transactions stay."
+msgstr "Die Zahlung und ihre Vertragsdaten werden gelöscht. Erfasste Buchungen bleiben."
+
+msgid "Its regular payments, contracts and savings goals are deleted with it."
+msgstr "Die zugehörigen regelmäßigen Zahlungen, Verträge und Sparziele werden mitgelöscht."
+
+msgid "Update value of {}"
+msgstr "Wert von {} aktualisieren"
+
+msgid "Add what you own that changes in value, such as investments, a car or a home."
+msgstr "Füge hinzu, was du besitzt und seinen Wert ändert, etwa Geldanlagen, ein Auto oder eine Wohnung."
+
+msgid "Add the accounts you pay from and owe on, such as your checking account, cash or a loan."
+msgstr "Füge die Konten hinzu, von denen du zahlst und auf denen du Schulden hast, etwa Girokonto, Bargeld oder ein Darlehen."
+
+msgid "Things you own that change in value. You enter what they are worth."
+msgstr "Besitz, dessen Wert sich ändert. Du trägst ein, was er wert ist."
+
+msgid "Money you spend from and owe. The balance follows your transactions."
+msgstr "Geld, das du ausgibst oder schuldest. Der Saldo folgt deinen Buchungen."
+
+msgid "Worth now"
+msgstr "Aktueller Wert"
+
+msgid "In accounts"
+msgstr "Auf den Konten"
+
+msgid "What is it worth today?"
+msgstr "Was ist es heute wert?"
+
+msgid "{0} since {1}"
+msgstr "{0} seit {1}"
+
+msgid "Value is {n} month old"
+msgid_plural "Value is {n} months old"
+msgstr[0] "Wert ist {n} Monat alt"
+msgstr[1] "Wert ist {n} Monate alt"
+
+msgid "Pay in"
+msgstr "Einzahlen"
+
+msgid "Take out"
+msgstr "Entnehmen"
+
+msgid "Paid in from {}"
+msgstr "Eingezahlt von {}"
+
+msgid "Taken out"
+msgstr "Entnommen"
+
+msgid "Taken out to {}"
+msgstr "Entnommen nach {}"
+
+msgid "e.g. Depot, Car"
+msgstr "z. B. Depot, Auto"
+
+msgid "{} against the estimate"
+msgstr "{} gegenüber der Schätzung"
+
+msgid "To pay in or take out, add a checking, savings or cash account in {}."
+msgstr "Zum Einzahlen oder Entnehmen füge ein Giro-, Spar- oder Bargeldkonto in {} hinzu."
+
+msgid "This corrects the first value, so “Paid in” changes too."
+msgstr "Das korrigiert den ersten Wert, daher ändert sich auch „Eingezahlt“."
+
+msgid "Add an account first."
+msgstr "Lege zuerst ein Konto an."

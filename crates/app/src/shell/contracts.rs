@@ -513,18 +513,21 @@ fn close(app: &App) {
     ui.set_category_leads(ModelRc::default());
 }
 
+/// The account the form starts on: the item's own, else one that is paid from.
+fn preselected(accounts: &[&Account], own: Option<Uuid>) -> usize {
+    let own = own.and_then(|id| accounts.iter().position(|a| a.id == id));
+    own.or_else(|| accounts.iter().position(|a| editor::spends(a.kind))).unwrap_or(0)
+}
+
 /// Opens the form for the item `from`, a hint, or an empty one.
 fn open(state: &mut State, app: &App, from: Option<&Recurring>, hint: Option<&Candidate>) {
     let data = &state.contracts.data;
     let german = german(app);
     let own = from.map(|r| (r.account_id, r.category_id)).or_else(|| hint.map(|c| (c.account_id, c.category_id)));
     // Open ones, and what the item already uses.
-    let accounts: Vec<_> = data
-        .accounts
-        .iter()
-        .filter(|a| !a.archived || own.is_some_and(|(id, _)| id == a.id))
-        .map(|a| (a.id, a.name.clone(), a.currency))
-        .collect();
+    let open: Vec<&Account> = data.accounts.iter().filter(|a| !a.archived || own.is_some_and(|(id, _)| id == a.id)).collect();
+    let picked = preselected(&open, own.map(|(id, _)| id));
+    let accounts: Vec<_> = open.iter().map(|a| (a.id, a.name.clone(), a.currency)).collect();
     if accounts.is_empty() {
         return detail::toast(app, ToastKind::NoAccount, 0, false, "");
     }
@@ -540,7 +543,7 @@ fn open(state: &mut State, app: &App, from: Option<&Recurring>, hint: Option<&Ca
     let draft = Draft {
         id: from.map(|r| r.id),
         income: amount.is_some_and(|a| a > 0),
-        account: own.and_then(|(id, _)| accounts.iter().position(|(a, ..)| *a == id)).unwrap_or(0),
+        account: picked,
         accounts,
         categories,
         category: own.and_then(|(_, c)| c),
@@ -670,7 +673,15 @@ pub fn wire(shared: &Shared, app: &App) {
         state.contracts.filter = filter;
         publish(&state, &app);
     });
-    on!(on_add, |s, app| open(&mut lock(s), &app, None, None));
+    on!(on_add, |s, app| {
+        // Before the page is read, or after it failed, nothing is known to be missing.
+        let ready = app.global::<Contracts>().get_state() == ContractsState::Ready;
+        if ready && lock(s).contracts.data.accounts.iter().all(|a| a.archived || a.kind.is_valued()) {
+            super::accounts::add_first(s, &app, false);
+        } else {
+            open(&mut lock(s), &app, None, None);
+        }
+    });
     on!(on_edit, |s, app, id| {
         let mut state = lock(s);
         if let Some(item) = state.contracts.item(&id).cloned() {
@@ -747,7 +758,18 @@ fn publish_valid(state: &State, app: &App) {
 mod tests {
     use time::macros::date;
 
+    use folio_core::AccountKind;
+
     use super::*;
+
+    #[test]
+    fn a_regular_payment_starts_on_an_account_that_is_paid_from() {
+        let account = |name, kind| Account::new(name, kind, Currency::EUR, 0).unwrap();
+        let all = [account("Auto", AccountKind::Asset), account("Bank loan", AccountKind::Loan), account("Giro", AccountKind::Checking)];
+        let listed: Vec<&Account> = all.iter().collect();
+        assert_eq!(preselected(&listed, None), 2);
+        assert_eq!(preselected(&listed, Some(all[0].id)), 0, "an item keeps its own");
+    }
 
     #[test]
     fn costs_spread_longer_intervals_and_a_form_needs_its_term() {

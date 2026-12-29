@@ -8,6 +8,8 @@ export component ReportControls inherits HorizontalLayout {
     in property <bool> two-months;
     // Where the page ends, as the window counts.
     in property <length> edge;
+    // Icons alone where the controls stand in the page.
+    in property <bool> worded;
     spacing: Theme.space-s;
     PeriodPicker {
         period: Reports.period;
@@ -27,8 +29,8 @@ export component ReportControls inherits HorizontalLayout {
         current: Reports.currency;
         picked(index) => { Reports.pick-currency(index); }
     }
-    Button { width: Theme.control; icon: Icons.printer; label: @tr("Print as PDF"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.print; } }
-    Button { width: Theme.control; icon: Icons.upload; label: @tr("Export CSV"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.csv; } }
+    Button { icon: Icons.printer; text: root.worded ? @tr("Print") : ""; label: @tr("Print as PDF"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.print; } }
+    Button { icon: Icons.upload; text: root.worded ? @tr("Export") : ""; label: @tr("Export CSV"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.csv; } }
 }
 
 component Months inherits Card {

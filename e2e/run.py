@@ -49,8 +49,8 @@ def create_workspace(app, name):
 
 
 def new_account(app, name, opening):
-    app.press("Wealth")
-    app.press("Add to wealth")
+    app.press("Accounts")
+    app.press("Add account")
     app.fill("Name", name)
     app.fill("Opening balance", opening)
     app.key(RETURN)
@@ -137,7 +137,7 @@ def statement(app):
     app.wait("statement.csv")
     app.fill("Name", "Testbank")
     app.press("Save")
-    app.press("Import")
+    app.press("Import", last=True)  # the tab; the sidebar has an "Import" too
     for again in (False, True):
         app.answer(file)
         app.press("Choose your CSV file")
@@ -175,7 +175,7 @@ def safety_copies(app, workspace):
     app.wait("Go back to this version?")
     app.press("Restore", last=True)
     app.gone("Go back to this version?")
-    app.press("Wealth")
+    app.press("Accounts")
     app.wait("Giro")
     app.gone("Temporary")
     app.press("Settings")

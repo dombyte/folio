@@ -14,7 +14,7 @@ import { Reports } from "../reports/state.slint";
 
 // What the main window shows and asks for; `crates/app` fills it in. Rust passes values and codes, never texts.
 
-export enum Page { overview, transactions, reports, calendar, budgets, goals, contracts, accounts, categories, settings, imports }
+export enum Page { overview, transactions, reports, calendar, budgets, goals, contracts, accounts, categories, settings, imports, assets }
 
 export enum NoticeKind {
     database-damaged, attachment-missing, attachment-damaged,
@@ -55,6 +55,8 @@ export global Main {
     in property <int> sidebar;
     in-out property <bool> drawer;
     in property <[Notice]> notices;
+    // Contract deadlines among them, counted beside their page.
+    in property <int> deadlines;
     in property <string> version;
     in-out property <FullCheckState> full-check;
     in property <Toast> toast;
@@ -78,7 +80,7 @@ export global Main {
         Contracts.dialog = ContractDialog.none;
         Overview.configuring = -1;
         if page == Page.transactions { Transactions.shown(); }
-        if page == Page.accounts { Accounts.shown(); }
+        if page == Page.accounts || page == Page.assets { Accounts.shown(); }
         if page == Page.categories { Categories.shown(); }
         if page == Page.settings { Settings.show(Settings.section); }
         if page == Page.imports { Importer.shown(); }

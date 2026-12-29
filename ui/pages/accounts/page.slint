@@ -5,6 +5,7 @@ import { Accounts, AccountsState, AccountRow } from "state.slint";
 component Row inherits ListRow {
     in property <AccountRow> account;
     in property <bool> archived;
+    in property <bool> narrow;
     property <bool> valued: root.account.kind == 4 || root.account.kind == 5;
     icon: Icons.account-kind(root.account.kind);
     title: root.account.name;
@@ -16,8 +17,8 @@ component Row inherits ListRow {
             : " · " + (root.account.valued-on == "" ? @tr("no value yet") : @tr("value of {}", root.account.valued-on)));
     note: root.account.note == 1 ? @tr("{} gain", root.account.figure) : root.account.note == 2 ? @tr("{} loss", root.account.figure)
         : root.account.note == 3 ? "≈ " + root.account.figure : root.account.note == 4 ? @tr("estimated")
-        : root.account.note == 5 ? @tr("Update value") : "";
-    note-tone: root.account.note == 1 ? 1 : root.account.note == 2 ? 2 : root.account.note == 5 ? 3 : 0;
+        : root.account.note == 6 ? @tr("Value is {n} month old" | "Value is {n} months old" % root.account.months) : "";
+    note-tone: root.account.note == 1 ? 1 : root.account.note == 2 ? 2 : root.account.note == 6 ? 3 : 0;
     value: root.account.balance;
     negative: root.account.negative;
     dim: root.archived;
@@ -26,6 +27,20 @@ component Row inherits ListRow {
             Accounts.show-values(root.account.id);
         } else {
             Accounts.show-transactions(root.account.id);
+        }
+    }
+    if root.valued && !root.archived: VerticalLayout {
+        alignment: center;
+        Button {
+            icon: Icons.edit;
+            text: root.narrow ? "" : @tr("Update value");
+            label: @tr("Update value of {}", root.account.name);
+            kind: secondary;
+            clicked => {
+                Accounts.anchor-x = self.absolute-position.x + self.width;
+                Accounts.anchor-y = self.absolute-position.y + self.height;
+                Accounts.update-value(root.account.id);
+            }
         }
     }
     VerticalLayout {
@@ -65,26 +80,24 @@ component Row inherits ListRow {
     }
 }
 
-// How many rows the page has, archived ones included.
-global Count {
-    public pure function all() -> int {
-        return Accounts.cards.length + Accounts.savings.length + Accounts.investments.length + Accounts.assets-held.length
-            + Accounts.loans.length + Accounts.archived.length;
-    }
-}
-
 component Group inherits VerticalLayout {
     in property <string> title;
     in property <[AccountRow]> rows;
+    in property <bool> narrow;
     spacing: Theme.space-s;
     Eyebrow { name: root.title; }
     RowList {
-        for account in root.rows: Row { account: account; }
+        for account in root.rows: Row { account: account; narrow: root.narrow; }
     }
 }
 
+// The accounts page and, with `assets`, the page of investments and assets.
 export component AccountsPage inherits VerticalLayout {
     in property <bool> narrow;
+    in property <bool> assets;
+    property <[AccountRow]> archived: root.assets ? Accounts.archived-assets : Accounts.archived;
+    property <int> rows: root.archived.length + (root.assets ? Accounts.investments.length + Accounts.assets-held.length
+        : Accounts.cards.length + Accounts.savings.length + Accounts.loans.length);
     spacing: Theme.space-m;
     if Accounts.state == AccountsState.loading: HorizontalLayout {
         alignment: center;
@@ -92,41 +105,52 @@ export component AccountsPage inherits VerticalLayout {
         Spinner { }
     }
     if Accounts.state == AccountsState.failed: LoadFailed { error: Accounts.error; retry => { Accounts.shown(); } }
-    if Accounts.state == AccountsState.ready && Count.all() == 0: Card {
+    if Accounts.state == AccountsState.ready && root.rows == 0: Card {
         EmptyState {
             icon: Icons.wallet;
             title: @tr("Nothing here yet");
-            text: @tr("Add what you own and owe, such as your checking account, cash, a car or a loan.");
-            Button { icon: Icons.plus; text: @tr("Add"); clicked => { Accounts.add(); } }
+            text: root.assets ? @tr("Add what you own that changes in value, such as investments, a car or a home.")
+                : @tr("Add the accounts you pay from and owe on, such as your checking account, cash or a loan.");
+            Button { icon: Icons.plus; text: root.assets ? @tr("Add asset") : @tr("Add account"); clicked => { Accounts.add(); } }
         }
     }
-    if Accounts.state == AccountsState.ready && Count.all() > 0: VerticalLayout {
+    if Accounts.state == AccountsState.ready && root.rows > 0: VerticalLayout {
         spacing: Theme.space-m;
-        Body { text: @tr("What you own and owe, including all transactions."); color: Theme.mut; min-width: 0; }
+        Body {
+            text: root.assets ? @tr("Things you own that change in value. You enter what they are worth.")
+                : @tr("Money you spend from and owe. The balance follows your transactions.");
+            color: Theme.mut;
+            wrap: word-wrap;
+            min-width: 0;
+        }
         Totals {
             narrow: root.narrow;
-            items: [
-                { label: @tr("Assets"), value: Accounts.assets },
+            items: root.assets ? [
+                { label: @tr("Worth now"), value: Accounts.worth-now },
+                { label: @tr("Paid in"), value: Accounts.paid-total },
+                { label: @tr("Change"), value: Accounts.change-total, tone: Accounts.change-tone },
+            ] : [
+                { label: @tr("In accounts"), value: Accounts.in-accounts },
                 { label: @tr("Debts"), value: Accounts.debts, tone: Accounts.in-debt ? 2 : 0 },
-                { label: @tr("Net worth"), value: Accounts.net-worth, tone: Accounts.below-zero ? 2 : 0 },
+                { label: @tr("Balance"), value: Accounts.balance, tone: Accounts.below-zero ? 2 : 0 },
             ];
         }
-        for other in Accounts.converted: Caption {
+        for other in root.assets ? Accounts.converted-assets : Accounts.converted: Caption {
             text: @tr("In {0}. {n} account in {1} is converted with the rate of {2}." | "In {0}. {n} accounts in {1} are converted with the rate of {2}." % other.count, Accounts.main-currency, other.currency, other.date);
             wrap: word-wrap;
             min-width: 0;
         }
-        for currency in Accounts.missing: Caption { text: @tr("{} is left out: there is no exchange rate.", currency); color: Theme.warn; wrap: word-wrap; min-width: 0; }
-        if Accounts.cards.length > 0: Group { title: @tr("Checking and cards"); rows: Accounts.cards; }
-        if Accounts.savings.length > 0: Group { title: @tr("Savings and cash"); rows: Accounts.savings; }
-        if Accounts.investments.length > 0: Group { title: @tr("Investments"); rows: Accounts.investments; }
-        if Accounts.assets-held.length > 0: Group { title: @tr("Property and valuables"); rows: Accounts.assets-held; }
-        if Accounts.loans.length > 0: Group { title: @tr("Loans"); rows: Accounts.loans; }
-        if Accounts.archived.length > 0: VerticalLayout {
+        for currency in root.assets ? Accounts.missing-assets : Accounts.missing: Caption { text: @tr("{} is left out: there is no exchange rate.", currency); color: Theme.warn; wrap: word-wrap; min-width: 0; }
+        if !root.assets && Accounts.cards.length > 0: Group { title: @tr("Checking and cards"); rows: Accounts.cards; narrow: root.narrow; }
+        if !root.assets && Accounts.savings.length > 0: Group { title: @tr("Savings and cash"); rows: Accounts.savings; narrow: root.narrow; }
+        if root.assets && Accounts.investments.length > 0: Group { title: @tr("Investments"); rows: Accounts.investments; narrow: root.narrow; }
+        if root.assets && Accounts.assets-held.length > 0: Group { title: @tr("Property and valuables"); rows: Accounts.assets-held; narrow: root.narrow; }
+        if !root.assets && Accounts.loans.length > 0: Group { title: @tr("Loans"); rows: Accounts.loans; narrow: root.narrow; }
+        if root.archived.length > 0: VerticalLayout {
             spacing: Theme.space-s;
-            Disclosure { text: @tr("Archived ({})", Accounts.archived.length); open <=> Accounts.archive-open; }
+            Disclosure { text: @tr("Archived ({})", root.archived.length); open <=> Accounts.archive-open; }
             if Accounts.archive-open: RowList {
-                for account in Accounts.archived: Row { account: account; archived: true; }
+                for account in root.archived: Row { account: account; archived: true; }
             }
         }
     }

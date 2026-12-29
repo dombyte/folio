@@ -6,6 +6,7 @@
 
 use super::chart::int as number;
 use super::chart::model;
+use super::editor;
 use super::german;
 use super::showing;
 use super::with_picked;
@@ -129,7 +130,8 @@ impl Kept {
     /// Keeps the picks among what there is, and works out what the category lists offer.
     fn settle(&mut self) {
         if self.account().is_none() {
-            let first = self.open().next().map(|(a, _)| a.id);
+            let paid_from = self.open().find(|(a, _)| editor::spends(a.kind));
+            let first = paid_from.or_else(|| self.open().next()).map(|(a, _)| a.id);
             self.account = first;
         }
         if !self.profiles.iter().any(|(b, _)| Some(b.id) == self.profile) {
@@ -729,6 +731,10 @@ pub fn wire(shared: &Shared, app: &App) {
     on!(on_ask_roll_back, |s, app, at| ask_roll_back(s, &app, at));
     on!(on_roll_back, |s, app| roll_back(s, &app));
     on!(on_pick_tab, |s, app, tab| {
+        // The tabs are hidden while a profile is edited: a link from elsewhere must not drop it.
+        if app.global::<Importer>().get_editor() != folio_ui::ProfileEditor::None {
+            return;
+        }
         profiles::close(&mut lock(s).import, &app);
         app.global::<Importer>().set_tab(tab);
     });
@@ -781,6 +787,22 @@ pub fn wire(shared: &Shared, app: &App) {
 
 #[cfg(test)]
 mod tests {
+    use folio_core::{AccountKind, Currency};
+
+    use super::*;
+
+    #[test]
+    fn a_statement_starts_on_an_account_that_is_paid_from() {
+        let account = |name, kind| (Account::new(name, kind, Currency::EUR, 0).unwrap(), 0);
+        let mut kept =
+            Kept { accounts: vec![account("Auto", AccountKind::Asset), account("Giro", AccountKind::Checking)], ..Kept::default() };
+        kept.settle();
+        assert_eq!(kept.account, Some(kept.accounts[1].0.id));
+        kept.accounts.pop();
+        kept.settle();
+        assert_eq!(kept.account, Some(kept.accounts[0].0.id), "better than none");
+    }
+
     #[test]
     fn a_rule_text_ends_before_numbers() {
         let cases = [

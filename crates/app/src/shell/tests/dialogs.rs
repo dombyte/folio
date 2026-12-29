@@ -379,6 +379,7 @@ async fn vanished(app: &App, workspace: &Path) {
         Page::Overview,
         Page::Transactions,
         Page::Accounts,
+        Page::Assets,
         Page::Categories,
         Page::Budgets,
         Page::Goals,

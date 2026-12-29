@@ -2,13 +2,14 @@ import { PlainExport } from "../shared/types.slint";
 import { OverviewPage, OverviewActions } from "../overview/page.slint";
 import { CardSettings, CustomCardDialog } from "../overview/settings.slint";
 import { AccountsPage } from "../accounts/page.slint";
-import { AccountForm, ValuesDialog, AccountQuestion } from "../accounts/dialogs.slint";
+import { AccountForm, ValuesDialog, ValueUpdate, AccountQuestion } from "../accounts/dialogs.slint";
 import { Accounts, AccountDialog } from "../accounts/state.slint";
 import { CategoriesPage } from "../categories/page.slint";
 import { CategoryForm, CategoryQuestion } from "../categories/dialogs.slint";
 import { Categories, CategoryDialog } from "../categories/state.slint";
 import { ImportPage, ImportReview, ProfileQuestion, RollBackQuestion } from "../import/page.slint";
-import { Importer } from "../import/state.slint";
+import { Importer, ProfileEditor } from "../import/state.slint";
+import { ProfileEditorActions } from "../import/profiles.slint";
 import { BudgetsPage, BudgetForm, BudgetMonth } from "../budgets/page.slint";
 import { Budgets, BudgetsState } from "../budgets/state.slint";
 import { GoalsPage, GoalForm, GoalQuestion } from "../goals/page.slint";
@@ -29,7 +30,7 @@ import { RateForm } from "../settings/rates.slint";
 import { HintLayer, Theme, Icons, Body, Title, Button, ButtonKind, NavItem, NavGroup, NavBrand, NoticeBar, NavTip, NavTipBubble, Tone, StatusChip, Dialog, ToastBar, KeyReturn, Layers } from "../../design/index.slint";
 import { Gate } from "../gate/state.slint";
 import { Main, Page, NoticeKind, Notice, FullCheckState, ToastKind, Toast } from "state.slint";
-import { TransactionsPage } from "../transactions/page.slint";
+import { TransactionsPage, TransactionActions } from "../transactions/page.slint";
 import { Transactions, Detail, Question } from "../transactions/state.slint";
 import { ExportDialog } from "../transactions/export.slint";
 import { Editor } from "../editor/state.slint";
@@ -50,7 +51,7 @@ component Message inherits ToastBar {
         : toast.kind == ToastKind.saved ? @tr("Transaction saved.")
         : toast.kind == ToastKind.edited ? @tr("Saved as a reversal plus a new transaction.")
         : toast.kind == ToastKind.file-not-attached ? @tr("A file could not be attached. Nothing was saved.")
-        : toast.kind == ToastKind.no-account ? @tr("Add an account first.")
+        : toast.kind == ToastKind.no-account ? @tr("Add a checking, savings, cash or credit card account first.")
         : toast.kind == ToastKind.account-saved ? @tr("Account saved.")
         : toast.kind == ToastKind.account-created ? @tr("Account created.")
         : toast.kind == ToastKind.account-archived ? @tr("Account archived.")
@@ -82,8 +83,8 @@ component Message inherits ToastBar {
         : toast.kind == ToastKind.budget-removed ? @tr("Budget removed.")
         : toast.kind == ToastKind.goal-saved ? @tr("Savings goal saved.")
         : toast.kind == ToastKind.goal-deleted ? @tr("Savings goal deleted.")
-        : toast.kind == ToastKind.item-saved ? @tr("Recurring item saved.")
-        : toast.kind == ToastKind.item-deleted ? @tr("Recurring item deleted.")
+        : toast.kind == ToastKind.item-saved ? @tr("Regular payment saved.")
+        : toast.kind == ToastKind.item-deleted ? @tr("Regular payment deleted.")
         : toast.kind == ToastKind.ticked-off ? @tr("Marked as recorded.")
         : toast.kind == ToastKind.unsettled ? @tr("Undone. The due date is open again.")
         : toast.kind == ToastKind.hint-dismissed ? @tr("Hint dismissed.")
@@ -111,7 +112,11 @@ component Sidebar inherits Rectangle {
     VerticalLayout {
         padding: Theme.space-s + Theme.space-xs;
         spacing: Theme.space-xs;
-        NavBrand { mini: root.mini; }
+        HorizontalLayout {
+            NavBrand { mini: root.mini; horizontal-stretch: 1; }
+            if !root.mini && !root.drawer: Button { width: Theme.control; icon: Icons.collapse; label: @tr("Collapse sidebar"); hint: self.label; kind: ghost; clicked => { Main.pick-sidebar(2); } }
+        }
+        if root.mini: Button { icon: Icons.collapse; label: @tr("Expand sidebar"); hint: self.label; kind: ghost; clicked => { Main.pick-sidebar(1); } }
         Rectangle { height: Theme.space-s; }
         Button {
             icon: Icons.plus;
@@ -130,28 +135,23 @@ component Sidebar inherits Rectangle {
                 alignment: start;
                 spacing: Theme.space-xs / 2;
                 NavItem { icon: Icons.overview; text: @tr("Overview"); mini: root.mini; current: Main.page == Page.overview; clicked => { Main.go(Page.overview); } }
-                NavItem { icon: Icons.entries; text: @tr("Transactions"); mini: root.mini; current: Main.page == Page.transactions || Main.page == Page.imports; clicked => { Main.go(Page.transactions); } }
+                NavItem { icon: Icons.entries; text: @tr("Transactions"); mini: root.mini; current: Main.page == Page.transactions; clicked => { Main.go(Page.transactions); } }
+                NavItem { icon: Icons.download; text: @tr("Import"); mini: root.mini; current: Main.page == Page.imports; clicked => { Main.go(Page.imports); Importer.pick-tab(0); } }
                 NavItem { icon: Icons.reports; text: @tr("Reports"); mini: root.mini; current: Main.page == Page.reports; clicked => { Main.go(Page.reports); } }
+                NavGroup { text: @tr("Money"); mini: root.mini; }
+                NavItem { icon: Icons.accounts; text: @tr("Accounts"); mini: root.mini; current: Main.page == Page.accounts; clicked => { Main.go(Page.accounts); } }
+                NavItem { icon: Icons.account-kind(5); text: @tr("Assets"); mini: root.mini; current: Main.page == Page.assets; clicked => { Main.go(Page.assets); } }
+                NavItem { icon: Icons.categories; text: @tr("Categories"); mini: root.mini; current: Main.page == Page.categories; clicked => { Main.go(Page.categories); } }
                 NavGroup { text: @tr("Planning"); mini: root.mini; }
                 NavItem { icon: Icons.calendar; text: @tr("Calendar"); mini: root.mini; current: Main.page == Page.calendar; clicked => { Main.go(Page.calendar); } }
                 NavItem { icon: Icons.budgets; text: @tr("Budgets"); mini: root.mini; current: Main.page == Page.budgets; clicked => { Main.go(Page.budgets); } }
                 NavItem { icon: Icons.goals; text: @tr("Goals"); mini: root.mini; current: Main.page == Page.goals; clicked => { Main.go(Page.goals); } }
-                NavItem { icon: Icons.contracts; text: @tr("Bills & subscriptions"); mini: root.mini; current: Main.page == Page.contracts; clicked => { Main.go(Page.contracts); } }
-                NavGroup { text: @tr("Manage"); mini: root.mini; }
-                NavItem { icon: Icons.accounts; text: @tr("Wealth"); mini: root.mini; current: Main.page == Page.accounts; clicked => { Main.go(Page.accounts); } }
-                NavItem { icon: Icons.categories; text: @tr("Categories"); mini: root.mini; current: Main.page == Page.categories; clicked => { Main.go(Page.categories); } }
+                NavItem { icon: Icons.contracts; text: @tr("Regular payments"); mini: root.mini; badge: Main.deadlines; current: Main.page == Page.contracts; clicked => { Main.go(Page.contracts); } }
             }
         }
         Rectangle { height: Theme.stroke; background: Theme.line; }
         NavItem { icon: Icons.settings; text: @tr("Settings"); mini: root.mini; current: Main.page == Page.settings; clicked => { Main.go(Page.settings); } }
         NavItem { icon: Icons.workspace; text: @tr("Close workspace"); mini: root.mini; clicked => { Gate.close-workspace(); } }
-        if !root.drawer: NavItem {
-            icon: Icons.collapse;
-            text: @tr("Collapse");
-            label: root.mini ? @tr("Expand sidebar") : @tr("Collapse sidebar");
-            mini: root.mini;
-            clicked => { Main.pick-sidebar(root.mini ? 1 : 2); }
-        }
         if !root.mini: HorizontalLayout {
             padding-left: Theme.space-s + Theme.space-xs;
             Body { text: @tr("Version {}", Main.version); color: Theme.faint; font-size: Theme.text-group; }
@@ -162,7 +162,9 @@ component Sidebar inherits Rectangle {
 
 component Notices inherits VerticalLayout {
     spacing: Theme.space-s;
-    for notice[index] in Main.notices: NoticeBar {
+    for notice[index] in Main.notices: VerticalLayout {
+        // A deadline is a banner where it is acted on; elsewhere the sidebar counts it.
+        if notice.kind != NoticeKind.contract-deadline || Main.page == Page.overview || Main.page == Page.contracts: NoticeBar {
         tone: notice.kind == NoticeKind.database-damaged || notice.kind == NoticeKind.database-changed ? Tone.neg : Tone.warn;
         title: notice.kind == NoticeKind.database-damaged ? @tr("The data check found damage in the workspace")
             : notice.kind == NoticeKind.attachment-missing ? @tr("{n} attachment is missing." | "{n} attachments are missing." % notice.count)
@@ -203,6 +205,7 @@ component Notices inherits VerticalLayout {
             }
         }
         dismiss => { Main.dismiss(index); }
+        }
     }
 }
 
@@ -212,6 +215,7 @@ component Content inherits Rectangle {
     in property <length> list-width;
     callback menu();
     property <length> gutter: root.narrow ? Theme.space-m : Theme.space-xl;
+    property <bool> tight: root.list-width < Theme.break-header;
     VerticalLayout {
         HorizontalLayout {
             padding-left: root.gutter;
@@ -231,8 +235,9 @@ component Content inherits Rectangle {
                     : Main.page == Page.calendar ? @tr("Calendar")
                     : Main.page == Page.budgets ? @tr("Budgets")
                     : Main.page == Page.goals ? @tr("Goals")
-                    : Main.page == Page.contracts ? @tr("Bills & subscriptions")
-                    : Main.page == Page.accounts ? @tr("Wealth")
+                    : Main.page == Page.contracts ? @tr("Regular payments")
+                    : Main.page == Page.accounts ? @tr("Accounts")
+                    : Main.page == Page.assets ? @tr("Assets")
                     : Main.page == Page.categories ? @tr("Categories")
                     : Main.page == Page.imports ? @tr("Import")
                     : @tr("Settings");
@@ -241,37 +246,22 @@ component Content inherits Rectangle {
                 alignment: center;
                 HorizontalLayout {
                     spacing: Theme.space-s;
-                    if Main.page == Page.transactions: Button {
-                        property <bool> fits: Transactions.total <= Transactions.print-limit;
-                        icon: Icons.printer;
-                        label: @tr("Print");
-                        hint: self.fits ? self.label : @tr("Up to 10,000 transactions can be printed. Narrow the filter.");
-                        kind: secondary;
-                        enabled: Transactions.total > 0 && self.fits;
-                        clicked => { Transactions.asked = PlainExport.print; }
-                    }
-                    if Main.page == Page.transactions: Button {
-                        icon: Icons.upload;
-                        text: root.narrow ? "" : @tr("Export");
-                        label: @tr("Export");
-                        kind: secondary;
-                        enabled: Transactions.total > 0;
-                        clicked => { Transactions.asked = PlainExport.csv; }
-                    }
-                    if Main.page == Page.transactions: Button { icon: Icons.download; text: root.narrow ? "" : @tr("Import"); label: @tr("Import"); kind: secondary; clicked => { Main.go(Page.imports); } }
-                    if Main.page == Page.imports: Button { icon: Icons.chev-left; text: root.narrow ? "" : @tr("Transactions"); label: @tr("Back to transactions"); kind: ghost; clicked => { Main.go(Page.transactions); } }
+                    if Main.page == Page.transactions: TransactionActions { narrow: root.tight; edge: root.width; }
                     if Main.page == Page.budgets && !root.narrow && Budgets.state == BudgetsState.ready: BudgetMonth { }
                     if Main.page == Page.goals: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New savings goal"); label: @tr("New savings goal"); clicked => { Goals.add(); } }
-                    if Main.page == Page.reports && !root.narrow: ReportControls { two-months: true; edge: root.width; }
+                    if Main.page == Page.reports && !root.narrow: ReportControls { two-months: true; edge: root.width; worded: !root.tight; }
                     if Main.page == Page.calendar && !root.narrow: CalendarMonth { }
-                    if Main.page == Page.contracts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New recurring item"); label: @tr("New recurring item"); clicked => { Contracts.add(); } }
-                    if Main.page == Page.accounts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("Add"); label: @tr("Add to wealth"); clicked => { Accounts.add(); } }
+                    if Main.page == Page.contracts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New regular payment"); label: @tr("New regular payment"); clicked => { Contracts.add(); } }
+                    if Main.page == Page.accounts: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("Add account"); label: @tr("Add account"); clicked => { Accounts.add(); } }
+                    if Main.page == Page.assets: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("Add asset"); label: @tr("Add asset"); clicked => { Accounts.add(); } }
+                    if Main.page == Page.categories: Button { icon: Icons.upload; text: root.narrow ? "" : @tr("Import rules"); label: @tr("Import rules"); kind: secondary; clicked => { Main.go(Page.imports); Importer.pick-tab(1); } }
                     if Main.page == Page.categories: Button { icon: Icons.plus; text: root.narrow ? "" : @tr("New category"); label: @tr("New category"); clicked => { Categories.add(); } }
                     if Main.page == Page.overview && !root.narrow && Overview.controls: OverviewActions { }
                     // Lower than the buttons, so it is centred on its own.
                     if Main.full-check != FullCheckState.idle: VerticalLayout {
                         alignment: center;
                         StatusChip {
+                            compact: root.narrow;
                             busy: Main.full-check == FullCheckState.running;
                             text: self.busy ? @tr("Checking the workspace …") : @tr("Workspace checked");
                         }
@@ -289,6 +279,7 @@ component Content inherits Rectangle {
                 Notices { }
             }
             TransactionsPage {
+                dated: root.tight;
                 gutter: root.gutter;
                 narrow: root.list-width < Theme.break-list;
                 available: root.list-width - 2 * root.gutter;
@@ -327,7 +318,7 @@ component Content inherits Rectangle {
                     narrow: root.narrow;
                     available: root.list-width - 2 * root.gutter;
                 }
-                if Main.page == Page.accounts: AccountsPage { narrow: root.list-width < Theme.break-list; }
+                if Main.page == Page.accounts || Main.page == Page.assets: AccountsPage { assets: Main.page == Page.assets; narrow: root.list-width < Theme.break-list; }
                 if Main.page == Page.categories: CategoriesPage { }
                 if Main.page == Page.budgets: BudgetsPage { narrow: root.narrow; stacked: root.list-width < Theme.break-list; across: root.list-width; }
                 if Main.page == Page.goals: GoalsPage { available: root.list-width - 2 * root.gutter; }
@@ -337,6 +328,13 @@ component Content inherits Rectangle {
                 if Main.page == Page.settings: SettingsPage { available: root.list-width - 2 * root.gutter; }
                 if Main.page == Page.imports: ImportPage { available: root.list-width - 2 * root.gutter; narrow: root.list-width < Theme.break-list; }
             }
+        }
+        if Main.page == Page.imports && Importer.editor != ProfileEditor.none: HorizontalLayout {
+            padding-left: root.gutter;
+            padding-right: root.gutter;
+            padding-top: Theme.space-s;
+            padding-bottom: Theme.space-m;
+            ProfileEditorActions { narrow: root.list-width < Theme.break-list; }
         }
     }
 }
@@ -565,6 +563,7 @@ export component MainWindow inherits TouchArea {
         if Editor.open && Editor.discarding: DiscardQuestion { layer: 5; }
         if Accounts.dialog == AccountDialog.form: AccountForm { }
         if Accounts.dialog == AccountDialog.values: ValuesDialog { }
+        if Accounts.dialog == AccountDialog.update: ValueUpdate { }
         if Accounts.dialog == AccountDialog.archive || Accounts.dialog == AccountDialog.delete: AccountQuestion { }
         if Categories.dialog == CategoryDialog.form: CategoryForm { }
         if Categories.dialog != CategoryDialog.none && Categories.dialog != CategoryDialog.form: CategoryQuestion { }
