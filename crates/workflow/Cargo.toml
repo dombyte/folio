@@ -13,7 +13,7 @@ folio-export.workspace = true
 folio-importer.workspace = true
 folio-storage.workspace = true
 folio-fs.workspace = true
-time.workspace = true
+time = { workspace = true, features = ["local-offset"] }
 uuid.workspace = true
 
 [dev-dependencies]

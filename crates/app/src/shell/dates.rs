@@ -6,7 +6,9 @@
 use super::chart::model;
 use folio_ui::{App, DateParts, RangePick};
 use slint::{ComponentHandle, Model, ModelRc};
-use time::{Date, Month, OffsetDateTime};
+use time::{Date, Month};
+
+pub(super) use folio_workflow::today;
 
 /// The periods every page offers, in the order of the menu.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -211,11 +213,6 @@ pub(super) fn wire(app: &App) {
         range.set_from(from);
         range.set_to(to);
     });
-}
-
-// shortcut: "today" is the UTC date, like every default date; use the local one once `time` can read the offset safely.
-pub(super) fn today() -> Date {
-    OffsetDateTime::now_utc().date()
 }
 
 #[cfg(test)]

@@ -49,7 +49,6 @@ struct Data {
 }
 
 fn this_month() -> Date {
-    // shortcut: "today" is the UTC date, like every default date; use the local one once `time` can read the offset safely.
     let today = dates::today();
     today.replace_day(1).unwrap_or(today)
 }
