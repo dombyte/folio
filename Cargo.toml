@@ -20,9 +20,9 @@ folio-fs = { path = "crates/fs" }
 folio-storage = { path = "crates/storage" }
 folio-export = { path = "crates/export" }
 folio-importer = { path = "crates/importer" }
-folio-quotes = { path = "crates/quotes" }
+folio-online = { path = "crates/online" }
 
-# Online, only through folio-quotes and only what the user turns on. No webpki-roots: its license is not on
+# Online, only through folio-online and only what the user turns on. No webpki-roots: its license is not on
 # the allow list; the certificates are the system's. `ring` instead of rustls's default aws-lc, which needs cmake.
 ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider"] }
 rustls-native-certs = "0.8.5"

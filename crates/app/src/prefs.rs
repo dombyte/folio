@@ -45,7 +45,7 @@ pub struct Prefs {
     pub rate_source: u8,
     /// The Frankfurter server; empty for the public one.
     pub rate_server: String,
-    /// The custom address and where its answer has dates and rates (`folio_quotes::Source`). May hold a key.
+    /// The custom address and where its answer has dates and rates (`folio_online::Source`). May hold a key.
     pub rate_url: String,
     pub rate_dates: String,
     pub rate_values: String,

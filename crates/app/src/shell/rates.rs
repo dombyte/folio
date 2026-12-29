@@ -5,7 +5,7 @@
 //! units per euro and shown as what one unit is worth in euros.
 
 use folio_core::{Currency, Rate, worth};
-use folio_quotes as quotes;
+use folio_online as quotes;
 use folio_ui::{App, Gate, Page, RateRow, Rates, Screen, Settings, SettingsSection, ToastKind};
 use folio_workflow as wf;
 use slint::{ComponentHandle, ModelRc, SharedString};

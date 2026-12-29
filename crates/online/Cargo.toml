@@ -1,5 +1,5 @@
 [package]
-name = "folio-quotes"
+name = "folio-online"
 description = "Downloads exchange rates: the only crate that goes online."
 version.workspace = true
 edition.workspace = true
