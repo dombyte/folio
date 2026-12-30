@@ -3016,8 +3016,8 @@ msgstr "Im Nettovermögen fehlt {}: Es gibt keinen Wechselkurs."
 msgid "Download exchange rates"
 msgstr "Wechselkurse herunterladen"
 
-msgid "Sends your IP address, the currencies and dates. Never amounts."
-msgstr "Gesendet werden deine IP-Adresse, die Währungen und Tage. Nie Beträge."
+msgid "Sends your IP address, the currencies and dates to the server you choose (default: Frankfurter). Never amounts."
+msgstr "Gesendet werden deine IP-Adresse, die Währungen und Tage an den Server, den du wählst (Standard: Frankfurter). Nie Beträge."
 
 msgid "Off"
 msgstr "Aus"
@@ -3445,8 +3445,8 @@ msgstr "Nicht jetzt"
 msgid "Check for updates"
 msgstr "Nach Updates suchen"
 
-msgid "Once a day. The server sees your IP address. Your data is not sent."
-msgstr "Einmal am Tag. Der Server sieht deine IP-Adresse. Deine Daten werden nicht übertragen."
+msgid "Once a day. GitHub sees your IP address. Your data is not sent."
+msgstr "Einmal am Tag. GitHub sieht deine IP-Adresse. Deine Daten werden nicht übertragen."
 
 msgid "On"
 msgstr "An"
@@ -3529,8 +3529,8 @@ msgstr "Dann startest du es wie deine anderen Programme. Folio behält eine eige
 msgid "Check for updates once a day"
 msgstr "Einmal am Tag nach Updates suchen"
 
-msgid "The download server then sees your IP address. Your accounts, amounts and files are not sent."
-msgstr "Der Download-Server sieht dann deine IP-Adresse. Konten, Beträge und Dateien werden nicht gesendet."
+msgid "GitHub then sees your IP address. Your accounts, amounts and files are not sent."
+msgstr "GitHub sieht dann deine IP-Adresse. Konten, Beträge und Dateien werden nicht gesendet."
 
 msgid "You can change this later in Settings."
 msgstr "Das kannst du später in den Einstellungen ändern."

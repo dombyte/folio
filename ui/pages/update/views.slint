@@ -51,7 +51,7 @@ export component FirstStart inherits Dialog {
     if Settings.menu-error != "": Callout { tone: Tone.neg; text: @tr("The action failed: {}", Settings.menu-error); }
     if Update.asking: Checkbox {
         text: @tr("Check for updates once a day");
-        hint: @tr("The download server then sees your IP address. Your accounts, amounts and files are not sent.");
+        hint: @tr("GitHub then sees your IP address. Your accounts, amounts and files are not sent.");
         checked <=> root.updates;
     }
     Small { text: @tr("You can change this later in Settings."); }
@@ -155,7 +155,7 @@ export component UpdateSettings inherits SettingCard {
         first: true;
         narrow: root.narrow;
         title: @tr("Check for updates");
-        hint: @tr("Once a day. The server sees your IP address. Your data is not sent.");
+        hint: @tr("Once a day. GitHub sees your IP address. Your data is not sent.");
         Switch {
             text: Update.automatic ? @tr("On") : @tr("Off");
             accessible-label: @tr("Check for updates");
