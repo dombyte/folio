@@ -1,5 +1,6 @@
 import { Theme, Body, Caption, Title, Button, ButtonKind, LinkButton, Dialog, Meter, NoticeBar, Tone, Callout, SettingCard, SettingRow, Switch } from "../../design/index.slint";
 import { Update, UpdateDialog, UpdateStatus } from "state.slint";
+import { Settings } from "../settings/state.slint";
 
 component Head inherits Title {
     font-size: Theme.text-brand;
@@ -31,6 +32,18 @@ export component UpdateQuestion inherits Dialog {
     Buttons {
         Button { text: @tr("Don’t check"); kind: secondary; clicked => { Update.answer(false); } }
         Button { text: @tr("Check once a day"); kind: secondary; clicked => { Update.answer(true); } }
+    }
+}
+
+/// The other first-start question, asked before the one about updates. Only for an AppImage.
+export component MenuQuestion inherits Dialog {
+    Head { text: @tr("Add Folio to your app menu?"); }
+    if Settings.menu-error == "": Text { text: @tr("Then you can start it like your other programs. Folio keeps its own copy, so you can delete the downloaded file afterwards."); }
+    if Settings.menu-error == "": Small { text: @tr("You can also do this later in Settings › Appearance."); }
+    if Settings.menu-error != "": Callout { tone: Tone.neg; text: @tr("The action failed: {}", Settings.menu-error); }
+    Buttons {
+        Button { text: Settings.menu-error == "" ? @tr("Not now") : @tr("Close"); kind: secondary; clicked => { Settings.answer-menu(false); } }
+        if Settings.menu-error == "": Button { text: @tr("Add to app menu"); clicked => { Settings.answer-menu(true); } }
     }
 }
 

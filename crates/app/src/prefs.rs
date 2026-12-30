@@ -56,6 +56,8 @@ pub struct Prefs {
     pub update_tried: u64,
     /// The version an install was started for; the next start says so if it is not running.
     pub update_to: String,
+    /// The AppImage was offered for the app menu.
+    pub menu_asked: bool,
 }
 
 pub fn now() -> u64 {

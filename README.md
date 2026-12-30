@@ -77,6 +77,11 @@ The `.deb` and the `.rpm` packages add Folio to the application menu.
 
 To add the AppImage to the application menu:
 
+1. Start the AppImage. At the first start, Folio asks if it can add itself to your app menu. Click
+   **Add to app menu**.
+
+To do this later:
+
 1. Start the AppImage and open a workspace.
 2. Go to **Settings** › **Appearance**.
 3. At **Add to app menu**, click **Add**.

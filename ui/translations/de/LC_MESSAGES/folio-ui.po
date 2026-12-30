@@ -2448,8 +2448,8 @@ msgstr "Für Zeilen, die die Regeln dieses Profils offen lassen"
 msgid "Add to app menu"
 msgstr "Zum App-Menü hinzufügen"
 
-msgid "Folio appears in your desktop’s menu with its icon. It keeps its own copy of the AppImage; add a newer download again to update it."
-msgstr "Folio erscheint mit Symbol im Menü deines Desktops. Dafür legt es eine eigene Kopie des AppImage an; füge einen neueren Download erneut hinzu, um sie zu aktualisieren."
+msgid "Folio appears in your desktop’s menu with its icon. It keeps its own copy of the AppImage, and updates reach that copy too."
+msgstr "Folio erscheint mit Symbol im Menü deines Desktops. Dafür legt es eine eigene Kopie des AppImage an, die Updates auch erreichen."
 
 msgid "Remove from app menu"
 msgstr "Aus dem App-Menü entfernen"
@@ -3568,3 +3568,12 @@ msgstr "Folio beendet sich und öffnet das Update. Ziehe Folio wie beim ersten M
 
 msgid "Folio closes, installs the update and opens again. Your data stays where it is."
 msgstr "Folio beendet sich, installiert das Update und startet neu. Deine Daten bleiben, wo sie sind."
+
+msgid "Add Folio to your app menu?"
+msgstr "Folio zum App-Menü hinzufügen?"
+
+msgid "Then you can start it like your other programs. Folio keeps its own copy, so you can delete the downloaded file afterwards."
+msgstr "Dann startest du es wie deine anderen Programme. Folio legt eine eigene Kopie an, du kannst die heruntergeladene Datei danach also löschen."
+
+msgid "You can also do this later in Settings › Appearance."
+msgstr "Du kannst das auch später unter Einstellungen › Erscheinungsbild tun."

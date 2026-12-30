@@ -59,7 +59,7 @@ component Appearance inherits SettingCard {
     if Settings.menu-add || Settings.menu-remove: SettingRow {
         narrow: root.narrow;
         title: @tr("Add to app menu");
-        hint: @tr("Folio appears in your desktop’s menu with its icon. It keeps its own copy of the AppImage; add a newer download again to update it.");
+        hint: @tr("Folio appears in your desktop’s menu with its icon. It keeps its own copy of the AppImage, and updates reach that copy too.");
         if Settings.menu-add: Button { icon: Icons.plus; text: @tr("Add"); label: @tr("Add to app menu"); kind: secondary; enabled: !Settings.saving; clicked => { Settings.add-to-menu(); } }
         if Settings.menu-remove: Button { text: @tr("Remove"); label: @tr("Remove from app menu"); kind: ghost; enabled: !Settings.saving; clicked => { Settings.remove-from-menu(); } }
     }

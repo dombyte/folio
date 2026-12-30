@@ -268,7 +268,7 @@ dmg (`packaging/macos.sh`, ad-hoc signed, not notarized) and a Windows setup per
 (`cargo packager`, config in `crates/app/Cargo.toml`), plus `SHA256SUMS`. `release.yml` calls one
 workflow per platform (`linux.yml`, `macos.yml`, `windows.yml`). Wayland shows a window icon only through the `.desktop` file named like the
 app id: deb and rpm install it, the AppImage offers "Add to app
-menu" in the settings, the tar.gz has none.
+menu" at the first start and in the settings, the tar.gz has none.
 
 The notes shown before an update come from the commit subjects (`packaging/notes/README.md`). `release.yml` signs
 `latest.json` (`packaging/update-list.sh`) with the key in the `release` environment; its public key and the spare's

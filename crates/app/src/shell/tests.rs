@@ -116,6 +116,11 @@ async fn update_notice_and_question(shell: &Shell, app: &App) {
     update::found(&shell.0, app, again);
     turn().await;
     assert!(!shows(app, "Folio 9.0.0 is available"), "put away until the next start");
+    let settings = app.global::<folio_ui::Settings>();
+    assert!(!settings.get_menu_asking(), "not an AppImage");
+    lock(&shell.0).prefs.menu_asked = false;
+    settings.invoke_answer_menu(false);
+    assert!(lock(&shell.0).prefs.menu_asked, "asked once");
     let file = std::env::temp_dir().join(format!("folio-test-update-{}", std::process::id()));
     std::fs::write(&file, "new").unwrap();
     let pending = || crate::update::Pending { install: crate::update::Install::Setup, file: file.clone() };
