@@ -389,15 +389,6 @@ pub fn reload(shared: &Shared, app: &App) {
     );
 }
 
-pub fn retranslate(shared: &Shared, app: &App) {
-    if app.global::<Accounts>().get_state() == AccountsState::Ready {
-        publish(shared, app);
-        if app.global::<Accounts>().get_dialog() == AccountDialog::Form {
-            check(shared, app);
-        }
-    }
-}
-
 /// Forgets what the closed workspace was showing.
 pub fn reset(app: &App) {
     let ui = app.global::<Accounts>();

@@ -4,8 +4,8 @@
 //! Wires the `Update` global: asking once, checking at most daily, downloading on a thread of its own, and handing
 //! the verified file to [`Shell::shutdown`](super::Shell::shutdown).
 
-use std::collections::VecDeque;
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant, UNIX_EPOCH};
@@ -25,7 +25,7 @@ const FEED: &str = match option_env!("FOLIO_UPDATE_FEED") {
 const PAGE: &str = "https://github.com/dombyte/folio/releases/latest";
 
 /// What `make build` and releases name it; anything but `X.Y.Z` is never updated.
-fn current() -> &'static str {
+pub(super) fn current() -> &'static str {
     option_env!("FOLIO_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
 }
 
@@ -60,7 +60,7 @@ impl Kept {
     }
 }
 
-/// One download, shared with its threads.
+/// One download, shared with its thread.
 #[derive(Default)]
 struct Run {
     done: AtomicU64,
@@ -68,32 +68,12 @@ struct Run {
     finished: AtomicBool,
 }
 
-/// Speed and time left, from how much had arrived over the last few seconds.
-#[derive(Default)]
-struct Speed {
-    seen: VecDeque<(f64, u64)>,
-    changed: f64,
-}
-
-impl Speed {
-    const WINDOW: f64 = 5.0;
-
-    /// Bytes per second and seconds left, none while too little is known, and whether nothing arrives.
-    fn sample(&mut self, at: f64, done: u64, total: u64) -> (Option<u64>, Option<u64>, bool) {
-        if self.seen.back().is_none_or(|&(_, last)| done > last) {
-            self.changed = at;
-        }
-        self.seen.push_back((at, done));
-        while self.seen.front().is_some_and(|&(t, _)| at - t > Self::WINDOW) {
-            self.seen.pop_front();
-        }
-        let speed = self.seen.front().and_then(|&(t, first)| {
-            // Too short a stretch says nothing yet.
-            (at - t >= 2.0 && done > first).then(|| ((done - first) as f64 / (at - t)) as u64)
-        });
-        let left = speed.filter(|&s| s > 0).map(|s| total.saturating_sub(done).div_ceil(s));
-        (speed, left, at - self.changed >= Self::WINDOW)
+/// Whether nothing has arrived for a while. `seen` holds the bytes so far and when they last grew.
+fn stalled(seen: &mut (u64, Instant), done: u64, now: Instant) -> bool {
+    if done > seen.0 {
+        *seen = (done, now);
     }
+    now.duration_since(seen.1) >= Duration::from_secs(5)
 }
 
 pub fn wire(shared: &Shared, app: &App) -> Timer {
@@ -117,7 +97,9 @@ pub fn wire(shared: &Shared, app: &App) -> Timer {
             ui.set_dialog(UpdateDialog::Confirm);
         }
     });
-    on!(on_start, |shared, app| start(shared, &app));
+    // Shows how far the download is.
+    let ticker = Rc::new(Timer::default());
+    on!(on_start, |shared, app| start(shared, &app, &ticker));
     on!(on_close, |shared, app| {
         let ui = app.global::<Update>();
         // Once installing there is no way back.
@@ -341,22 +323,16 @@ fn show_release(shared: &Shared, app: &App, release: Option<Release>, install: &
     lock(shared).update.release = release;
 }
 
-fn start(shared: &Shared, app: &App) {
+fn start(shared: &Shared, app: &App, ticker: &Rc<Timer>) {
     drop_ready(shared, app);
     let install = this_install();
     let found = lock(shared).update.release.as_ref().and_then(|r| r.package(&install.package()?).cloned());
     let (Some(package), Some(into)) = (found, install.download_to(&data_dir())) else { return };
     let ui = app.global::<Update>();
     let german_shown = german(app);
-    let name = package.url.rsplit('/').next().unwrap_or_default();
-    let server = package.url.split("://").nth(1).and_then(|r| r.split('/').next()).unwrap_or_default();
-    ui.set_file(name.into());
-    ui.set_server(server.into());
     ui.set_total(format::size(package.size, german_shown).into());
     ui.set_received(format::size(0, german_shown).into());
     ui.set_fraction(0.0);
-    ui.set_speed("".into());
-    ui.set_remaining(-1);
     ui.set_stalled(false);
     ui.set_dialog(UpdateDialog::Downloading);
 
@@ -365,28 +341,21 @@ fn start(shared: &Shared, app: &App) {
         old.cancel.store(true, Ordering::Relaxed);
     }
     let (ticking, weak, total) = (Arc::clone(&run), app.as_weak(), package.size);
-    std::thread::spawn(move || {
-        let (started, mut speed) = (Instant::now(), Speed::default());
-        while !ticking.finished.load(Ordering::Relaxed) && !ticking.cancel.load(Ordering::Relaxed) {
-            std::thread::sleep(Duration::from_millis(500));
-            let done = ticking.done.load(Ordering::Relaxed);
-            let (rate, left, stalled) = speed.sample(started.elapsed().as_secs_f64(), done, total);
-            let shown = Arc::clone(&ticking);
-            let posted = weak.upgrade_in_event_loop(move |app| {
-                if shown.finished.load(Ordering::Relaxed) || shown.cancel.load(Ordering::Relaxed) {
-                    return;
-                }
-                let (ui, german) = (app.global::<Update>(), german(&app));
-                ui.set_received(format::size(done, german).into());
-                ui.set_fraction((done as f64 / total.max(1) as f64) as f32);
-                ui.set_speed(rate.map(|r| format::size(r, german)).unwrap_or_default().into());
-                ui.set_remaining(left.map_or(-1, |s| i32::try_from(s).unwrap_or(i32::MAX)));
-                ui.set_stalled(stalled);
-            });
-            if posted.is_err() {
-                break;
+    let (own, mut seen) = (Rc::downgrade(ticker), (0, Instant::now()));
+    // Starting it again drops what watched an earlier download.
+    ticker.start(TimerMode::Repeated, Duration::from_millis(500), move || {
+        if ticking.finished.load(Ordering::Relaxed) || ticking.cancel.load(Ordering::Relaxed) {
+            if let Some(own) = own.upgrade() {
+                own.stop();
             }
+            return;
         }
+        let Some(app) = weak.upgrade() else { return };
+        let done = ticking.done.load(Ordering::Relaxed);
+        let ui = app.global::<Update>();
+        ui.set_received(format::size(done, german(&app)).into());
+        ui.set_fraction((done as f64 / total.max(1) as f64) as f32);
+        ui.set_stalled(stalled(&mut seen, done, Instant::now()));
     });
     let (shared, weak) = (Arc::clone(shared), app.as_weak());
     std::thread::spawn(move || {
@@ -429,16 +398,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn speed_and_time_left_wait_for_enough_and_a_standstill_is_named() {
-        let mut speed = Speed::default();
-        assert_eq!(speed.sample(0.5, 500, 10_000), (None, None, false));
-        assert_eq!(speed.sample(2.5, 2_500, 10_000), (Some(1_000), Some(8), false));
-        for at in [4.0, 6.0, 7.0] {
-            assert!(!speed.sample(at, 2_500 + (at as u64), 10_000).2);
-        }
-        for at in [9.0, 11.0] {
-            speed.sample(at, 2_507, 10_000);
-        }
-        assert_eq!(speed.sample(12.5, 2_507, 10_000), (None, None, true));
+    fn a_standstill_is_named_after_five_seconds_and_ends_with_the_next_bytes() {
+        let start = Instant::now();
+        let at = |s| start + Duration::from_secs(s);
+        let mut seen = (0, start);
+        assert!(!stalled(&mut seen, 0, at(4)));
+        assert!(stalled(&mut seen, 0, at(5)));
+        assert!(!stalled(&mut seen, 10, at(6)));
+        assert!(!stalled(&mut seen, 10, at(10)));
+        assert!(stalled(&mut seen, 10, at(11)));
     }
 }

@@ -1,4 +1,4 @@
-import { Theme, Body, Caption, Title, Button, ButtonKind, LinkButton, Dialog, Meter, NoticeBar, Tone, Callout, SettingCard, SettingRow, Switch } from "../../design/index.slint";
+import { Theme, Body, Caption, Title, Button, ButtonKind, LinkButton, Dialog, Meter, NoticeBar, Tone, Callout, SettingCard, SettingRow, Switch, Checkbox } from "../../design/index.slint";
 import { Update, UpdateDialog, UpdateStatus } from "state.slint";
 import { Settings } from "../settings/state.slint";
 
@@ -23,27 +23,41 @@ component Buttons inherits HorizontalLayout {
     spacing: Theme.space-s;
 }
 
-/// Asked once; closing it without an answer asks again at the next start.
-export component UpdateQuestion inherits Dialog {
-    Head { text: @tr("Should Folio check for updates?"); }
-    Text { text: @tr("Folio can ask its download server once a day and tell you when there is a new version."); }
-    Text { text: @tr("The server then sees your IP address. Your accounts, amounts and files are not sent."); }
-    Small { text: @tr("You can change this in Settings › About Folio."); }
-    Buttons {
-        Button { text: @tr("Don’t check"); kind: secondary; clicked => { Update.answer(false); } }
-        Button { text: @tr("Check once a day"); kind: secondary; clicked => { Update.answer(true); } }
+/// The one thing to do about a newer version, on the notice and in Settings.
+global Act {
+    out property <string> label: Update.manual ? @tr("Open download page")
+        : !Update.ready ? @tr("Update…")
+        : Update.by-hand ? @tr("Install now") : @tr("Restart now");
+    public function run() {
+        if Update.manual { Update.open-page(); } else if Update.ready { Update.install(); } else { Update.show(); }
     }
 }
 
-/// The other first-start question, asked before the one about updates. Only for an AppImage.
-export component MenuQuestion inherits Dialog {
-    Head { text: @tr("Add Folio to your app menu?"); }
-    if Settings.menu-error == "": Text { text: @tr("Then you can start it like your other programs. Folio keeps its own copy, so you can delete the downloaded file afterwards."); }
-    if Settings.menu-error == "": Small { text: @tr("You can also do this later in Settings › Appearance."); }
+/// What is asked once at the first start, on one screen: the app menu (an AppImage only) and the update check.
+/// Continue takes what is ticked, Cancel none of it; closing Folio instead asks again at the next start.
+export component FirstStart inherits Dialog {
+    property <bool> menu;
+    property <bool> updates;
+    function answer(apply: bool) {
+        if Settings.menu-asking { Settings.answer-menu(apply && root.menu); }
+        if Update.asking { Update.answer(apply && root.updates); }
+    }
+    Head { text: @tr("Before you start"); }
+    if Settings.menu-asking: Checkbox {
+        text: @tr("Add Folio to your app menu");
+        hint: @tr("Start it like your other programs. Folio keeps its own copy, so you can delete the downloaded file afterwards.");
+        checked <=> root.menu;
+    }
     if Settings.menu-error != "": Callout { tone: Tone.neg; text: @tr("The action failed: {}", Settings.menu-error); }
+    if Update.asking: Checkbox {
+        text: @tr("Check for updates once a day");
+        hint: @tr("GitHub then sees your IP address. Your accounts, amounts and files are not sent.");
+        checked <=> root.updates;
+    }
+    Small { text: @tr("You can change this later in Settings."); }
     Buttons {
-        Button { text: Settings.menu-error == "" ? @tr("Not now") : @tr("Close"); kind: secondary; clicked => { Settings.answer-menu(false); } }
-        if Settings.menu-error == "": Button { text: @tr("Add to app menu"); clicked => { Settings.answer-menu(true); } }
+        Button { text: @tr("Cancel"); kind: secondary; clicked => { root.answer(false); } }
+        Button { text: @tr("Continue"); clicked => { root.answer(true); } }
     }
 }
 
@@ -53,15 +67,8 @@ component Progress inherits VerticalLayout {
     HorizontalLayout {
         spacing: Theme.space-m;
         Body { text: @tr("{} of {}", Update.received, Update.total); font-weight: Theme.semibold; horizontal-stretch: 1; min-width: 0; }
-        Body {
-            text: Update.stalled ? @tr("Waiting for the connection…")
-                : Update.remaining < 0 ? @tr("Working out the time left…")
-                : Update.remaining < 60 ? @tr("About {n} second left" | "About {n} seconds left" % max(1, Update.remaining))
-                : @tr("About {n} minute left" | "About {n} minutes left" % round(Update.remaining / 60));
-            color: Theme.mut;
-        }
+        if Update.stalled: Body { text: @tr("Waiting for the connection…"); color: Theme.mut; }
     }
-    if Update.speed != "" && !Update.stalled: Small { text: @tr("{} per second", Update.speed); }
 }
 
 export component UpdateProgressDialog inherits Dialog {
@@ -90,17 +97,6 @@ export component UpdateProgressDialog inherits Dialog {
 
     if Update.dialog == UpdateDialog.downloading: Head { text: @tr("Downloading Folio {}", Update.version); }
     if Update.dialog == UpdateDialog.downloading: Progress { }
-    if Update.dialog == UpdateDialog.downloading: HorizontalLayout {
-        alignment: start;
-        LinkButton { text: Update.show-details ? @tr("▾ Details") : @tr("▸ Details"); clicked => { Update.show-details = !Update.show-details; } }
-    }
-    if Update.dialog == UpdateDialog.downloading && Update.show-details: VerticalLayout {
-        spacing: Theme.space-xs;
-        Small { text: @tr("File: {}", Update.file); wrap: char-wrap; }
-        Small { text: @tr("From: {}", Update.server); wrap: char-wrap; }
-        Small { text: @tr("Installed now: {}", Update.current); }
-        Small { text: @tr("The signature is checked before installing."); }
-    }
     if Update.dialog == UpdateDialog.downloading: Buttons {
         Button { text: @tr("Cancel"); kind: secondary; clicked => { Update.close(); } }
     }
@@ -147,11 +143,9 @@ export component UpdateNotice inherits NoticeBar {
     tone: Tone.accent;
     title: Update.ready ? @tr("Folio {} is ready to install", Update.version) : @tr("Folio {} is available", Update.version);
     text: Update.manual ? @tr("Download it, then install it the same way as the first time.") : @tr("You have Folio {}.", Update.current);
-    action: Update.manual ? @tr("Open download page")
-        : !Update.ready ? @tr("Update…")
-        : Update.by-hand ? @tr("Install now") : @tr("Restart now");
+    action: Act.label;
     dismiss-label: @tr("Not now");
-    act => { if Update.manual { Update.open-page(); } else if Update.ready { Update.install(); } else { Update.show(); } }
+    act => { Act.run(); }
     dismiss => { Update.hide-notice(); }
 }
 
@@ -161,7 +155,7 @@ export component UpdateSettings inherits SettingCard {
         first: true;
         narrow: root.narrow;
         title: @tr("Check for updates");
-        hint: @tr("Once a day. The server sees your IP address. Your data is not sent.");
+        hint: @tr("Once a day. GitHub sees your IP address. Your data is not sent.");
         Switch {
             text: Update.automatic ? @tr("On") : @tr("Off");
             accessible-label: @tr("Check for updates");
@@ -180,10 +174,8 @@ export component UpdateSettings inherits SettingCard {
             : Update.checked != "" ? @tr("Folio {} · Last checked {}", Update.current, Update.checked)
             : @tr("Folio {}", Update.current);
         if Update.status == UpdateStatus.found: Button {
-            text: Update.manual ? @tr("Open download page")
-                : !Update.ready ? @tr("Update…")
-                : Update.by-hand ? @tr("Install now") : @tr("Restart now");
-            clicked => { if Update.manual { Update.open-page(); } else if Update.ready { Update.install(); } else { Update.show(); } }
+            text: Act.label;
+            clicked => { Act.run(); }
         }
         if Update.status == UpdateStatus.failed && Update.failure != 1: Button { text: @tr("Open download page"); kind: secondary; clicked => { Update.open-page(); } }
         if Update.status != UpdateStatus.found: Button {

@@ -77,8 +77,7 @@ The `.deb` and the `.rpm` packages add Folio to the application menu.
 
 To add the AppImage to the application menu:
 
-1. Start the AppImage. At the first start, Folio asks if it can add itself to your app menu. Click
-   **Add to app menu**.
+1. Start the AppImage. At the first start, tick **Add Folio to your app menu** and click **Continue**.
 
 To do this later:
 
@@ -120,8 +119,8 @@ delete your workspaces.
 
 ### 2.5 Update Folio
 
-At the first start, Folio asks if it can check for updates. If you say yes, it asks its download server once a
-day. You can change this in **Settings** › **About Folio**. To check at once, click **Check now** there.
+At the first start, you can tick **Check for updates once a day**. Folio then asks GitHub once a
+day (see 16). You can change this in **Settings** › **About Folio**. To check at once, click **Check now** there.
 
 When a new version is available, click **Update…** and then **Download**. Folio checks the signature of the file.
 Click **Restart now** to close the workspace, install the new version and start again, or **Later** to do it from
@@ -703,12 +702,18 @@ The new workspace has no second location. Set one again.
 
 Folio keeps your data in a workspace folder on your computer. Folio has no user account and no server.
 
-Folio sends no data, unless you turn on one of these:
+Folio sends no data, unless you click **Check now** (2.5) or turn on one of these:
 
-- The download of exchange rates (6.3). The rate server gets your IP address, the currency codes and the dates.
-- The check for updates (2.5). The download server gets your IP address.
+- The download of exchange rates (6.3).
+- The check for updates (2.5).
 
-Neither sends amounts, names or transactions.
+| | Check for updates | Download of exchange rates |
+| --- | --- | --- |
+| Who gets the request | [GitHub](https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement) | [Frankfurter](https://frankfurter.dev) (`api.frankfurter.dev`), or the server that you type in |
+| When | At most once a day, when you click **Check now**, and when you download an update | When Folio updates the rates, and when you click **Test** |
+| What it gets | Your IP address and the usual data of a web request, for example the name and version of the program library that sends it | The same, and the currency codes and the dates |
+
+Neither sends amounts, names, transactions or files.
 
 Folio does not encrypt your data. The file permissions of your system and disk encryption protect
 it. A person or a program that can read the folder can read the data.

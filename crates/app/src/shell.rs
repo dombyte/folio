@@ -733,17 +733,9 @@ fn wire(shared: &Shared, app: &App) {
     on!(on_pick_language, |shared, app, choice| {
         select_language(choice);
         app.global::<Gate>().set_language(choice);
+        // The list model is held in memory; the pages read again, this one now and the others when shown.
         transactions::retranslate(&app);
-        overview::retranslate(shared, &app);
-        accounts::retranslate(shared, &app);
-        rates::retranslate(shared, &app);
-        import::retranslate(shared, &app);
-        budgets::retranslate(shared, &app);
-        contracts::retranslate(shared, &app);
-        calendar::retranslate(shared, &app);
-        reports::retranslate(shared, &app);
-        goals::retranslate(shared, &app);
-        detail::refresh(shared, &app);
+        main_window::changed(shared, &app);
         let mut state = lock(shared);
         state.prefs.language = choice;
         save_prefs(&state);

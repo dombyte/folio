@@ -356,10 +356,6 @@ fn load(workspace: &mut wf::Workspace) -> wf::Result<(Vec<Rate>, Vec<Currency>, 
     Ok((rates, currencies, main))
 }
 
-pub fn retranslate(shared: &Shared, app: &App) {
-    publish(shared, app);
-}
-
 pub fn reset(app: &App) {
     let ui = app.global::<Rates>();
     ui.set_open(false);

@@ -350,10 +350,6 @@ fn count_rows(shared: &Shared, app: &App) {
     });
 }
 
-pub fn retranslate(shared: &Shared, app: &App) {
-    publish(&lock(shared), app);
-}
-
 /// Forgets what the closed workspace was importing.
 pub fn reset(app: &App) {
     step(app, ImportStep::File);

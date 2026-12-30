@@ -216,6 +216,8 @@ export component Labelled inherits VerticalLayout {
 
 export component Checkbox inherits Rectangle {
     in property <string> text;
+    // What it means, under the text.
+    in property <string> hint;
     in-out property <bool> checked;
     // Only the box, `text` is its name; it asks through `toggled` and its owner sets `checked`.
     in property <bool> bare;
@@ -232,25 +234,34 @@ export component Checkbox inherits Rectangle {
     forward-focus: focus;
     accessible-role: checkbox;
     accessible-label: root.text;
+    accessible-description: root.hint;
     accessible-checkable: true;
     accessible-checked: root.checked;
     accessible-enabled: !root.fixed;
     accessible-action-default => { root.flip(); }
-    layout := HorizontalLayout {
-        spacing: Theme.space-s + Theme.space-xs / 2;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: Theme.check-box;
-                height: Theme.check-box;
-                border-radius: Theme.space-xs;
-                border-width: focus.has-focus ? Theme.focus : Theme.stroke;
-                border-color: focus.has-focus ? Theme.fg : root.checked ? Theme.accent : Theme.c2;
-                background: root.checked ? Theme.accent : Theme.card;
-                if root.checked: Icon { source: Icons.check; colorize: Theme.on-accent; width: parent.width - Theme.space-xs; height: self.width; }
+    layout := VerticalLayout {
+        spacing: Theme.space-xs;
+        HorizontalLayout {
+            spacing: Theme.space-s + Theme.space-xs / 2;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: Theme.check-box;
+                    height: Theme.check-box;
+                    border-radius: Theme.space-xs;
+                    border-width: focus.has-focus ? Theme.focus : Theme.stroke;
+                    border-color: focus.has-focus ? Theme.fg : root.checked ? Theme.accent : Theme.c2;
+                    background: root.checked ? Theme.accent : Theme.card;
+                    if root.checked: Icon { source: Icons.check; colorize: Theme.on-accent; width: parent.width - Theme.space-xs; height: self.width; }
+                }
             }
+            if !root.bare: Body { text: root.text; color: root.fixed ? Theme.mut : Theme.fg; horizontal-stretch: 1; vertical-alignment: center; accessible-role: none; }
         }
-        if !root.bare: Body { text: root.text; color: root.fixed ? Theme.mut : Theme.fg; horizontal-stretch: 1; vertical-alignment: center; accessible-role: none; }
+        if root.hint != "": HorizontalLayout {
+            // Under the text, not the box.
+            padding-left: Theme.check-box + Theme.space-s + Theme.space-xs / 2;
+            Caption { text: root.hint; min-width: 0; horizontal-stretch: 1; accessible-role: none; }
+        }
     }
     TouchArea {
         mouse-cursor: pointer;

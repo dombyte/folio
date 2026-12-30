@@ -24,7 +24,7 @@ export { RangePick } from "pages/shared/range.slint";
 export { Gate, Screen, Check, Failure, RecentWorkspace, Source } from "pages/gate/state.slint";
 export { MenuSearch, Month, Dates, CategoryIcons, Lead } from "design/index.slint";
 import { Layers } from "design/index.slint";
-import { MenuQuestion, UpdateQuestion, UpdateUnfinished } from "pages/update/views.slint";
+import { FirstStart, UpdateUnfinished } from "pages/update/views.slint";
 import { Update } from "pages/update/state.slint";
 import { Settings } from "pages/settings/state.slint";
 export { Update, UpdateDialog, UpdateStatus } from "pages/update/state.slint";
@@ -52,12 +52,7 @@ export component App inherits Window {
         init => { Layers.top = 1; }
     }
     // Over the start screens only: nothing else is in the way there.
-    if Gate.screen != Screen.open && Settings.menu-asking: MenuQuestion {
-        width: 100%;
-        height: 100%;
-        init => { Layers.top = 1; }
-    }
-    if Gate.screen != Screen.open && Update.asking && !Settings.menu-asking: UpdateQuestion {
+    if Gate.screen != Screen.open && (Settings.menu-asking || Update.asking): FirstStart {
         width: 100%;
         height: 100%;
         init => { Layers.top = 1; }
