@@ -93,8 +93,8 @@ fn workspace_with_contract(dir: &Path) -> PathBuf {
     path
 }
 
-/// Both first-start questions on one screen. Ticking the update check and going on would ask the server, which
-/// `make e2e-update` does.
+/// Both first-start questions on one screen. Ticking the update check and going on would ask the server, so the
+/// last round only records the answer.
 async fn first_start(shell: &Shell, app: &App) {
     let (settings, update) = (app.global::<folio_ui::Settings>(), app.global::<folio_ui::Update>());
     for (button, ticked) in [("Cancel", true), ("Continue", false)] {
@@ -115,6 +115,17 @@ async fn first_start(shell: &Shell, app: &App) {
         let state = lock(&shell.0);
         assert!(state.prefs.menu_asked && state.prefs.update_check == 2, "{button}: nothing turned on, not asked again");
     }
+    let answer = std::rc::Rc::new(std::cell::Cell::new(None));
+    let (given, weak) = (answer.clone(), app.as_weak());
+    update.on_answer(move |yes| {
+        given.set(Some(yes));
+        weak.unwrap().global::<folio_ui::Update>().set_asking(false);
+    });
+    update.set_asking(true);
+    turn().await;
+    activate(app, "Check for updates once a day");
+    press(app, "Continue");
+    assert_eq!(answer.get(), Some(true), "what is ticked is taken");
 }
 
 /// A found release: the notice, then the question before anything is downloaded.
