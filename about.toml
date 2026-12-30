@@ -48,6 +48,10 @@ files = [
     { path = "LICENSE-LIBM-MIT", license = "MIT", checksum = "9eff396a99bafd208e7126602420d6864f6066c08b84485a5b032320a9c01997" },
 ]
 
+[minisign-verify.clarify]
+license = "MIT"
+files = [{ path = "LICENSE", checksum = "132c29abfda6983b0e0754478b00b29b2653d8fc39e5a0092cfc67075f692f44" }]
+
 # Slint only, under its Royalty-free license 2.0 (deny.toml has the same exceptions).
 [slint]
 accepted = ["LicenseRef-Slint-Royalty-free-2.0"]

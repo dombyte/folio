@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds dist/Folio-<version>-macos-universal.dmg from the two release binaries.
+# Builds dist/Folio-<version>-macos-universal.dmg (and the .app.tar.gz for updates) from the two release binaries.
 # Ad-hoc signed (no Apple developer account), not notarized: users allow it once under
 # System Settings > Privacy & Security.
 # Usage: packaging/macos.sh <version>
@@ -33,6 +33,8 @@ cat > "$app/Contents/Info.plist" <<PLIST
 </plist>
 PLIST
 codesign --force --deep -s - "$app"
+# What the updater in the app unpacks; without ._ files of macOS metadata.
+COPYFILE_DISABLE=1 tar -czf "dist/Folio-$version-macos-universal.app.tar.gz" -C "$work" Folio.app
 ln -s /Applications "$work/Applications"
 cp LICENSE NOTICE "$app/Contents/Resources/THIRD-PARTY-LICENSES.txt" "$work/"
 # hdiutil's own size estimate can be too small ("No space left on device"); UDZO drops the spare.

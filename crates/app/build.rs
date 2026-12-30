@@ -24,7 +24,7 @@ fn notices() -> io::Result<()> {
 fn main() -> io::Result<()> {
     notices()?;
     println!("cargo:rerun-if-changed=assets/icons/windows/folio.ico");
-    // By target, not host: `make release` builds the Windows exe on Linux.
+    // By target, not host, so that cross builds get the icon too.
     if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows") {
         winresource::WindowsResource::new().set_icon("assets/icons/windows/folio.ico").compile()?;
     }

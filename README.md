@@ -2,7 +2,8 @@
 
 Folio is a personal finance manager for the desktop. It keeps your accounts, transactions,
 budgets and receipts on your computer, not encrypted. Folio has no user account and
-no cloud storage, and it does not connect to a network unless you turn on the download of exchange rates.
+no cloud storage, and it does not connect to a network unless you turn on the download of exchange rates or the check for
+updates.
 
 Folio operates on Linux, macOS and Windows. The user interface is in English and in German.
 
@@ -76,6 +77,11 @@ The `.deb` and the `.rpm` packages add Folio to the application menu.
 
 To add the AppImage to the application menu:
 
+1. Start the AppImage. At the first start, Folio asks if it can add itself to your app menu. Click
+   **Add to app menu**.
+
+To do this later:
+
 1. Start the AppImage and open a workspace.
 2. Go to **Settings** › **Appearance**.
 3. At **Add to app menu**, click **Add**.
@@ -111,6 +117,18 @@ first start.
 
 To remove Folio, go to **Settings** › **Apps** › **Installed apps** in Windows. Folio does not
 delete your workspaces.
+
+### 2.5 Update Folio
+
+At the first start, Folio asks if it can check for updates. If you say yes, it asks its download server once a
+day. You can change this in **Settings** › **About Folio**. To check at once, click **Check now** there.
+
+When a new version is available, click **Update…** and then **Download**. Folio checks the signature of the file.
+Click **Restart now** to close the workspace, install the new version and start again, or **Later** to do it from
+the notice when it suits you. If you close Folio first, nothing is installed. This works for the Windows setup,
+the macOS app and the AppImage. For the deb, rpm and tar.gz packages, download the new one and
+install it as before. If Folio cannot replace itself on macOS, a window with the new Folio opens: drag Folio onto
+**Applications**.
 
 ## 3. Make a workspace
 
@@ -685,8 +703,12 @@ The new workspace has no second location. Set one again.
 
 Folio keeps your data in a workspace folder on your computer. Folio has no user account and no server.
 
-Folio sends no data, unless you turn on the download of exchange rates (6.3). Then the rate server gets
-your IP address, the currency codes and the dates. It never gets amounts, names or transactions.
+Folio sends no data, unless you turn on one of these:
+
+- The download of exchange rates (6.3). The rate server gets your IP address, the currency codes and the dates.
+- The check for updates (2.5). The download server gets your IP address.
+
+Neither sends amounts, names or transactions.
 
 Folio does not encrypt your data. The file permissions of your system and disk encryption protect
 it. A person or a program that can read the folder can read the data.

@@ -39,6 +39,32 @@ fn publish_menu(app: &App) {
     ui.set_menu_remove(remove);
 }
 
+/// The answer at the first start. No workspace is open then, so the copy runs on a thread of its own.
+fn answer_menu(shared: &Shared, app: &App, add: bool) {
+    let ui = app.global::<Settings>();
+    ui.set_menu_asking(false);
+    ui.set_menu_error("".into());
+    {
+        let mut state = lock(shared);
+        state.prefs.menu_asked = true;
+        save_prefs(&state);
+    }
+    let Some((running, data)) = desktop::appimage().zip(desktop::data_dir()).filter(|_| add) else { return };
+    let weak = app.as_weak();
+    // shortcut: closing Folio within the second this takes leaves it out of the menu; Settings still adds it.
+    std::thread::spawn(move || {
+        let added = desktop::install(&running, &data);
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            publish_menu(&app);
+            if let Err(e) = added {
+                let ui = app.global::<Settings>();
+                ui.set_menu_error(e.to_string().into());
+                ui.set_menu_asking(true);
+            }
+        });
+    });
+}
+
 fn change_menu(shared: &Shared, app: &App, add: bool) {
     let ui = app.global::<Settings>();
     let Some((running, data)) = desktop::appimage().zip(desktop::data_dir()) else { return };
@@ -523,6 +549,8 @@ pub fn wire(shared: &Shared, app: &App) {
     ui.set_date_styles(date_styles());
     ui.set_mac(cfg!(target_os = "macos"));
     publish_menu(app);
+    let found = desktop::appimage().zip(desktop::data_dir());
+    ui.set_menu_asking(found.is_some_and(|(_, data)| !desktop::is_installed(&data)) && !lock(shared).prefs.menu_asked);
     ui.set_components(number(licenses::components().len()));
     ui.set_licenses(model(license_rows()));
     callbacks!($ ui, shared, app);
@@ -573,6 +601,7 @@ pub fn wire(shared: &Shared, app: &App) {
         let target = picked(&lock(s).settings.backups, index);
         ask(s, &app, SettingsDialog::RestoreBackup, target);
     });
+    on!(on_answer_menu, |s, app, add| answer_menu(s, &app, add));
     on!(on_add_to_menu, |s, app| change_menu(s, &app, true));
     on!(on_remove_from_menu, |s, app| change_menu(s, &app, false));
     on!(on_ask_zip, |_s, app| open_dialog(&app, SettingsDialog::ExportZip));

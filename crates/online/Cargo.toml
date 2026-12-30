@@ -1,6 +1,6 @@
 [package]
-name = "folio-quotes"
-description = "Downloads exchange rates: the only crate that goes online."
+name = "folio-online"
+description = "Downloads exchange rates and updates: the only crate that goes online."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,6 +9,10 @@ publish.workspace = true
 
 [dependencies]
 folio-core.workspace = true
+minisign-verify.workspace = true
+serde.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
 time.workspace = true
 ureq.workspace = true

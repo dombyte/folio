@@ -1,5 +1,7 @@
 import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll, LoadFailed } from "../../design/index.slint";
 import { Words } from "../shared/words.slint";
+import { Update } from "../update/state.slint";
+import { UpdateSettings } from "../update/views.slint";
 import { Gate } from "../gate/state.slint";
 import { Main, Page } from "../shell/state.slint";
 import { Overview } from "../overview/state.slint";
@@ -57,7 +59,7 @@ component Appearance inherits SettingCard {
     if Settings.menu-add || Settings.menu-remove: SettingRow {
         narrow: root.narrow;
         title: @tr("Add to app menu");
-        hint: @tr("Folio appears in your desktop’s menu with its icon. It keeps its own copy of the AppImage; add a newer download again to update it.");
+        hint: @tr("Folio appears in your desktop’s menu with its icon. It keeps its own copy of the AppImage, and updates reach that copy too.");
         if Settings.menu-add: Button { icon: Icons.plus; text: @tr("Add"); label: @tr("Add to app menu"); kind: secondary; enabled: !Settings.saving; clicked => { Settings.add-to-menu(); } }
         if Settings.menu-remove: Button { text: @tr("Remove"); label: @tr("Remove from app menu"); kind: ghost; enabled: !Settings.saving; clicked => { Settings.remove-from-menu(); } }
     }
@@ -274,6 +276,7 @@ component About inherits VerticalLayout {
             Caption { text: @tr("Version {} · Local, offline by default.", Main.version); min-width: 0; }
         }
     }
+    if Update.offered: UpdateSettings { narrow: root.narrow; }
     SettingCard {
         SettingRow {
             first: true;

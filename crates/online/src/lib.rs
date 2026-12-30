@@ -1,8 +1,11 @@
 // SPDX-FileCopyrightText: 2026 dombyte
 // SPDX-License-Identifier: Apache-2.0
 
-//! Downloads exchange rates, the only thing Folio goes online for, and only when the user turned it on.
-//! What is sent: the currency codes and the two dates. Errors never carry the address, which may hold a key.
+//! Everything Folio goes online for, each only when the user turned it on: exchange rates (here) and new versions
+//! ([`update`]). For rates, what is sent is the currency codes and the two dates; errors never carry the address,
+//! which may hold a key.
+
+pub mod update;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -84,25 +87,8 @@ fn ask(url: &str, source: &Source, currency: Currency, from: Date, to: Date, tim
         .replace("{quote}", currency.as_str())
         .replace("{from}", &from.to_string())
         .replace("{to}", &to.to_string());
-    // shortcut: rustls calls `ring` deprecated for want of post-quantum key exchange; its successor aws-lc needs
-    // cmake on every release platform. Move when a rate server asks for it or `ring` is removed.
-    #[allow(deprecated)]
-    let provider = rustls::crypto::ring::default_provider();
-    // The system's certificates; one that cannot be read is left out, and then its server is not trusted.
-    let roots = rustls_native_certs::load_native_certs().certs;
-    let roots = roots.iter().map(|c| Certificate::from_der(c.as_ref()).to_owned()).collect();
-    let tls = TlsConfig::builder()
-        .root_certs(RootCerts::Specific(Arc::new(roots)))
-        .unversioned_rustls_crypto_provider(Arc::new(provider))
-        .build();
     let agent = ureq::Agent::new_with_config(
-        ureq::Agent::config_builder()
-            .tls_config(tls)
-            .timeout_global(Some(timeout))
-            .max_redirects(0)
-            .max_redirects_will_error(false)
-            .http_status_as_error(false)
-            .build(),
+        config().timeout_global(Some(timeout)).max_redirects(0).max_redirects_will_error(false).http_status_as_error(false).build(),
     );
     let mut response = agent.get(&url).call().map_err(|e| match e {
         ureq::Error::BadUri(_) | ureq::Error::Http(_) => Error::Address,
@@ -116,6 +102,22 @@ fn ask(url: &str, source: &Source, currency: Currency, from: Date, to: Date, tim
         _ => Error::Network,
     })?;
     read(&body, source, to).ok_or(Error::Data)
+}
+
+/// A client with the system's certificates.
+fn config() -> ureq::config::ConfigBuilder<ureq::typestate::AgentScope> {
+    // shortcut: rustls calls `ring` deprecated for want of post-quantum key exchange; its successor aws-lc needs
+    // cmake on every release platform. Move when a rate server asks for it or `ring` is removed.
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    // The system's certificates; one that cannot be read is left out, and then its server is not trusted.
+    let roots = rustls_native_certs::load_native_certs().certs;
+    let roots = roots.iter().map(|c| Certificate::from_der(c.as_ref()).to_owned()).collect();
+    let tls = TlsConfig::builder()
+        .root_certs(RootCerts::Specific(Arc::new(roots)))
+        .unversioned_rustls_crypto_provider(Arc::new(provider))
+        .build();
+    ureq::Agent::config_builder().tls_config(tls)
 }
 
 /// The rates of an answer up to `to`; one bad row and none are taken.

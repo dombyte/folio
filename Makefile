@@ -1,5 +1,5 @@
 # Entry points for contributors and CI. `make check` is the gate before every merge.
-.PHONY: check fmt fmt-check lint test deny notices licenses dev build cksumvfs release install-desktop clean e2e
+.PHONY: check fmt fmt-check lint test deny notices licenses dev build cksumvfs install-desktop clean e2e e2e-update
 
 check: licenses fmt-check lint test deny
 
@@ -39,6 +39,10 @@ dev:
 e2e:
 	python3 e2e/run.py
 
+# The real app updates itself from a local server (also needs jq and minisign). SHOW=1: in a window, by hand.
+e2e-update:
+	python3 e2e/update.py $(if $(SHOW),--show)
+
 # After a SQLite update: the checksum source of the same version.
 cksumvfs:
 	packaging/cksumvfs.sh
@@ -46,14 +50,9 @@ cksumvfs:
 # The version of local builds is dev-<commit>; ".dirty" marks uncommitted changes.
 COMMIT = $(shell git describe --always --dirty=.dirty --exclude='*')
 
-# Local build with thin LTO, much faster. CI and `make release` keep the fat LTO of Cargo.toml.
+# Local build with thin LTO, much faster. CI keeps the fat LTO of Cargo.toml.
 build: notices
 	FOLIO_VERSION=dev-$(COMMIT) CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 cargo build --release
-
-# Every Linux and Windows package from one x86_64 Linux machine, in a container (podman, or
-# CONTAINER=docker), into dist/. macOS and the published packages come from the release workflow.
-release:
-	packaging/release.sh $(COMMIT)
 
 # Linux: Wayland takes the taskbar icon from the .desktop file named like the app id ("folio"),
 # never from the window. Registers the release build for the current user.

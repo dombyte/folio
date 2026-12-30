@@ -139,6 +139,10 @@ export global Settings {
     // and whether it can be removed from it.
     in property <bool> menu-add;
     in property <bool> menu-remove;
+    // The question at the first start of an AppImage that is not in the menu; the error, if adding failed.
+    in property <bool> menu-asking;
+    in property <string> menu-error;
+    callback answer-menu(bool);
     callback add-to-menu();
     callback remove-from-menu();
     callback ask-zip();

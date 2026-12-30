@@ -1,0 +1,4 @@
+# Public minisign keys an update list must be signed with, one per line: the active key and the spare.
+# Without one, Folio does not look for updates.
+U0zBBAe0rBxUwfgCoRX/CS+cPMlH0QJ2f3qKspoZ71iJLHwZpBrCqyI1
+U0xUS6c4fSQLSoEl2332rKXAGFiNVDtmDbM2B4/dTWSkV1nNe0inrgQO

@@ -47,6 +47,7 @@ mod reports;
 mod rows;
 mod settings;
 mod transactions;
+mod update;
 
 use folio_ui::{App, Check, Failure, Gate, Main, Page, RecentWorkspace, Screen, Source, ToastKind};
 use folio_workflow as wf;
@@ -105,6 +106,7 @@ struct State {
     import: import::Kept,
     /// What the overview shows.
     overview: overview::Kept,
+    update: update::Kept,
 }
 
 type Shared = Arc<Mutex<State>>;
@@ -626,7 +628,7 @@ fn open_private(app: &App, state: &mut State, name: &str, bytes: &[u8]) -> std::
 }
 
 /// The running shell; [`Shell::shutdown`] after the event loop ends.
-pub struct Shell(Shared, #[allow(dead_code)] Rc<slint::Timer>);
+pub struct Shell(Shared, #[allow(dead_code)] Rc<slint::Timer>, #[allow(dead_code)] slint::Timer);
 
 impl Shell {
     pub fn new(app: &App, prefs_file: Option<PathBuf>) -> Self {
@@ -655,20 +657,23 @@ impl Shell {
         show_recent(&lock(&shared), app);
         wire(&shared, app);
         dates::wire(app);
+        let daily = update::wire(&shared, app);
         let idle = main_window::wire(&shared, app);
-        Self(shared, idle)
+        Self(shared, idle, daily)
     }
 
-    /// Writes the last version and releases the workspace; blocks until that is done.
-    pub fn shutdown(self) {
-        let closing = {
+    /// Writes the last version and releases the workspace; blocks until that is done. Returns a downloaded update,
+    /// which may only be installed now.
+    pub fn shutdown(self) -> Option<crate::update::Pending> {
+        let (closing, update) = {
             let mut state = lock(&self.0);
             end_session(&mut state);
-            state.closing.take()
+            (state.closing.take(), state.update.take_pending())
         };
         if let Some(closing) = closing {
             let _ = closing.join();
         }
+        update
     }
 }
 

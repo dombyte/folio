@@ -23,6 +23,11 @@ export { TxRow, RowKind, DateParts, PlainExport } from "pages/shared/types.slint
 export { RangePick } from "pages/shared/range.slint";
 export { Gate, Screen, Check, Failure, RecentWorkspace, Source } from "pages/gate/state.slint";
 export { MenuSearch, Month, Dates, CategoryIcons, Lead } from "design/index.slint";
+import { Layers } from "design/index.slint";
+import { MenuQuestion, UpdateQuestion, UpdateUnfinished } from "pages/update/views.slint";
+import { Update } from "pages/update/state.slint";
+import { Settings } from "pages/settings/state.slint";
+export { Update, UpdateDialog, UpdateStatus } from "pages/update/state.slint";
 export { Gallery } from "design/gallery.slint";
 
 export component App inherits Window {
@@ -41,4 +46,20 @@ export component App inherits Window {
 
     if Gate.screen == Screen.open: MainWindow { width: 100%; height: 100%; }
     if Gate.screen != Screen.open: GateScreens { width: 100%; height: 100%; }
+    if Gate.screen != Screen.open && Update.unfinished: UpdateUnfinished {
+        width: 100%;
+        height: 100%;
+        init => { Layers.top = 1; }
+    }
+    // Over the start screens only: nothing else is in the way there.
+    if Gate.screen != Screen.open && Settings.menu-asking: MenuQuestion {
+        width: 100%;
+        height: 100%;
+        init => { Layers.top = 1; }
+    }
+    if Gate.screen != Screen.open && Update.asking && !Settings.menu-asking: UpdateQuestion {
+        width: 100%;
+        height: 100%;
+        init => { Layers.top = 1; }
+    }
 }

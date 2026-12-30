@@ -11,6 +11,7 @@ mod licenses;
 mod pdf;
 mod prefs;
 mod shell;
+mod update;
 mod viewer;
 
 use folio_ui as ui;
@@ -34,7 +35,14 @@ fn run() -> Result<(), slint::PlatformError> {
     }
     let ran = app.run();
     // Writes the last version and releases the workspace, also before a restart with the other renderer.
-    shell.shutdown();
+    if let Some(update) = shell.shutdown()
+        && let Err(e) = update.run()
+    {
+        eprintln!("folio: update: {e}");
+        if let Err(e) = update.restart_old() {
+            eprintln!("folio: restart: {e}");
+        }
+    }
     ran
 }
 

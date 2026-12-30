@@ -93,6 +93,87 @@ fn workspace_with_contract(dir: &Path) -> PathBuf {
     path
 }
 
+/// A found release: the notice, then the question before anything is downloaded.
+async fn update_notice_and_question(shell: &Shell, app: &App) {
+    let ui = app.global::<folio_ui::Update>();
+    assert!(!ui.get_offered() && !ui.get_asking(), "a build without a version and keys never asks");
+    let release = serde_json::from_str(r#"{"version":"9.0.0","notes":{"en":"Faster search."}}"#).unwrap();
+    update::found(&shell.0, app, release);
+    turn().await;
+    assert!(shows(app, "Folio 9.0.0 is available") && ui.get_manual(), "no file for this copy");
+    ui.set_manual(false);
+    turn().await;
+    press(app, "Update…");
+    turn().await;
+    assert!(shows(app, "Download") && shows(app, "Faster search."));
+    press(app, "Cancel");
+    turn().await;
+    assert!(!shows(app, "Download"));
+    press(app, "Not now");
+    turn().await;
+    assert!(!shows(app, "Folio 9.0.0 is available"));
+    let again = serde_json::from_str(r#"{"version":"9.0.0"}"#).unwrap();
+    update::found(&shell.0, app, again);
+    turn().await;
+    assert!(!shows(app, "Folio 9.0.0 is available"), "put away until the next start");
+    let settings = app.global::<folio_ui::Settings>();
+    assert!(!settings.get_menu_asking(), "not an AppImage");
+    lock(&shell.0).prefs.menu_asked = false;
+    settings.invoke_answer_menu(false);
+    assert!(lock(&shell.0).prefs.menu_asked, "asked once");
+    let file = std::env::temp_dir().join(format!("folio-test-update-{}", std::process::id()));
+    std::fs::write(&file, "new").unwrap();
+    let pending = || crate::update::Pending { install: crate::update::Install::Setup, file: file.clone() };
+    update::downloaded(&shell.0, app, pending());
+    turn().await;
+    std::fs::remove_file(&file).unwrap();
+    press(app, "Restart now");
+    turn().await;
+    assert!(shows(app, "Download") && !shows(app, "Restart now"), "a lost file is asked for again, Folio stays");
+    press(app, "Cancel");
+    std::fs::write(&file, "new").unwrap();
+    update::downloaded(&shell.0, app, pending());
+    turn().await;
+    let newer = serde_json::from_str(r#"{"version":"9.1.0"}"#).unwrap();
+    update::found(&shell.0, app, newer);
+    turn().await;
+    assert!(!file.exists(), "the older download is dropped");
+    press(app, "Restart now");
+    turn().await;
+    assert!(shows(app, "Update to Folio 9.1.0?"));
+    press(app, "Cancel");
+    let same = serde_json::from_str(r#"{"version":"9.0.0"}"#).unwrap();
+    update::found(&shell.0, app, same);
+    std::fs::write(&file, "new").unwrap();
+    update::downloaded(&shell.0, app, pending());
+    turn().await;
+    assert!(shows(app, "Restart now"), "asked, not restarted");
+    let tried = {
+        let mut state = lock(&shell.0);
+        (state.prefs.update_check, state.prefs.update_tried) = (1, 0);
+        state.prefs.update_tried
+    };
+    update::check_if_due(&shell.0, app);
+    assert_eq!(lock(&shell.0).prefs.update_tried, tried, "no check behind an open dialog");
+    lock(&shell.0).prefs.update_check = 0;
+    press(app, "Later");
+    turn().await;
+    assert!(shows(app, "Folio 9.0.0 is ready to install") && file.exists());
+    assert!(lock(&shell.0).update.take_pending().is_none(), "closing installs nothing");
+    assert!(!file.exists());
+    ui.set_dialog(folio_ui::UpdateDialog::OtherWindow);
+    turn().await;
+    assert!(shows(app, "Try again"));
+    press(app, "Cancel");
+    turn().await;
+    assert!(!shows(app, "Try again"));
+    lock(&shell.0).prefs.update_to = "9.0.0".into();
+    assert!(update::note_unfinished(&shell.0, "1.0.0"));
+    assert!(!update::note_unfinished(&shell.0, "1.0.0"), "said once");
+    lock(&shell.0).prefs.update_to = "9.0.0".into();
+    assert!(!update::note_unfinished(&shell.0, "9.0.0"));
+}
+
 /// The main window of an open workspace: notices, pages, the narrow drawer and restoring an export.
 async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     let screen = || app.global::<Gate>().get_screen();
@@ -108,6 +189,7 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     assert_eq!(main.get_notices().row_count(), 1);
     until("full check done", || main.get_full_check() == FullCheckState::Done).await;
     assert!(shows(app, "Workspace checked"));
+    update_notice_and_question(shell, app).await;
     press(app, "Show contract");
     assert!(main.get_page() == Page::Contracts);
     press(app, "Dismiss");

@@ -12,11 +12,11 @@ contradict it and do not quietly extend it; when in doubt, stop and ask.
 | `crates/fs`    | `folio-fs`    | Atomic file writes, hex names and content hashes                                           | –                        |
 | `crates/storage`  | `folio-storage`  | All SQL (SQLite with `cksumvfs`), schema, blob store, versions with retention, integrity check, port impls | core, fs              |
 | `crates/importer` | `folio-importer` | CSV decoding by bank profile, rule engine (first match wins), duplicate candidates. No I/O | core, fs                 |
-| `crates/quotes`   | `folio-quotes`   | Downloads exchange rates, off unless the user turns it on: the only crate that goes online | core |
+| `crates/online`   | `folio-online`   | Downloads exchange rates and updates, each off unless the user turns it on: the only crate that goes online | core |
 | `crates/export`   | `folio-export`   | Plain ZIP export, app profile JSON, CSV. Formats only | core, fs              |
 | `crates/workflow` | `folio-workflow` | Actions and queries: everything the UI can do or read; owns every transaction boundary; serial job schedule (`jobs::JobRunner`)     | core, fs, storage, importer, export |
 | `crates/ui`       | `folio-ui`       | The compiled Slint UI: generated code only, plus the design rules and headless UI tests | –                        |
-| `crates/app`      | `folio`          | Thin shell of the Slint desktop app (`folio`): startup, view models, jobs to UI, files, preferences | core, ui, workflow, quotes |
+| `crates/app`      | `folio`          | Thin shell of the Slint desktop app (`folio`): startup, view models, jobs to UI, files, preferences | core, ui, workflow, online |
 
 The UI itself is Slint markup in `ui/`, compiled by `folio-ui`. Only `folio-ui` and `folio` depend on Slint.
 
@@ -26,8 +26,8 @@ Package names carry a `folio-` prefix because a crate named `core` would shadow 
 flowchart TD
   app --> ui
   app --> workflow
-  app --> quotes
-  quotes --> core
+  app --> online
+  online --> core
   app --> core
   workflow --> storage
   workflow --> export
@@ -73,7 +73,7 @@ flowchart TD
 - Actions that change or read data are ready for a later server: one named function and one transaction
   each, plain data in and out (no connections, paths or SQL; attachments as content), input checked inside,
   errors as codes, and a result that says what changed. Opening, creating, exporting and importing take the
-  paths the user picked. No server or users now; the only network code is `quotes`.
+  paths the user picked. No server or users now; the only network code is `online`.
 - Amounts are integers in the smallest unit with checked arithmetic, never `f64`. IDs are UUIDv7. Timestamps are
   UTC RFC 3339 and dates are `YYYY-MM-DD`.
 - The import key sits on the account line. It has a normal index and is **not** unique. It is computed
@@ -106,10 +106,21 @@ flowchart TD
 - The viewer's private temp folder is deleted when the workspace closes and on exit.
 - Folio works fully offline. Network access is only for optional features the user turns on, off by default. No
   telemetry, analytics or crash reports to third parties. Workspace data leaves the computer only when the user exports
-  it. The one online feature is the download of exchange rates (`folio-quotes`): it sends currency codes and
+  it. There are two online features, both in `folio-online`. The download of exchange rates sends currency codes and
   dates, never amounts; choice and address are preferences of the device, never part of a workspace, export or
   app profile; no error or log holds the address, which may hold a key. It runs on a thread of its own, not on
   the job worker, and only its result is stored through a job. `deny.toml` allows `ureq` for that crate only.
+- The update check is asked about once, then at most daily; "Check now" is the user's own request. It reads
+  `latest.json` and `latest.json.minisig` from one fixed HTTPS address (static files, no API; GitHub now) and sends
+  nothing about the user or their data. The list must carry a signature by one of the two keys built into the app (the
+  second is a spare whose private key is only kept offline); it names the version, the release notes and each file's
+  size and SHA-256. Only a newer version is offered, nothing is downloaded before the user asks, and a file that
+  does not match is deleted. Installing happens only when the user says so, after the
+  workspace is saved and closed; closing Folio installs nothing. The AppImage, the Windows
+  setup and the macOS app replace themselves (where it cannot, a disk image or a Finder window opens and the user
+  drags the app across); other packages only link to the download page. The Windows setup ends every Folio, so it
+  waits until no other runs. The code is Folio's own.
+  Release notes come from the `feat`, `fix` and `perf` commit subjects; a file in `packaging/notes/` replaces them.
 - A new dependency needs the maintainer's approval and a license that
   `deny.toml` allows; the approved ones are listed in the root `Cargo.toml` and the crate manifests.
   `zip` is limited to deflate. Font: Plus Jakarta Sans, vendored under `ui/assets/fonts`
@@ -230,9 +241,8 @@ database writes a version (reason `migration`) before migrating.
   earlier state of it keeps the old tables, and is only refused when a table, index, trigger or view is missing or new.
 - A released migration is never changed. At each release add its hash to the test `a_released_migration_never_changes`.
 - Every migration has a test that migrates a filled workspace of the release before it.
-- Old migrations may be merged into one starting schema at a major release. It keeps the number it leads to (numbers are
-  never reused), older workspaces are refused with a message naming the last version that reads them, and the release
-  notes say so.
+- Migrations are never merged or dropped: an update can jump over any number of releases, and the new version must
+  open every older workspace.
 
 ## Commands
 
@@ -241,16 +251,12 @@ make check   # fmt-check, clippy -D warnings, tests (incl. 100-run crash loop, ~
              # and the headless UI tests), cargo deny, license notices and SPDX headers (needs cargo-about)
 make fmt     # format
 make dev     # run with Slint's MCP server against a fake-data workspace under target/dev/
+make e2e-update             # the real app updates itself from a local server (Linux, jq, minisign); SHOW=1 to click through
 make build                  # local release build with thin LTO, version dev-<commit>
 make licenses               # generate the third-party notices (needs cargo-about)
 make cksumvfs               # after a SQLite update (a storage test fails until then): read the diff, then commit
 make install-desktop        # Linux: register the release build so Wayland shows the icon
-make release                # Linux and Windows packages in a container into dist/ (needs podman); see below
 ```
-
-`make release` (`packaging/release.sh`, container in `packaging/cross/`, x86_64 Linux) makes the Linux
-packages and Windows installers for x86_64 and aarch64 locally, plus the source archive and `SHA256SUMS`.
-Not for publishing: no macOS (it needs Apple's SDK) and Windows with the GNU toolchains (releases use MSVC).
 
 Releases build on native GitHub runners: Linux x86_64 and aarch64 (tar.gz binary,
 deb and rpm via `packaging/nfpm.yaml`, AppImage via `packaging/appimage.sh`, all from `packaging/linux.sh`), one universal macOS
@@ -258,7 +264,13 @@ dmg (`packaging/macos.sh`, ad-hoc signed, not notarized) and a Windows setup per
 (`cargo packager`, config in `crates/app/Cargo.toml`), plus `SHA256SUMS`. `release.yml` calls one
 workflow per platform (`linux.yml`, `macos.yml`, `windows.yml`). Wayland shows a window icon only through the `.desktop` file named like the
 app id: deb and rpm install it, the AppImage offers "Add to app
-menu" in the settings, the tar.gz has none.
+menu" at the first start and in the settings, the tar.gz has none.
+
+The notes shown before an update come from the commit subjects (`packaging/notes/README.md`). `release.yml` signs
+`latest.json` (`packaging/update-list.sh`) with the key in the `release` environment; its public key and the spare's
+are in `crates/online/update-keys.txt`. To move to another server, upload the files there (`latest.json` and its
+signature last), release a version with the new `update::FEED`, and keep publishing the list on GitHub for older
+installs.
 
 ## Git
 
@@ -272,7 +284,7 @@ menu" in the settings, the tar.gz has none.
   the maintainer or a dependency bot are exempt.
 - Commit subjects (MUST) use the format `<type>(<scope>)!: <imperative lowercase subject>`. The changelog is built from the subjects.
 - Allowed types: `feat`, `fix`, `perf`, `refactor`, `docs`, `chore`, `build`, `ci`, `test`, `style`. Use `<type>(deps)` for dependency bumps.
-- Allowed scopes: one per crate (`core`, `fs`, `storage`, `workflow`, `export`, `importer`, `quotes`, `app`), plus `ui`, `deps`, `ci`, `docs`, `release`.
+- Allowed scopes: one per crate (`core`, `fs`, `storage`, `workflow`, `export`, `importer`, `online`, `app`), plus `ui`, `deps`, `ci`, `docs`, `release`.
 - Add `!` when the change breaks upgrading users. Examples: a schema migration that cannot be reversed, a changed export file format, changed runtime requirements. A footer alone is not enough.
 
 ```

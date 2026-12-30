@@ -5,8 +5,7 @@
     "config:recommended",
     ":dependencyDashboard",
     "helpers:pinGitHubActionDigests",
-    "customManagers:githubActionsVersions",
-    "customManagers:dockerfileVersions"
+    "customManagers:githubActionsVersions"
   ],
   "timezone": "Europe/Berlin",
   "schedule": ["before 6am on monday"],
@@ -81,7 +80,7 @@
       "matchPackageNames": ["goreleaser/nfpm", "AppImage/appimagetool", "AppImage/type2-runtime"],
       "groupName": null,
       "dependencyDashboardApproval": true,
-      "prBodyNotes": ["**Do not merge yet:** push the new SHA-256 checksums to this branch (`linux.yml`, `packaging/cross/Containerfile` or `packaging/appimage.sh`). A green CI does not check them."]
+      "prBodyNotes": ["**Do not merge yet:** push the new SHA-256 checksums to this branch (`linux.yml` or `packaging/appimage.sh`). A green CI does not check them."]
     },
     {
       "description": "Its versions are dates: without this, a new one counts as too large a major jump and is skipped.",
