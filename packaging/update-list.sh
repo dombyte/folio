@@ -36,11 +36,11 @@ jq -n --arg version "$version" --argjson files "$files" \
 key=$(mktemp)
 trap 'rm -f "$key"' EXIT
 printf '%s\n' "${MINISIGN_KEY:?}" >"$key"
-printf '%s\n' "${MINISIGN_PASSWORD:?}" | minisign -S -s "$key" -m "$dir/latest.json" -t "Folio $version"
+printf '%s\n' "${MINISIGN_PASSWORD:?}" | minisign -S -s "$key" -m "$dir/latest.json" -x "$dir/latest.json.minisig" -t "Folio $version"
 # A list the app cannot verify would cut every installed copy off: check it with the keys built into the app.
 verified=
 while read -r public || [[ -n $public ]]; do
   [[ -z $public || $public == \#* ]] && continue
-  if minisign -V -P "$public" -m "$dir/latest.json" >/dev/null 2>&1; then verified=1; fi
+  if minisign -V -P "$public" -m "$dir/latest.json" -x "$dir/latest.json.minisig" >/dev/null 2>&1; then verified=1; fi
 done <"$keys"
 [[ -n $verified ]] || { echo "latest.json is not signed by a key in $keys" >&2; exit 1; }

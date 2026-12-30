@@ -16,6 +16,9 @@ const LATER: &str = r#"{"format":2,"version":"0.4.0","notes":{"en":"Faster.","de
 const NEW_SIG: &str = "untrusted comment: test\nRUR0ZXN0a2V5MXD4ia1iI0HwnxeHHg0rKRbCizfqSJj/Ov3rOra0WaNozFT6KZTbHERLHsLswYjQ7zYllzPo6lxOQ7oeQsDllQU=\ntrusted comment: folio\n1XdmpqSSVaJbp8N7uDuXzr3ZmpnGH5oJ8T4U2snNjKjmlPawfea0Ox3pcuLbHLlND+RVMZABPoxEheeApvlxCg==\n";
 const SPARE_SIG: &str = "untrusted comment: test\nRUR0ZXN0a2V5MiPHE5Q/+IcUsiJOV+s0jBsRJJHH9gzwVA3Fo1U1iy1vglfziVkvEwpGmKYJ+3Pe5tnKWH1yWowFLZojwFBvjQM=\ntrusted comment: folio\nVh+HRHArUXQascueNR2IerxLWmQ0dHgnkVdEXxhkLAPtYl4dcyiCL0Kex5ZWyaGM2guqRJaTmqlzkHXZOCPxDg==\n";
 const LATER_SIG: &str = "untrusted comment: test\nRUR0ZXN0a2V5MaCVa0JsohmBNWsUl0xLH6p0dbBTThzOBpF93ZO3vljdyLhpEnSv58aVdme9nslVhPdWebMJR8EgQa28wA0bSgk=\ntrusted comment: folio\nlkd5nt2rfOWziiA4zzjiuw+gY/heXql6aOgHHIsRkAJba7OGyOH8JPeyBfXEQtfwF/mPa5+tDjFCF3Lah4NbBQ==\n";
+// A throwaway Minisign 2 (SLH-DSA) key and its signature of NEW: what a release is signed with.
+const MINISIGN2: &str = "U0zBqjHuYd0IAXUFiIZtsneVZVZQo2oAIzZvtJ7cZlw6jOjpl5b3agAu";
+const MINISIGN2_SIG: &str = include_str!("minisign2.sig");
 const HASH: &str = "1e4481d9ec8c026d567fb0dafd6f65c528d26f218f9f64344a96b16b6555a015";
 
 /// A server that answers one request after the other; returns its address and the request lines it got.
@@ -56,6 +59,12 @@ fn a_signed_newer_release_is_offered_and_nothing_about_the_user_is_sent() {
     assert_eq!(release.package("macos"), None);
     assert_eq!(served.join().unwrap(), ["GET /latest.json HTTP/1.1", "GET /latest.json.minisig HTTP/1.1"]);
     assert!(checked(NEW, SPARE_SIG, "0.3.0").unwrap().is_some(), "the spare key counts");
+}
+
+#[test]
+fn a_minisign_2_signature_is_accepted() {
+    let (address, _served) = serving(vec![ok(NEW.as_bytes()), ok(MINISIGN2_SIG.as_bytes())]);
+    assert!(check(&format!("{address}/latest.json"), &[MINISIGN2], "0.3.0").unwrap().is_some());
 }
 
 #[test]
@@ -121,4 +130,12 @@ fn an_https_list_never_leads_to_plain_http() {
     let dir = tempfile::tempdir().unwrap();
     let plain = package("http://127.0.0.1:1", 13, HASH);
     assert_eq!(download(FEED, &plain, &dir.path().join("f"), |_| true), Err(Error::Network));
+}
+
+#[test]
+fn every_built_in_key_is_a_public_key() {
+    let lines = include_str!("../../update-keys.txt").lines().map(str::trim);
+    for key in lines.filter(|l| !l.is_empty() && !l.starts_with('#')) {
+        assert!(PublicKey::from_base64(key).is_ok(), "{key}");
+    }
 }

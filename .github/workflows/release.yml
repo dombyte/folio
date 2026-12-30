@@ -53,7 +53,11 @@ jobs:
           MINISIGN_KEY: ${{ secrets.MINISIGN_KEY }}
           MINISIGN_PASSWORD: ${{ secrets.MINISIGN_PASSWORD }}
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends minisign
+          # Ubuntu's minisign is too old for the keys (Minisign 2, SLH-DSA): the release, pinned by its hash.
+          curl -sSfL -o "$RUNNER_TEMP/minisign.tar.gz" https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-linux.tar.gz
+          echo "a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d  $RUNNER_TEMP/minisign.tar.gz" | sha256sum -c
+          tar -xzf "$RUNNER_TEMP/minisign.tar.gz" -C "$RUNNER_TEMP" minisign-linux/x86_64/minisign
+          export PATH="$RUNNER_TEMP/minisign-linux/x86_64:$PATH"
           packaging/update-list.sh "${GITHUB_REF_NAME#v}" dist "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
       # Attestations need a public repository, or GitHub Enterprise.
       - if: github.event.repository.visibility == 'public'
