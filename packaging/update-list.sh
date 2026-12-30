@@ -1,16 +1,27 @@
 #!/usr/bin/env bash
 # Writes <dir>/latest.json, the list Folio looks for new versions in, and signs it. The files may be served from
 # anywhere: <url> is where they are. Needs jq and minisign, the key in MINISIGN_KEY (the whole key file) and its
-# password in MINISIGN_PASSWORD. The notes are packaging/notes/<version>.en.txt and .de.txt, plain words for users.
+# password in MINISIGN_PASSWORD. The notes come from the commit subjects since the last release;
+# packaging/notes/<version>.<en|de>.txt replaces them for that language.
 # Usage: packaging/update-list.sh <version> <dir> <url>
 set -euo pipefail
 version=${1:?} dir=${2:?} url=${3:?}
 root=$(cd "$(dirname "$0")/.." && pwd)
 keys=$root/crates/online/update-keys.txt
 
-for language in en de; do
-  [[ -s $root/packaging/notes/$version.$language.txt ]] || { echo "missing packaging/notes/$version.$language.txt" >&2; exit 1; }
-done
+# What a user can notice: features, fixes and speed, without the work on releases, dependencies and docs.
+from_commits() {
+  local tag=v$version previous
+  git -C "$root" rev-parse -q --verify "$tag^{commit}" >/dev/null || tag=HEAD
+  previous=$(git -C "$root" describe --tags --abbrev=0 --exclude '*-*' "$tag^" 2>/dev/null || true)
+  git -C "$root" log --reverse --no-merges --format=%s ${previous:+"$previous.."}"$tag" |
+    sed -nE '/^[a-z]+\((ci|release|deps|docs)\)/d; s/^(feat|fix|perf)(\([a-z]+\))?!?: (.*)/• \u\3/p'
+}
+written() { [[ -s $root/packaging/notes/$version.$1.txt ]] && cat "$root/packaging/notes/$version.$1.txt"; }
+en=$(written en || from_commits)
+en=${en:-Small fixes and improvements.}
+# Commit subjects are English; without a German file Folio shows the English notes.
+de=$(written de || true)
 
 files='{}'
 add() { # <kind> <file name>
@@ -29,8 +40,8 @@ add macos "Folio-$version-macos-universal.app.tar.gz"
 add macos-dmg "Folio-$version-macos-universal.dmg"
 
 jq -n --arg version "$version" --argjson files "$files" \
-  --rawfile en "$root/packaging/notes/$version.en.txt" --rawfile de "$root/packaging/notes/$version.de.txt" \
-  '{format: 1, version: $version, notes: {en: ($en | rtrimstr("\n")), de: ($de | rtrimstr("\n"))}, files: $files}' \
+  --arg en "$en" --arg de "$de" \
+  '{format: 1, version: $version, notes: ({en: $en, de: $de} | with_entries(select(.value != ""))), files: $files}' \
   >"$dir/latest.json"
 
 key=$(mktemp)

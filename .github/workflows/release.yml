@@ -18,8 +18,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - if: ${{ !contains(github.ref_name, '-') }}
         run: |
-          v=${GITHUB_REF_NAME#v}
-          test -s "packaging/notes/$v.en.txt" && test -s "packaging/notes/$v.de.txt" || { echo "missing release notes for $v"; exit 1; }
           grep -qv -e '^#' -e '^$' crates/online/update-keys.txt || { echo "no key in update-keys.txt"; exit 1; }
 
   linux:

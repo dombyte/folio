@@ -120,7 +120,7 @@ flowchart TD
   setup and the macOS app replace themselves (where it cannot, a disk image or a Finder window opens and the user
   drags the app across); other packages only link to the download page. The Windows setup ends every Folio, so it
   waits until no other runs. The code is Folio's own.
-  Release notes are written by hand in plain English and German.
+  Release notes come from the `feat`, `fix` and `perf` commit subjects; a file in `packaging/notes/` replaces them.
 - A new dependency needs the maintainer's approval and a license that
   `deny.toml` allows; the approved ones are listed in the root `Cargo.toml` and the crate manifests.
   `zip` is limited to deflate. Font: Plus Jakarta Sans, vendored under `ui/assets/fonts`
@@ -270,7 +270,7 @@ workflow per platform (`linux.yml`, `macos.yml`, `windows.yml`). Wayland shows a
 app id: deb and rpm install it, the AppImage offers "Add to app
 menu" in the settings, the tar.gz has none.
 
-Before a release with updates: add `packaging/notes/<version>.en.txt` and `.de.txt`. `release.yml` signs
+The notes shown before an update come from the commit subjects (`packaging/notes/README.md`). `release.yml` signs
 `latest.json` (`packaging/update-list.sh`) with the key in the `release` environment; its public key and the spare's
 are in `crates/online/update-keys.txt`. To move to another server, upload the files there (`latest.json` and its
 signature last), release a version with the new `update::FEED`, and keep publishing the list on GitHub for older
