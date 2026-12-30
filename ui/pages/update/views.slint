@@ -18,20 +18,6 @@ component Small inherits Caption {
     min-width: 0;
 }
 
-/// A checkbox with what it means below.
-component Choice inherits VerticalLayout {
-    in property <string> text;
-    in property <string> hint;
-    in-out property <bool> checked;
-    spacing: Theme.space-xs;
-    Checkbox { text: root.text; checked <=> root.checked; }
-    HorizontalLayout {
-        // Under the text, not the box.
-        padding-left: Theme.check-box + Theme.space-s + Theme.space-xs / 2;
-        Small { text: root.hint; horizontal-stretch: 1; }
-    }
-}
-
 component Buttons inherits HorizontalLayout {
     alignment: end;
     spacing: Theme.space-s;
@@ -57,13 +43,13 @@ export component FirstStart inherits Dialog {
         if Update.asking { Update.answer(apply && root.updates); }
     }
     Head { text: @tr("Before you start"); }
-    if Settings.menu-asking: Choice {
+    if Settings.menu-asking: Checkbox {
         text: @tr("Add Folio to your app menu");
         hint: @tr("Start it like your other programs. Folio keeps its own copy, so you can delete the downloaded file afterwards.");
         checked <=> root.menu;
     }
     if Settings.menu-error != "": Callout { tone: Tone.neg; text: @tr("The action failed: {}", Settings.menu-error); }
-    if Update.asking: Choice {
+    if Update.asking: Checkbox {
         text: @tr("Check for updates once a day");
         hint: @tr("The download server then sees your IP address. Your accounts, amounts and files are not sent.");
         checked <=> root.updates;
