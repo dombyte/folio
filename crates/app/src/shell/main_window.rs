@@ -247,7 +247,7 @@ pub fn show(app: &App) {
 /// Wires the main window's callbacks and returns the timer that reports failed maintenance.
 pub fn wire(shared: &Shared, app: &App) -> Rc<Timer> {
     let main = app.global::<Main>();
-    // `make build` and `make release` name the commit.
+    // `make build` names the commit.
     main.set_version(option_env!("FOLIO_VERSION").unwrap_or(env!("CARGO_PKG_VERSION")).into());
     main.set_sidebar(lock(shared).prefs.sidebar);
     let (s, weak) = (Arc::clone(shared), app.as_weak());

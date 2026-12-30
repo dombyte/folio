@@ -256,12 +256,7 @@ make build                  # local release build with thin LTO, version dev-<co
 make licenses               # generate the third-party notices (needs cargo-about)
 make cksumvfs               # after a SQLite update (a storage test fails until then): read the diff, then commit
 make install-desktop        # Linux: register the release build so Wayland shows the icon
-make release                # Linux and Windows packages in a container into dist/ (needs podman); see below
 ```
-
-`make release` (`packaging/release.sh`, container in `packaging/cross/`, x86_64 Linux) makes the Linux
-packages and Windows installers for x86_64 and aarch64 locally, plus the source archive and `SHA256SUMS`.
-Not for publishing: no macOS (it needs Apple's SDK) and Windows with the GNU toolchains (releases use MSVC).
 
 Releases build on native GitHub runners: Linux x86_64 and aarch64 (tar.gz binary,
 deb and rpm via `packaging/nfpm.yaml`, AppImage via `packaging/appimage.sh`, all from `packaging/linux.sh`), one universal macOS

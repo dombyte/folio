@@ -1,11 +1,10 @@
 #!/bin/sh
 # Linux packages from target/release/folio into dist/: tar.gz, deb, rpm, AppImage.
-# Used by `make release` and the release workflow. Needs nfpm (or NFPM=/path/to/nfpm).
+# Used by the release workflow. Needs nfpm (or NFPM=/path/to/nfpm).
 # Usage: packaging/linux.sh <version>
 set -eu
 version=$1
-# release.sh cross-builds and names the other architecture.
-arch=${TARGET_ARCH:-$(uname -m)}
+arch=$(uname -m)
 case $arch in
   x86_64) deb=amd64 ;;
   aarch64) deb=arm64 ;;
