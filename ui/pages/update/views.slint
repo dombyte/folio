@@ -23,6 +23,16 @@ component Buttons inherits HorizontalLayout {
     spacing: Theme.space-s;
 }
 
+/// The one thing to do about a newer version, on the notice and in Settings.
+global Act {
+    out property <string> label: Update.manual ? @tr("Open download page")
+        : !Update.ready ? @tr("Update…")
+        : Update.by-hand ? @tr("Install now") : @tr("Restart now");
+    public function run() {
+        if Update.manual { Update.open-page(); } else if Update.ready { Update.install(); } else { Update.show(); }
+    }
+}
+
 /// Asked once; closing it without an answer asks again at the next start.
 export component UpdateQuestion inherits Dialog {
     Head { text: @tr("Should Folio check for updates?"); }
@@ -53,15 +63,8 @@ component Progress inherits VerticalLayout {
     HorizontalLayout {
         spacing: Theme.space-m;
         Body { text: @tr("{} of {}", Update.received, Update.total); font-weight: Theme.semibold; horizontal-stretch: 1; min-width: 0; }
-        Body {
-            text: Update.stalled ? @tr("Waiting for the connection…")
-                : Update.remaining < 0 ? @tr("Working out the time left…")
-                : Update.remaining < 60 ? @tr("About {n} second left" | "About {n} seconds left" % max(1, Update.remaining))
-                : @tr("About {n} minute left" | "About {n} minutes left" % round(Update.remaining / 60));
-            color: Theme.mut;
-        }
+        if Update.stalled: Body { text: @tr("Waiting for the connection…"); color: Theme.mut; }
     }
-    if Update.speed != "" && !Update.stalled: Small { text: @tr("{} per second", Update.speed); }
 }
 
 export component UpdateProgressDialog inherits Dialog {
@@ -90,17 +93,6 @@ export component UpdateProgressDialog inherits Dialog {
 
     if Update.dialog == UpdateDialog.downloading: Head { text: @tr("Downloading Folio {}", Update.version); }
     if Update.dialog == UpdateDialog.downloading: Progress { }
-    if Update.dialog == UpdateDialog.downloading: HorizontalLayout {
-        alignment: start;
-        LinkButton { text: Update.show-details ? @tr("▾ Details") : @tr("▸ Details"); clicked => { Update.show-details = !Update.show-details; } }
-    }
-    if Update.dialog == UpdateDialog.downloading && Update.show-details: VerticalLayout {
-        spacing: Theme.space-xs;
-        Small { text: @tr("File: {}", Update.file); wrap: char-wrap; }
-        Small { text: @tr("From: {}", Update.server); wrap: char-wrap; }
-        Small { text: @tr("Installed now: {}", Update.current); }
-        Small { text: @tr("The signature is checked before installing."); }
-    }
     if Update.dialog == UpdateDialog.downloading: Buttons {
         Button { text: @tr("Cancel"); kind: secondary; clicked => { Update.close(); } }
     }
@@ -147,11 +139,9 @@ export component UpdateNotice inherits NoticeBar {
     tone: Tone.accent;
     title: Update.ready ? @tr("Folio {} is ready to install", Update.version) : @tr("Folio {} is available", Update.version);
     text: Update.manual ? @tr("Download it, then install it the same way as the first time.") : @tr("You have Folio {}.", Update.current);
-    action: Update.manual ? @tr("Open download page")
-        : !Update.ready ? @tr("Update…")
-        : Update.by-hand ? @tr("Install now") : @tr("Restart now");
+    action: Act.label;
     dismiss-label: @tr("Not now");
-    act => { if Update.manual { Update.open-page(); } else if Update.ready { Update.install(); } else { Update.show(); } }
+    act => { Act.run(); }
     dismiss => { Update.hide-notice(); }
 }
 
@@ -180,10 +170,8 @@ export component UpdateSettings inherits SettingCard {
             : Update.checked != "" ? @tr("Folio {} · Last checked {}", Update.current, Update.checked)
             : @tr("Folio {}", Update.current);
         if Update.status == UpdateStatus.found: Button {
-            text: Update.manual ? @tr("Open download page")
-                : !Update.ready ? @tr("Update…")
-                : Update.by-hand ? @tr("Install now") : @tr("Restart now");
-            clicked => { if Update.manual { Update.open-page(); } else if Update.ready { Update.install(); } else { Update.show(); } }
+            text: Act.label;
+            clicked => { Act.run(); }
         }
         if Update.status == UpdateStatus.failed && Update.failure != 1: Button { text: @tr("Open download page"); kind: secondary; clicked => { Update.open-page(); } }
         if Update.status != UpdateStatus.found: Button {

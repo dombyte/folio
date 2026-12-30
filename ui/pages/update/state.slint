@@ -32,18 +32,11 @@ export global Update {
     in property <float> fraction;
     in property <string> received;
     in property <string> total;
-    // Empty until measured.
-    in property <string> speed;
-    // Seconds left; -1 not known yet.
-    in property <int> remaining: -1;
     // Nothing has arrived for a while.
     in property <bool> stalled;
-    in property <string> file;
-    in property <string> server;
     // 1 the connection, 2 the file failed the check, 3 it could not be saved, 4 the list is of a later format.
     in property <int> failure;
     in-out property <bool> show-notes: true;
-    in-out property <bool> show-details;
 
     callback answer(bool);
     callback pick-automatic(bool);

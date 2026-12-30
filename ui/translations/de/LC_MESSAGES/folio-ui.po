@@ -3409,12 +3409,6 @@ msgstr "{} von {}"
 msgid "Waiting for the connection…"
 msgstr "Warte auf die Verbindung …"
 
-msgid "Working out the time left…"
-msgstr "Restzeit wird berechnet …"
-
-msgid "{} per second"
-msgstr "{} pro Sekunde"
-
 msgid "Update to Folio {}?"
 msgstr "Auf Folio {} aktualisieren?"
 
@@ -3426,24 +3420,6 @@ msgstr "▸ Das ist neu"
 
 msgid "Downloading Folio {}"
 msgstr "Folio {} wird heruntergeladen"
-
-msgid "▾ Details"
-msgstr "▾ Details"
-
-msgid "▸ Details"
-msgstr "▸ Details"
-
-msgid "File: {}"
-msgstr "Datei: {}"
-
-msgid "From: {}"
-msgstr "Von: {}"
-
-msgid "Installed now: {}"
-msgstr "Jetzt installiert: {}"
-
-msgid "The signature is checked before installing."
-msgstr "Vor der Installation wird die Signatur geprüft."
 
 msgid "Installing Folio {}"
 msgstr "Folio {} wird installiert"
@@ -3516,16 +3492,6 @@ msgstr "Folio {} · Zuletzt gesucht {}"
 
 msgid "Folio {}"
 msgstr "Folio {}"
-
-msgid "About {n} second left"
-msgid_plural "About {n} seconds left"
-msgstr[0] "Noch etwa {n} Sekunde"
-msgstr[1] "Noch etwa {n} Sekunden"
-
-msgid "About {n} minute left"
-msgid_plural "About {n} minutes left"
-msgstr[0] "Noch etwa {n} Minute"
-msgstr[1] "Noch etwa {n} Minuten"
 
 msgid "Folio closes now. Drag Folio onto Applications in the window that opens."
 msgstr "Folio beendet sich jetzt. Ziehe Folio im Fenster, das sich öffnet, auf Programme."
