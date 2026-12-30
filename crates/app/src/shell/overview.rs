@@ -930,10 +930,6 @@ pub fn reload(shared: &Shared, app: &App) {
     }
 }
 
-pub fn retranslate(shared: &Shared, app: &App) {
-    publish(shared, app);
-}
-
 /// Forgets what the closed workspace was showing.
 pub fn reset(app: &App) {
     let ui = app.global::<Overview>();
