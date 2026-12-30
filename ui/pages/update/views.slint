@@ -1,4 +1,4 @@
-import { Theme, Body, Caption, Title, Button, ButtonKind, LinkButton, Dialog, Meter, NoticeBar, Tone, Callout, SettingCard, SettingRow, Switch } from "../../design/index.slint";
+import { Theme, Body, Caption, Title, Button, ButtonKind, LinkButton, Dialog, Meter, NoticeBar, Tone, Callout, SettingCard, SettingRow, Switch, Checkbox } from "../../design/index.slint";
 import { Update, UpdateDialog, UpdateStatus } from "state.slint";
 import { Settings } from "../settings/state.slint";
 
@@ -18,6 +18,20 @@ component Small inherits Caption {
     min-width: 0;
 }
 
+/// A checkbox with what it means below.
+component Choice inherits VerticalLayout {
+    in property <string> text;
+    in property <string> hint;
+    in-out property <bool> checked;
+    spacing: Theme.space-xs;
+    Checkbox { text: root.text; checked <=> root.checked; }
+    HorizontalLayout {
+        // Under the text, not the box.
+        padding-left: Theme.check-box + Theme.space-s + Theme.space-xs / 2;
+        Small { text: root.hint; horizontal-stretch: 1; }
+    }
+}
+
 component Buttons inherits HorizontalLayout {
     alignment: end;
     spacing: Theme.space-s;
@@ -33,27 +47,31 @@ global Act {
     }
 }
 
-/// Asked once; closing it without an answer asks again at the next start.
-export component UpdateQuestion inherits Dialog {
-    Head { text: @tr("Should Folio check for updates?"); }
-    Text { text: @tr("Folio can ask its download server once a day and tell you when there is a new version."); }
-    Text { text: @tr("The server then sees your IP address. Your accounts, amounts and files are not sent."); }
-    Small { text: @tr("You can change this in Settings › About Folio."); }
-    Buttons {
-        Button { text: @tr("Don’t check"); kind: secondary; clicked => { Update.answer(false); } }
-        Button { text: @tr("Check once a day"); kind: secondary; clicked => { Update.answer(true); } }
+/// What is asked once at the first start, on one screen: the app menu (an AppImage only) and the update check.
+/// Continue takes what is ticked, Cancel none of it; closing Folio instead asks again at the next start.
+export component FirstStart inherits Dialog {
+    property <bool> menu;
+    property <bool> updates;
+    function answer(apply: bool) {
+        if Settings.menu-asking { Settings.answer-menu(apply && root.menu); }
+        if Update.asking { Update.answer(apply && root.updates); }
     }
-}
-
-/// The other first-start question, asked before the one about updates. Only for an AppImage.
-export component MenuQuestion inherits Dialog {
-    Head { text: @tr("Add Folio to your app menu?"); }
-    if Settings.menu-error == "": Text { text: @tr("Then you can start it like your other programs. Folio keeps its own copy, so you can delete the downloaded file afterwards."); }
-    if Settings.menu-error == "": Small { text: @tr("You can also do this later in Settings › Appearance."); }
+    Head { text: @tr("Before you start"); }
+    if Settings.menu-asking: Choice {
+        text: @tr("Add Folio to your app menu");
+        hint: @tr("Start it like your other programs. Folio keeps its own copy, so you can delete the downloaded file afterwards.");
+        checked <=> root.menu;
+    }
     if Settings.menu-error != "": Callout { tone: Tone.neg; text: @tr("The action failed: {}", Settings.menu-error); }
+    if Update.asking: Choice {
+        text: @tr("Check for updates once a day");
+        hint: @tr("The download server then sees your IP address. Your accounts, amounts and files are not sent.");
+        checked <=> root.updates;
+    }
+    Small { text: @tr("You can change this later in Settings."); }
     Buttons {
-        Button { text: Settings.menu-error == "" ? @tr("Not now") : @tr("Close"); kind: secondary; clicked => { Settings.answer-menu(false); } }
-        if Settings.menu-error == "": Button { text: @tr("Add to app menu"); clicked => { Settings.answer-menu(true); } }
+        Button { text: @tr("Cancel"); kind: secondary; clicked => { root.answer(false); } }
+        Button { text: @tr("Continue"); clicked => { root.answer(true); } }
     }
 }
 

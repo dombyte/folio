@@ -7,7 +7,7 @@ export enum UpdateStatus { unchecked, checking, newest, found, failed }
 export global Update {
     // False where this build cannot look for updates: nothing about them is shown then.
     in property <bool> offered;
-    // The one question after the first start.
+    // The update check is still to be asked about, at the first start.
     in property <bool> asking;
     in property <bool> automatic;
     // The newer version; empty if none is known.

@@ -3385,24 +3385,6 @@ msgstr "Das korrigiert den ersten Wert, daher ändert sich auch „Eingezahlt“
 msgid "Add an account first."
 msgstr "Lege zuerst ein Konto an."
 
-msgid "Should Folio check for updates?"
-msgstr "Soll Folio nach Updates suchen?"
-
-msgid "Folio can ask its download server once a day and tell you when there is a new version."
-msgstr "Folio kann einmal am Tag seinen Download-Server fragen und dir sagen, wenn es eine neue Version gibt."
-
-msgid "The server then sees your IP address. Your accounts, amounts and files are not sent."
-msgstr "Der Server sieht dabei deine IP-Adresse. Konten, Beträge und Dateien werden nicht übertragen."
-
-msgid "You can change this in Settings › About Folio."
-msgstr "Du kannst das unter Einstellungen › Über Folio ändern."
-
-msgid "Don’t check"
-msgstr "Nicht suchen"
-
-msgid "Check once a day"
-msgstr "Einmal am Tag suchen"
-
 msgid "{} of {}"
 msgstr "{} von {}"
 
@@ -3535,11 +3517,23 @@ msgstr "Folio beendet sich und öffnet das Update. Ziehe Folio wie beim ersten M
 msgid "Folio closes, installs the update and opens again. Your data stays where it is."
 msgstr "Folio beendet sich, installiert das Update und startet neu. Deine Daten bleiben, wo sie sind."
 
-msgid "Add Folio to your app menu?"
-msgstr "Folio zum App-Menü hinzufügen?"
+msgid "Before you start"
+msgstr "Bevor es losgeht"
 
-msgid "Then you can start it like your other programs. Folio keeps its own copy, so you can delete the downloaded file afterwards."
-msgstr "Dann startest du es wie deine anderen Programme. Folio legt eine eigene Kopie an, du kannst die heruntergeladene Datei danach also löschen."
+msgid "Add Folio to your app menu"
+msgstr "Folio zum App-Menü hinzufügen"
 
-msgid "You can also do this later in Settings › Appearance."
-msgstr "Du kannst das auch später unter Einstellungen › Erscheinungsbild tun."
+msgid "Start it like your other programs. Folio keeps its own copy, so you can delete the downloaded file afterwards."
+msgstr "Dann startest du es wie deine anderen Programme. Folio behält eine eigene Kopie, die heruntergeladene Datei kannst du danach löschen."
+
+msgid "Check for updates once a day"
+msgstr "Einmal am Tag nach Updates suchen"
+
+msgid "The download server then sees your IP address. Your accounts, amounts and files are not sent."
+msgstr "Der Download-Server sieht dann deine IP-Adresse. Konten, Beträge und Dateien werden nicht gesendet."
+
+msgid "You can change this later in Settings."
+msgstr "Das kannst du später in den Einstellungen ändern."
+
+msgid "Continue"
+msgstr "Weiter"

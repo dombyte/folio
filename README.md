@@ -77,8 +77,7 @@ The `.deb` and the `.rpm` packages add Folio to the application menu.
 
 To add the AppImage to the application menu:
 
-1. Start the AppImage. At the first start, Folio asks if it can add itself to your app menu. Click
-   **Add to app menu**.
+1. Start the AppImage. At the first start, tick **Add Folio to your app menu** and click **Continue**.
 
 To do this later:
 
@@ -120,7 +119,7 @@ delete your workspaces.
 
 ### 2.5 Update Folio
 
-At the first start, Folio asks if it can check for updates. If you say yes, it asks its download server once a
+At the first start, you can tick **Check for updates once a day**. Folio then asks its download server once a
 day. You can change this in **Settings** › **About Folio**. To check at once, click **Check now** there.
 
 When a new version is available, click **Update…** and then **Download**. Folio checks the signature of the file.
