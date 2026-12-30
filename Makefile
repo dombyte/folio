@@ -1,5 +1,5 @@
 # Entry points for contributors and CI. `make check` is the gate before every merge.
-.PHONY: check fmt fmt-check lint test deny notices licenses dev build cksumvfs release install-desktop clean e2e
+.PHONY: check fmt fmt-check lint test deny notices licenses dev build cksumvfs release install-desktop clean e2e e2e-update
 
 check: licenses fmt-check lint test deny
 
@@ -38,6 +38,10 @@ dev:
 # The real app, headless, against made-up workspaces in a temporary folder (Linux; needs Python 3).
 e2e:
 	python3 e2e/run.py
+
+# The real app updates itself from a local server (also needs jq and minisign). SHOW=1: in a window, by hand.
+e2e-update:
+	python3 e2e/update.py $(if $(SHOW),--show)
 
 # After a SQLite update: the checksum source of the same version.
 cksumvfs:

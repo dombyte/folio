@@ -251,6 +251,7 @@ make check   # fmt-check, clippy -D warnings, tests (incl. 100-run crash loop, ~
              # and the headless UI tests), cargo deny, license notices and SPDX headers (needs cargo-about)
 make fmt     # format
 make dev     # run with Slint's MCP server against a fake-data workspace under target/dev/
+make e2e-update             # the real app updates itself from a local server (Linux, jq, minisign); SHOW=1 to click through
 make build                  # local release build with thin LTO, version dev-<commit>
 make licenses               # generate the third-party notices (needs cargo-about)
 make cksumvfs               # after a SQLite update (a storage test fails until then): read the diff, then commit

@@ -31,8 +31,8 @@ echo "$1" >> "$E2E_DIR/opened"
 """
 
 
-def build():
-    env = dict(os.environ, SLINT_EMIT_DEBUG_INFO="1", CARGO_TARGET_DIR=str(TARGET))
+def build(**extra):
+    env = dict(os.environ, SLINT_EMIT_DEBUG_INFO="1", CARGO_TARGET_DIR=str(TARGET), **extra)
     subprocess.run(["cargo", "build", "-q", "-p", "folio", "--features", "slint/mcp"], cwd=ROOT, env=env, check=True)
 
 
