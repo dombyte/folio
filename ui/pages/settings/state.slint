@@ -80,6 +80,15 @@ export global Settings {
     // Today in each date style, and the one in use.
     in property <[string]> date-styles;
     in property <int> date-style;
+    // The system's families, and the picks: of the app font 0 is Folio's own; of the PDF font 0 is the app's
+    // and 1 Folio's own. The families follow. Text size: 0 small, 1 normal, 2 large.
+    in property <[string]> fonts;
+    in property <int> font;
+    in property <int> pdf-font;
+    in property <int> text-size: 1;
+    callback pick-font(int);
+    callback pick-pdf-font(int);
+    callback pick-text-size(int);
     // Shortcuts name the Command key.
     in property <bool> mac;
     in property <DataCheck> check;

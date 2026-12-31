@@ -31,6 +31,12 @@ pub struct Prefs {
     pub theme: i32,
     /// 0 follows the system, 1 German, 2 English.
     pub language: i32,
+    /// The app's font family; empty for the one that comes with Folio.
+    pub font: String,
+    /// The family PDFs are written in; empty for the app's.
+    pub pdf_font: String,
+    /// -1 small, 0 normal, 1 large.
+    pub text_size: i8,
     /// The sidebar: 0 follows the window's width, 1 open, 2 collapsed.
     pub sidebar: i32,
     /// How dates written in numbers look; below `format::DATE_STYLES`.
@@ -86,6 +92,7 @@ impl Prefs {
         prefs.recent.retain(|r| r.path.join("folio.db").exists() || !r.path.parent().is_some_and(Path::exists));
         // Edited by hand: the date controls and the written dates must agree.
         prefs.date_style = prefs.date_style.min(crate::format::DATE_STYLES - 1);
+        prefs.text_size = prefs.text_size.clamp(-1, 1);
         prefs
     }
 
@@ -95,6 +102,20 @@ impl Prefs {
         }
         let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         Ok(wf::write_atomic(file, &bytes)?)
+    }
+
+    /// The family PDFs are written in; empty for the default font.
+    pub fn pdf_family(&self) -> &str {
+        if self.pdf_font.is_empty() { &self.font } else { &self.pdf_font }
+    }
+
+    /// How much larger than normal the app's text is.
+    pub fn text_scale(&self) -> f32 {
+        match self.text_size {
+            -1 => 0.9,
+            1 => 1.15,
+            _ => 1.,
+        }
     }
 
     pub fn remember(&mut self, path: &Path) {

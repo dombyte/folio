@@ -42,6 +42,7 @@ impl Wanted {
 fn print(shared: &Shared, app: &App, texts: Vec<SharedString>) {
     let german = german(app);
     let filter = transactions::filter(shared);
+    let font = lock(shared).prefs.pdf_family().to_owned();
     run(
         shared,
         app,
@@ -56,7 +57,7 @@ fn print(shared: &Shared, app: &App, texts: Vec<SharedString>) {
                 transfer: text(7),
                 totals: [(text(8), income), (text(9), expense)],
             };
-            files::list_pdf(&words, &rows, german).map_err(wf::Error::Io)
+            files::list_pdf(&words, &rows, german, &font).map_err(wf::Error::Io)
         },
         |shared, app, outcome| {
             let page = match outcome {

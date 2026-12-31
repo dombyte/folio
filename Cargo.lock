@@ -1415,6 +1415,7 @@ dependencies = [
  "folio-online",
  "folio-ui",
  "folio-workflow",
+ "fontique",
  "harfrust",
  "i-slint-backend-testing",
  "krilla",

@@ -63,9 +63,9 @@ pub struct ListWords {
     pub totals: [(String, String); 2],
 }
 
-/// `rows` are (entry, account name, category name) in the order listed.
-pub fn list_pdf(words: &ListWords, rows: &[(Posting, String, String)], german: bool) -> std::io::Result<Vec<u8>> {
-    let mut pdf = Pdf::new()?;
+/// `rows` are (entry, account name, category name) in the order listed, `font` the family to write in.
+pub fn list_pdf(words: &ListWords, rows: &[(Posting, String, String)], german: bool, font: &str) -> std::io::Result<Vec<u8>> {
+    let mut pdf = Pdf::new(font)?;
     pdf.paragraph(&words.title, Style::new(16.).bold());
     pdf.paragraph(&words.summary, Style::new(9.).colour(MUTED));
     pdf.y += 10.;
@@ -133,7 +133,7 @@ mod tests {
             transfer: text("Umbuchung"),
             totals: [(text("Einnahmen"), String::new()), (text("Ausgaben"), text("−2.500,00 €\n−1,00 $"))],
         };
-        assert!(list_pdf(&words, &rows, true).unwrap().starts_with(b"%PDF-"));
-        assert!(list_pdf(&words, &[], true).unwrap().starts_with(b"%PDF-"));
+        assert!(list_pdf(&words, &rows, true, "").unwrap().starts_with(b"%PDF-"));
+        assert!(list_pdf(&words, &[], true, "").unwrap().starts_with(b"%PDF-"));
     }
 }

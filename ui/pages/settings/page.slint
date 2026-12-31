@@ -46,6 +46,43 @@ component Appearance inherits SettingCard {
     }
     SettingRow {
         narrow: root.narrow;
+        title: @tr("App font");
+        hint: @tr("Plus Jakarta Sans comes with Folio; the others are installed on this computer.");
+        SelectMenu {
+            width: Theme.setting-control;
+            label: @tr("App font");
+            fixed: ["Plus Jakarta Sans"];
+            items: Settings.fonts;
+            current: Settings.font;
+            picked(index) => { Settings.pick-font(index); }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: @tr("PDF font");
+        hint: @tr("For printed lists and reports.");
+        SelectMenu {
+            width: Theme.setting-control;
+            label: @tr("PDF font");
+            fixed: [@tr("Same as the app"), "Plus Jakarta Sans"];
+            items: Settings.fonts;
+            current: Settings.pdf-font;
+            picked(index) => { Settings.pick-pdf-font(index); }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: @tr("Text size");
+        Segmented {
+            width: Theme.setting-segments;
+            label: @tr("Text size");
+            options: [@tr("Small"), @tr("Normal"), @tr("Large")];
+            current: Settings.text-size;
+            picked(index) => { Settings.pick-text-size(index); }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
         title: @tr("Date format");
         hint: @tr("How dates written in numbers look. Stored data and the date column of bank profiles stay as they are.");
         SelectMenu {

@@ -1,10 +1,12 @@
 // SPDX-FileCopyrightText: 2026 dombyte
 // SPDX-License-Identifier: Apache-2.0
 
-//! A4 pages laid out from the top and written as PDF: wrapped text in the app's font, boxes, lines
+//! A4 pages laid out from the top and written as PDF: wrapped text in the font picked for PDFs, boxes, lines
 //! and tables. Drawing is collected first, so that every page's foot knows how many there are.
 
-use harfrust::{FontRef, ShapeOptions, ShaperData, UnicodeBuffer};
+use std::sync::Arc;
+
+use harfrust::{FontRef, ShapeOptions, ShaperData, ShaperInstance, UnicodeBuffer};
 use krilla::Document;
 use krilla::color::rgb;
 use krilla::geom::{PathBuilder, Point};
@@ -14,10 +16,7 @@ use krilla::page::PageSettings;
 use krilla::paint::{Fill, Stroke};
 use krilla::text::{Font, GlyphId, KrillaGlyph};
 
-// shortcut: the font has no Cyrillic, Greek or CJK, which print as empty boxes; add a fallback font if users
-// need them.
-const REGULAR: &[u8] = include_bytes!("../../../ui/assets/fonts/PlusJakartaSans-Regular.ttf");
-const BOLD: &[u8] = include_bytes!("../../../ui/assets/fonts/PlusJakartaSans-Bold.ttf");
+use crate::fonts::{self, FaceData};
 
 const PAGE_WIDTH: f32 = 595.28;
 const PAGE_HEIGHT: f32 = 841.89;
@@ -107,21 +106,31 @@ enum Part {
 }
 
 /// One weight of the font, ready to shape with.
+// shortcut: no fallback font, so characters the chosen one lacks print as empty boxes; add one if users need it.
 struct Face {
-    font: FontRef<'static>,
+    source: FaceData,
     data: ShaperData,
+    instance: ShaperInstance,
+    /// The same face for the writer of the PDF.
+    font: Font,
 }
 
 impl Face {
-    fn new(bytes: &'static [u8]) -> std::io::Result<Self> {
-        let font = FontRef::new(bytes).map_err(|_| broken())?;
+    fn new(source: FaceData) -> std::io::Result<Self> {
+        let font = FontRef::from_index(source.data.data(), source.index).map_err(|_| broken())?;
         let data = ShaperData::new(&font);
-        Ok(Self { font, data })
+        let instance = ShaperInstance::from_variations(&font, source.variations.iter().copied());
+        let bytes: Arc<dyn AsRef<[u8]> + Send + Sync> = Arc::new(source.data.data().to_vec());
+        let at: Vec<_> = source.variations.iter().map(|v| (krilla::text::Tag::new(&v.tag.to_be_bytes()), v.value)).collect();
+        let font = Font::new_variable(bytes.into(), source.index, &at).ok_or_else(broken)?;
+        Ok(Self { source, data, instance, font })
     }
 
     /// The glyphs of one line, measured in ems.
     fn shape(&self, text: &str) -> Vec<KrillaGlyph> {
-        let shaper = self.data.shaper(&self.font).build();
+        // Read once already, when the face was made.
+        let Ok(font) = FontRef::from_index(self.source.data.data(), self.source.index) else { return Vec::new() };
+        let shaper = self.data.shaper(&font).instance(Some(&self.instance)).build();
         let mut buffer = UnicodeBuffer::new();
         buffer.push_str(text);
         buffer.guess_segment_properties();
@@ -160,7 +169,7 @@ pub struct Pdf {
 }
 
 fn broken() -> std::io::Error {
-    std::io::Error::other("the app's font cannot be read")
+    std::io::Error::other("the font cannot be read")
 }
 
 fn rounded(x: f32, y: f32, width: f32, height: f32, radius: f32) -> Vec<Part> {
@@ -187,8 +196,18 @@ fn through(points: &[(f32, f32)]) -> Vec<Part> {
 }
 
 impl Pdf {
-    pub fn new() -> std::io::Result<Self> {
-        Ok(Self { pages: vec![Vec::new()], y: MARGIN, faces: [Face::new(REGULAR)?, Face::new(BOLD)?] })
+    /// In `family`, or in the default font where that one cannot be used.
+    pub fn new(family: &str) -> std::io::Result<Self> {
+        let [regular, bold] = fonts::faces(family);
+        // One that shapes but cannot be embedded gives the default font too.
+        let faces = match (Face::new(regular), Face::new(bold)) {
+            (Ok(r), Ok(b)) => [r, b],
+            _ => {
+                let [regular, bold] = fonts::faces("");
+                [Face::new(regular)?, Face::new(bold)?]
+            }
+        };
+        Ok(Self { pages: vec![Vec::new()], y: MARGIN, faces })
     }
 
     fn push(&mut self, op: Op) {
@@ -358,8 +377,7 @@ impl Pdf {
                 page.push(Op::Text { x, y, style: small, text: text.to_owned() });
             }
         }
-        let font = |data: &'static [u8]| Font::new(data.to_vec().into(), 0).ok_or_else(broken);
-        let fonts = [font(REGULAR)?, font(BOLD)?];
+        let fonts = [self.faces[0].font.clone(), self.faces[1].font.clone()];
         let mut document = Document::new();
         document.set_metadata(Metadata::new().title(title.to_owned()).creator("Folio".to_owned()));
         for ops in pages {
@@ -416,7 +434,7 @@ mod tests {
 
     #[test]
     fn a_cell_too_long_for_a_page_ends_in_an_ellipsis() {
-        let pdf = Pdf::new().unwrap();
+        let pdf = Pdf::new("").unwrap();
         let columns = [Column { width: 60., align: Align::Left }];
         let cells = pdf.cells(&columns, &["word ".repeat(2_000)], Style::new(9.));
         assert_eq!(cells[0].len(), CELL_LINES);
@@ -425,7 +443,7 @@ mod tests {
 
     #[test]
     fn long_texts_wrap_and_tables_run_over_pages() {
-        let mut pdf = Pdf::new().unwrap();
+        let mut pdf = Pdf::new("").unwrap();
         let style = Style::new(10.);
         let lines = pdf.wrap("one two three\nDE89370400440532013000DE89370400440532013000", style, 60.);
         assert!(lines.len() > 3 && lines.iter().all(|l| pdf.width(l, style) <= 60.), "{lines:?}");
@@ -439,7 +457,7 @@ mod tests {
 
     #[test]
     fn the_font_has_what_amounts_and_names_are_written_with() {
-        let pdf = Pdf::new().unwrap();
+        let pdf = Pdf::new("").unwrap();
         for c in "AÄÖÜäöüßéèçłø0123456789€$£−–-+.,:%›·()&<>„“…".chars() {
             assert!(pdf.faces.iter().all(|f| f.shape(&c.to_string()).iter().all(|g| g.glyph_id != GlyphId::new(0))), "{c:?}");
         }

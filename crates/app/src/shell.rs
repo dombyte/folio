@@ -55,6 +55,7 @@ use folio_workflow::jobs::{FullCheckRun, JobRunner, Priority};
 use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::files;
+use crate::fonts;
 use crate::format;
 use crate::prefs::{self, Prefs};
 use chart::model;
@@ -647,6 +648,7 @@ impl Shell {
             format::count(usize::try_from(n).unwrap_or(0), german).into()
         });
         app.invoke_set_scheme(prefs.theme);
+        app.invoke_set_font(fonts::usable(&prefs.font).into(), prefs.text_scale());
         if prefs.language != 0 {
             select_language(prefs.language);
         }

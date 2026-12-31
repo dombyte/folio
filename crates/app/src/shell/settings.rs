@@ -23,6 +23,7 @@ use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use super::dates;
 use super::{Shared, clear_failure, detail, go_back_to, lock, main_window, pick_folder, save_prefs, show_failure};
 use crate::desktop;
+use crate::fonts;
 use crate::format;
 use crate::licenses;
 use crate::prefs::Prefs;
@@ -91,6 +92,50 @@ fn date_styles() -> ModelRc<SharedString> {
     let today = dates::today();
     let all: Vec<SharedString> = (0..format::DATE_STYLES).map(|s| format::date_in(today, s).into()).collect();
     model(all)
+}
+
+/// Where the stored fonts stand in the lists: one that is not installed shows as what is used instead.
+fn publish_fonts(app: &App, prefs: &Prefs) {
+    let ui = app.global::<Settings>();
+    let families = ui.get_fonts();
+    let at = |name: &str| families.iter().position(|f| f == name).map(number);
+    let font = at(&prefs.font).map_or(0, |i| i + 1);
+    // A picked PDF font that is gone prints in the default one, not in the app's.
+    let own = i32::from(!prefs.pdf_font.is_empty());
+    ui.set_font(font);
+    ui.set_pdf_font(at(&prefs.pdf_font).map_or(own, |i| i + 2));
+    ui.set_text_size(i32::from(prefs.text_size) + 1);
+}
+
+/// Reading the system's fonts takes a moment, so they arrive after the start.
+fn list_fonts(shared: &Shared, app: &App) {
+    let (shared, weak) = (shared.clone(), app.as_weak());
+    std::thread::spawn(move || {
+        let families: Vec<SharedString> = fonts::installed().into_iter().map(Into::into).collect();
+        // A failed post means the app is shutting down.
+        let _ = weak.upgrade_in_event_loop(move |app| {
+            app.global::<Settings>().set_fonts(model(families));
+            publish_fonts(&app, &lock(&shared).prefs);
+        });
+    });
+}
+
+/// The family at `index` of a list whose entries before the system's families are `fixed`.
+fn picked_family(app: &App, index: i32, fixed: &[&str]) -> Option<String> {
+    let index = usize::try_from(index).ok()?;
+    match fixed.get(index) {
+        Some(name) => Some((*name).to_owned()),
+        None => app.global::<Settings>().get_fonts().row_data(index - fixed.len()).map(Into::into),
+    }
+}
+
+/// Applies and stores a change to the look.
+fn restyle(shared: &Shared, app: &App, change: impl FnOnce(&mut Prefs)) {
+    let mut state = lock(shared);
+    change(&mut state.prefs);
+    app.invoke_set_font(fonts::usable(&state.prefs.font).into(), state.prefs.text_scale());
+    publish_fonts(app, &state.prefs);
+    save_prefs(&state);
 }
 
 /// The backups kept at the second location, offered in the list; another stored number is added.
@@ -547,6 +592,8 @@ pub fn wire(shared: &Shared, app: &App) {
         ui.set_date_style(i32::from(state.prefs.date_style.min(format::DATE_STYLES - 1)));
     }
     ui.set_date_styles(date_styles());
+    publish_fonts(app, &lock(shared).prefs);
+    list_fonts(shared, app);
     ui.set_mac(cfg!(target_os = "macos"));
     publish_menu(app);
     let found = desktop::appimage().zip(desktop::data_dir());
@@ -554,6 +601,21 @@ pub fn wire(shared: &Shared, app: &App) {
     ui.set_components(number(licenses::components().len()));
     ui.set_licenses(model(license_rows()));
     callbacks!($ ui, shared, app);
+    on!(on_pick_font, |s, app, index| {
+        if let Some(family) = picked_family(&app, index, &[""]) {
+            restyle(s, &app, |p| p.font = family);
+        }
+    });
+    on!(on_pick_pdf_font, |s, app, index| {
+        if let Some(family) = picked_family(&app, index, &["", fonts::DEFAULT]) {
+            restyle(s, &app, |p| p.pdf_font = family);
+        }
+    });
+    on!(on_pick_text_size, |s, app, index| {
+        if let Ok(size @ 0..=2) = i8::try_from(index) {
+            restyle(s, &app, |p| p.text_size = size - 1);
+        }
+    });
     on!(on_pick_date_style, |s, app, index| {
         let Ok(style) = u8::try_from(index) else { return };
         format::set_date_style(style);

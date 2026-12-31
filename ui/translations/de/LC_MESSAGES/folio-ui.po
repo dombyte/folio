@@ -3537,3 +3537,30 @@ msgstr "Das kannst du später in den Einstellungen ändern."
 
 msgid "Continue"
 msgstr "Weiter"
+
+msgid "App font"
+msgstr "Schrift der App"
+
+msgid "Plus Jakarta Sans comes with Folio; the others are installed on this computer."
+msgstr "Plus Jakarta Sans liegt Folio bei; die anderen sind auf diesem Computer installiert."
+
+msgid "PDF font"
+msgstr "Schrift für PDFs"
+
+msgid "For printed lists and reports."
+msgstr "Für gedruckte Listen und Berichte."
+
+msgid "Same as the app"
+msgstr "Wie in der App"
+
+msgid "Text size"
+msgstr "Schriftgröße"
+
+msgid "Small"
+msgstr "Klein"
+
+msgid "Normal"
+msgstr "Normal"
+
+msgid "Large"
+msgstr "Groß"

@@ -48,11 +48,17 @@ export global Theme {
     out property <color> nav-hover: self.dark ? #1F2838 : #E6EBF4;
     out property <color> nav-on: self.dark ? #1D304C : #FFFFFF;
 
-    out property <string> font: "Plus Jakarta Sans";
-    out property <length> text-caption: 12px;
-    out property <length> text-body: 14px;
-    out property <length> text-title: 22px;
-    out property <length> text-display: 40px;
+    // Both follow the settings (`set-font`); `scale` is the text size, and with it the height of what holds text.
+    in-out property <string> font: "Plus Jakarta Sans";
+    in-out property <float> scale: 1;
+    public function set-font(family: string, scale: float) {
+        self.font = family;
+        self.scale = scale;
+    }
+    out property <length> text-caption: 12px * self.scale;
+    out property <length> text-body: 14px * self.scale;
+    out property <length> text-title: 22px * self.scale;
+    out property <length> text-display: 40px * self.scale;
     out property <int> regular: 400;
     out property <int> medium: 500;
     out property <int> semibold: 600;
@@ -67,11 +73,11 @@ export global Theme {
 
     out property <length> radius: 10px;
     out property <length> radius-card: 16px;
-    out property <length> control: 38px;
+    out property <length> control: 38px * self.scale;
     out property <length> icon: 18px;
     out property <length> stroke: 1px;
     out property <length> focus: 2px;
-    out property <length> text-heading: 34px;
+    out property <length> text-heading: 34px * self.scale;
     out property <length> radius-small: 7px;
     out property <length> radius-gate: 24px;
     out property <length> mark: 56px;
@@ -95,15 +101,15 @@ export global Theme {
     // The transaction list; its filters and totals stack below `break-list`.
     out property <length> break-list: 760px;
     out property <length> search-min: 160px;
-    out property <length> tx-height: 58px;
-    out property <length> day-head: 36px;
+    out property <length> tx-height: 58px * self.scale;
+    out property <length> day-head: 36px * self.scale;
     out property <length> day-gap: 14px;
-    out property <length> total: 74px;
+    out property <length> total: 74px * self.scale;
     // Each further currency in a total.
-    out property <length> total-line: 26px;
+    out property <length> total-line: 26px * self.scale;
     // Room beside a list's cards for its scrollbar.
     out property <length> scroll-room: 14px;
-    out property <length> text-total: 20px;
+    out property <length> text-total: 20px * self.scale;
     out property <length> menu-list: 380px;
     // A transaction's details: beside the list from `break-detail` (width without the sidebar) on, else a dialog.
     out property <length> break-detail: 1120px;
@@ -115,16 +121,16 @@ export global Theme {
     out property <length> axis-label: 54px;
     out property <length> bar-wide: 14px;
     out property <length> meter: 6px;
-    out property <length> text-huge: 48px;
+    out property <length> text-huge: 48px * self.scale;
     out property <length> account-tile: 168px;
     out property <length> account-tile-height: 92px;
     out property <length> break-cards: 860px;
     out property <length> break-cards-narrow: 540px;
     // The width corner of a card being arranged, and how far a press moves before it is a drag.
     out property <length> corner: 24px;
-    out property <length> row: 56px;
+    out property <length> row: 56px * self.scale;
     // A row under another one, how far it stands in, and its dot.
-    out property <length> row-sub: 44px;
+    out property <length> row-sub: 44px * self.scale;
     out property <length> sub-indent: 24px;
     out property <length> row-dot: 8px;
     out property <length> swatch: 32px;
@@ -232,8 +238,8 @@ export global Theme {
     out property <length> break-mini: 1000px;
     out property <length> break-drawer: 720px;
     out property <length> mark-nav: 28px;
-    out property <length> text-brand: 17px;
-    out property <length> text-group: 11px;
+    out property <length> text-brand: 17px * self.scale;
+    out property <length> text-group: 11px * self.scale;
     out property <color> scrim: #00000073;
     out property <length> shadow-blur: 40px;
     out property <length> shadow-offset: 12px;

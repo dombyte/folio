@@ -373,6 +373,7 @@ fn page(d: &Data, words: &ReportWords, german: bool) -> page::Page {
     table.extend(parts.iter().map(|s| line(long(s.from), s.income, s.expense)));
     table.push(line(words.total.to_string(), income, expense));
     page::Page {
+        font: String::new(),
         german,
         title: words.title.to_string(),
         subtitle: words.subtitle.to_string(),
@@ -471,7 +472,9 @@ fn print(shared: &Shared, app: &App, words: &ReportWords) {
     let german = german(app);
     let mut state = lock(shared);
     let Some(d) = state.reports.data.as_ref() else { return };
-    let opened = page::pdf(&page(d, words, german)).and_then(|pdf| open_private(app, &mut state, &format!("{}.pdf", Uuid::now_v7()), &pdf));
+    let mut printed = page(d, words, german);
+    printed.font = state.prefs.pdf_family().to_owned();
+    let opened = page::pdf(&printed).and_then(|pdf| open_private(app, &mut state, &format!("{}.pdf", Uuid::now_v7()), &pdf));
     drop(state);
     if let Err(e) = opened {
         detail::failed(app, &wf::Error::Io(e));

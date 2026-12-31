@@ -777,6 +777,18 @@ async fn exports(shell: &Shell, app: &App, dir: &Path) {
     gate.invoke_pick_theme(0);
     app.invoke_set_scheme(0);
     ui.invoke_pick_date_style(0);
+
+    // The look: the text size, and the font PDFs are written in, which follows the app's until one is picked.
+    let look = || {
+        let state = lock(&shell.0);
+        (state.prefs.text_size, state.prefs.pdf_family().to_owned())
+    };
+    ui.invoke_pick_text_size(2);
+    ui.invoke_pick_pdf_font(1);
+    assert_eq!(look(), (1, crate::fonts::DEFAULT.to_owned()));
+    ui.invoke_pick_pdf_font(0);
+    ui.invoke_pick_text_size(1);
+    assert_eq!(look(), (0, String::new()));
     turn().await;
 
     // An attachment whose file is gone is not in the ZIP, and the app says so.

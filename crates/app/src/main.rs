@@ -6,6 +6,7 @@
 
 mod desktop;
 mod files;
+mod fonts;
 mod format;
 mod licenses;
 mod pdf;
