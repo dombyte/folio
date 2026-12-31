@@ -71,6 +71,7 @@ fn workspace_with_contract(dir: &Path) -> PathBuf {
     let account = wf::create_account(&mut workspace, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
     let today = dates::today();
     let gym = Recurring {
+        to_account_id: None,
         payee: None,
         note: String::new(),
         id: uuid::Uuid::now_v7(),

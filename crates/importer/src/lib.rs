@@ -186,6 +186,8 @@ fn row(record: &[String], profile: &BankProfile, line: usize) -> Result<ImportRo
     };
     let balance_cents = c.balance.iter().find_map(|i| parse_amount(field(*i), profile.decimal_separator));
     Ok(ImportRow {
+        pays: None,
+        keep_open: false,
         line,
         date,
         amount_cents,

@@ -41,6 +41,7 @@ fn showcase(path: &Path) {
     let account = wf::accounts(&mut v).unwrap()[0].id;
     let today = OffsetDateTime::now_utc().date();
     let gym = Recurring {
+        to_account_id: None,
         payee: Some("Fitnessstudio Nord".into()),
         note: String::new(),
         id: Uuid::now_v7(),
@@ -82,6 +83,32 @@ fn showcase(path: &Path) {
     record(&mut v, draft(EntryKind::Expense, 5_300, "Drogerie Beispiel", None, parts), None, Some(receipt));
     let wrong = record(&mut v, draft(EntryKind::Expense, 2_999, "Versandhaus Beispiel", id("Wohnen"), Vec::new()), None, None);
     wf::cancel_entry(&mut v, wrong).unwrap();
+    // Money in another currency: an exchange, a rate for it and a purchase there.
+    let usd: Currency = "USD".parse().unwrap();
+    let dollars = wf::create_account(&mut v, "Reisekasse", AccountKind::Cash, usd, 0, None).unwrap();
+    wf::save_downloaded_rates(&mut v, &[(usd, today - Days::days(30), 108_000_000)]).unwrap();
+    let exchange = TransferDraft {
+        from_account_id: wf::accounts(&mut v).unwrap().iter().find(|a| a.name == "Girokonto").unwrap().id,
+        to_account_id: dollars,
+        date: today,
+        amount_cents: 20_000,
+        received_cents: Some(21_600),
+        description: "Urlaubsgeld".into(),
+    };
+    let save = wf::SaveTransaction {
+        draft: wf::TransactionDraft::Transfer(exchange),
+        editing: None,
+        due: None,
+        add: Vec::new(),
+        remove: Vec::new(),
+    };
+    wf::save_transaction(&mut v, save).unwrap();
+    record(
+        &mut v,
+        EntryDraft { account_id: dollars, ..draft(EntryKind::Expense, 4_320, "Diner", id("Lebensmittel"), Vec::new()) },
+        None,
+        None,
+    );
 }
 
 fn record(v: &mut wf::Workspace, draft: EntryDraft, due: Option<(Uuid, Date)>, file: Option<wf::NewFile>) -> Uuid {
@@ -185,6 +212,7 @@ pub fn seed_at(path: &Path, n: usize) {
                             to_account_id: spar,
                             date,
                             amount_cents: 20_000,
+                            received_cents: None,
                             description: "Sparrate".into(),
                         },
                     )

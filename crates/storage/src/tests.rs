@@ -187,6 +187,30 @@ fn migration_writes_a_version_first() {
     assert_matches!(Db::open(&layout), Err(Error::SchemaTooNew { found, supported }) if (found, supported) == (n + 1, n));
 }
 
+#[test]
+fn migrating_from_v0_5_keeps_the_regular_payments() {
+    let (_dir, layout) = setup();
+    let id = |n: u8| format!("x'{}'", format!("{n:02}").repeat(16));
+    let old = crate::db::connect(layout.db(), OpenFlags::default()).unwrap();
+    old.execute_batch(&format!(
+        "PRAGMA page_size = 16384; {} {}
+         INSERT INTO account
+             VALUES ({a}, 'Giro', 'checking', 'EUR', 0, 0, NULL, NULL, NULL);
+         INSERT INTO recurring VALUES ({r}, {a}, -1, 'monthly', 2461000, NULL, NULL, 'Rent', NULL, '', NULL);
+         PRAGMA user_version = 2;",
+        MIGRATIONS[0],
+        MIGRATIONS[1],
+        a = id(1),
+        r = id(2),
+    ))
+    .unwrap();
+    drop(old);
+    let mut db = Db::open(&layout).unwrap();
+    let kept = db.transaction(|tx| tx.recurring()).unwrap();
+    assert_eq!((kept.len(), kept[0].description.as_str(), kept[0].to_account_id), (1, "Rent", None));
+    assert_eq!(Db::checker(&layout).unwrap().run().unwrap(), None);
+}
+
 /// A workspace as v0.1.0 left it, filled in every table that names an account.
 #[test]
 fn migrating_from_v0_1_keeps_every_account_and_what_names_it() {
@@ -482,6 +506,7 @@ fn recurring_keeps_its_contract_and_goes_with_its_account() {
     let account = Account::new("Giro", AccountKind::Checking, Currency::EUR, 0).unwrap();
     let sport = Category::new("Sport", None, None).unwrap();
     let gym = Recurring {
+        to_account_id: None,
         payee: None,
         note: String::new(),
         id: Uuid::now_v7(),

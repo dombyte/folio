@@ -109,6 +109,7 @@ impl Draft {
             None
         };
         let item = Recurring {
+            to_account_id: None,
             id: self.id.unwrap_or_else(Uuid::now_v7),
             account_id: self.accounts.get(self.account)?.0,
             amount_cents: if self.income { amount } else { -amount },

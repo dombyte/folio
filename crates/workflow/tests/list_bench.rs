@@ -80,14 +80,14 @@ fn the_pages_at_scale() {
         transaction_page(&mut v, &month, today, 0, count).unwrap().len()
     });
     let currency = accounts(&mut v).unwrap()[0].currency;
-    time(n, "reports, largest payees of a year", || top_payees(&mut v, currency, ago(365), today, 8).unwrap());
-    time(n, "reports, largest payees of ten years", || top_payees(&mut v, currency, ago(3653), today, 8).unwrap());
+    time(n, "reports, largest payees of a year", || top_payees(&mut v, currency, ago(365), today, None, 8).unwrap());
+    time(n, "reports, largest payees of ten years", || top_payees(&mut v, currency, ago(3653), today, None, 8).unwrap());
     time(n, "overview, account balances", || account_balances(&mut v).unwrap());
     // A category goal that counts the whole history, the worst case.
     let food = categories(&mut v).unwrap()[0].id;
     let goal = folio_core::SavingsGoal::new(uuid::Uuid::now_v7(), "Puffer", 1, None, folio_core::GoalSource::Category(food), ago(3653));
     save_goal(&mut v, goal.unwrap()).unwrap();
-    time(n, "overview, savings goals", || goal_savings(&mut v).unwrap());
+    time(n, "overview, savings goals", || goal_savings(&mut v, None).unwrap());
     time(n, "opening the workspace", || {
         close_workspace(&mut v);
         load_workspace(&mut v).unwrap();

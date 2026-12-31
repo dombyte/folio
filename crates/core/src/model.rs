@@ -265,9 +265,14 @@ impl Entry {
     pub fn check(&self) -> Result<(), DomainError> {
         let sum = self.lines.iter().try_fold(0i64, |sum, l| sum.checked_add(l.value)).ok_or(DomainError::Overflow)?;
         let accounts = self.lines.iter().take_while(|l| l.account_id.is_some()).count();
-        // Units are not mixed yet, so quantity and value are the same everywhere.
-        let amounts = self.lines.iter().all(|l| l.value != 0 && l.value != i64::MIN && l.quantity == l.value);
-        self.lines.iter().try_for_each(|l| crate::check_amount(l.value))?;
+        // A transfer's receiving account may hold another currency than the entry's, so its quantity may differ.
+        let exchange = |i: usize, l: &Line| i == 1 && accounts == 2 && l.quantity.signum() == l.value.signum();
+        let amounts = self
+            .lines
+            .iter()
+            .enumerate()
+            .all(|(i, l)| l.value != 0 && l.value != i64::MIN && l.quantity != i64::MIN && (l.quantity == l.value || exchange(i, l)));
+        self.lines.iter().try_for_each(|l| crate::check_amount(l.value).and(crate::check_amount(l.quantity)))?;
         let categories = &self.lines[accounts..];
         let shape = match accounts {
             1 => !categories.is_empty() && categories.iter().all(|l| l.account_id.is_none() && l.import_key.is_none()),
@@ -280,7 +285,8 @@ impl Entry {
         if sum == 0 && amounts && shape && one_way && neither { Ok(()) } else { Err(DomainError::Unbalanced) }
     }
 
-    /// One row per account line, as the lists show them.
+    /// One row per account line, as the lists show them. The currency is the entry's: an exchange's receiving
+    /// account has its own, which only the account knows.
     pub fn postings(&self) -> Vec<Posting> {
         let parts: Vec<&Line> = self.lines.iter().filter(|l| l.account_id.is_none()).collect();
         let transfer = parts.is_empty();
@@ -384,13 +390,16 @@ pub struct EntryDraft {
     pub splits: Vec<Split>,
 }
 
-/// Input for a transfer between two accounts. `amount_cents` is the positive magnitude.
+/// Input for a transfer between two accounts. The amounts are positive magnitudes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransferDraft {
     pub from_account_id: Uuid,
     pub to_account_id: Uuid,
     pub date: Date,
+    /// What leaves `from`, in its currency.
     pub amount_cents: i64,
+    /// What arrives at `to`, in its currency; needed only where the two differ.
+    pub received_cents: Option<i64>,
     pub description: String,
 }
 

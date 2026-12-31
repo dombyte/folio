@@ -87,7 +87,7 @@ fn load(workspace: &mut wf::Workspace) -> wf::Result<Data> {
         goals,
         accounts: super::accounts::values(&wf::account_values(workspace, dates::today())?),
         categories: wf::categories(workspace)?,
-        saved: wf::goal_savings(workspace)?,
+        saved: wf::goal_savings(workspace, None)?,
         net: Some(net),
     })
 }

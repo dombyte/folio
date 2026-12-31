@@ -3,6 +3,8 @@
 
 //! Investments and assets, their values by hand, and exchange rates.
 
+use std::collections::HashMap;
+
 use folio_core::ports::{AccountRepository, EntryRepository, Ledger, RateRepository, SettingRepository, UnitOfWork, ValuationRepository};
 use folio_core::worth::{DayWorth, Holding};
 use folio_core::{Account, AccountKind, Currency, DomainError, Rate, Valuation, worth};
@@ -218,7 +220,7 @@ pub struct NetWorth {
 }
 
 /// The currency net worth is shown in: the one picked, else the one most accounts in use have.
-fn main_of(tx: &mut impl Ledger, accounts: &[Account]) -> Result<Currency> {
+pub(crate) fn main_of(tx: &mut impl Ledger, accounts: &[Account]) -> Result<Currency> {
     if let Some(picked) = tx.read_setting(MAIN_CURRENCY)?.and_then(|c| c.parse().ok()) {
         return Ok(picked);
     }
@@ -240,6 +242,34 @@ pub fn set_main_currency<U: UnitOfWork>(uow: &mut U, currency: Currency) -> Resu
     uow.transaction(|tx| Ok(tx.write_setting(MAIN_CURRENCY, currency.as_str())?))
 }
 
+/// One account for [`worth::series`] up to `to`, from all values and all days with entries.
+fn holding(a: &Account, values: &[Valuation], moves: &[(Uuid, Date, i64)], to: Date) -> Holding {
+    let mut values: Vec<_> = values.iter().filter(|v| v.account_id == a.id).copied().collect();
+    values.sort_by_key(|v| v.date);
+    Holding {
+        kind: a.kind,
+        currency: a.currency,
+        rate_bp: a.yearly_rate_bp,
+        opening: a.opening_balance_cents,
+        moves: moves.iter().filter(|m| m.0 == a.id && m.1 <= to).map(|m| (m.1, m.2)).collect(),
+        ahead: moves.iter().filter(|m| m.0 == a.id && m.1 > to).fold(0, |s, m| s.saturating_add(m.2)),
+        values,
+    }
+}
+
+/// What each of `ids` was worth at the end of every day from `from` to `to`, in its own currency, from one
+/// read of the history.
+pub fn value_history<U: UnitOfWork>(uow: &mut U, from: Date, to: Date, ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<i64>>> {
+    uow.transaction(|tx| {
+        let (values, moves) = (tx.valuations()?, tx.account_days(to)?);
+        let history = |a: Account| {
+            let (days, _) = worth::series(&[holding(&a, &values, &moves, to)], &[], a.currency, from, to);
+            (a.id, days.iter().map(DayWorth::total).collect())
+        };
+        Ok(tx.accounts()?.into_iter().filter(|a| ids.contains(&a.id)).map(history).collect())
+    })
+}
+
 /// Net worth from `from` to `to`, in `currency` or else the main one. Archived accounts are left out, and with
 /// `only` not empty all accounts but those. `now`: `to` is today, and what is dated later counts on it, as it
 /// does in a balance.
@@ -259,23 +289,8 @@ pub fn net_worth<U: UnitOfWork>(
         };
         let until = if now { Date::MAX } else { to };
         let (rates, values, moves) = (tx.rates()?, tx.valuations()?, tx.account_days(until)?);
-        let counted: Vec<&Account> = accounts.iter().filter(|a| !a.archived && (only.is_empty() || only.contains(&a.id))).collect();
-        let holdings: Vec<Holding> = counted
-            .iter()
-            .map(|a| {
-                let mut values: Vec<_> = values.iter().filter(|v| v.account_id == a.id).copied().collect();
-                values.sort_by_key(|v| v.date);
-                Holding {
-                    kind: a.kind,
-                    currency: a.currency,
-                    rate_bp: a.yearly_rate_bp,
-                    opening: a.opening_balance_cents,
-                    moves: moves.iter().filter(|m| m.0 == a.id && m.1 <= to).map(|m| (m.1, m.2)).collect(),
-                    ahead: moves.iter().filter(|m| m.0 == a.id && m.1 > to).fold(0, |s, m| s.saturating_add(m.2)),
-                    values,
-                }
-            })
-            .collect();
+        let counted: Vec<&Account> = accounts.iter().filter(|a| if only.is_empty() { !a.archived } else { only.contains(&a.id) }).collect();
+        let holdings: Vec<Holding> = counted.iter().map(|a| holding(a, &values, &moves, to)).collect();
         let (days, missing) = worth::series(&holdings, &rates, currency, from, to);
         let age = |date: Date| i64::from(to.to_julian_day() - date.to_julian_day());
         let mut used: Vec<(Currency, Date)> = Vec::new();
@@ -374,6 +389,27 @@ mod tests {
     }
 
     #[test]
+    fn the_history_of_an_account_is_its_net_worth_day_by_day() {
+        let mut m = Mem::default();
+        let usd: Currency = "USD".parse().unwrap();
+        let giro = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 1_000, None).unwrap();
+        let cash = create_account(&mut m, "Dollar", AccountKind::Cash, usd, 500, None).unwrap();
+        let draft = TransferDraft {
+            from_account_id: giro,
+            to_account_id: cash,
+            date: date!(2026 - 03 - 02),
+            amount_cents: 100,
+            received_cents: Some(110),
+            description: "x".into(),
+        };
+        create_transfer(&mut m, draft).unwrap();
+        let found = value_history(&mut m, date!(2026 - 03 - 01), date!(2026 - 03 - 02), &[giro, cash]).unwrap();
+        // Each in its own currency, without any rate.
+        assert_eq!((&found[&giro], &found[&cash]), (&vec![1_000, 900], &vec![500, 610]));
+        assert_eq!(value_history(&mut m, date!(2026 - 03 - 01), date!(2026 - 03 - 01), &[giro]).unwrap().len(), 1);
+    }
+
+    #[test]
     fn a_value_moves_with_payments_and_its_yearly_rate() {
         let mut m = Mem::default();
         let giro = create_account(&mut m, "Giro", AccountKind::Checking, Currency::EUR, 100_000, None).unwrap();
@@ -385,6 +421,7 @@ mod tests {
             to_account_id: car,
             date: date!(2026 - 03 - 01),
             amount_cents: 2_000,
+            received_cents: None,
             description: "Repair".into(),
         };
         create_transfer(&mut m, draft).unwrap();
@@ -506,6 +543,7 @@ mod tests {
             to_account_id: m.accounts[1].id,
             date: date!(2026 - 07 - 01),
             amount_cents: 100,
+            received_cents: None,
             description: "later".into(),
         };
         create_transfer(&mut m, ahead).unwrap();

@@ -28,6 +28,9 @@ const FORMAT: &str = "folio-export";
 const VERSION: u32 = 3;
 /// Still read: it has no values and no rates.
 const WITHOUT_VALUES: u32 = 2;
+/// Written only when it holds what an older version would misread: a regular transfer (as an expense) or a
+/// transfer between currencies (as damage).
+const WITH_NEW_TRANSFERS: u32 = 4;
 pub(crate) const MANIFEST: &str = "manifest.json";
 const README: &str = "README.txt";
 const ACCOUNTS: &str = "data/accounts.json";
@@ -240,6 +243,11 @@ fn attachment_path(r: &Attachment, year: i32, hash: &str) -> String {
     format!("{ATTACHMENTS}/{year}/{stem}-{}{ext}", &hash[..8])
 }
 
+/// Whether an older version must refuse the file.
+fn needs_newer(data: &WorkspaceData) -> bool {
+    data.recurring.iter().any(|r| r.to_account_id.is_some()) || data.entries.iter().flat_map(|e| &e.lines).any(|l| l.quantity != l.value)
+}
+
 /// The manifest as written. What the import would refuse is an error.
 fn manifest_bytes(manifest: &Manifest) -> Result<Vec<u8>, Error> {
     let bytes = json(manifest)?;
@@ -272,7 +280,7 @@ pub fn write_export(
         let options = zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
         let mut manifest = Manifest {
             format: FORMAT.into(),
-            version: VERSION,
+            version: if needs_newer(data) { WITH_NEW_TRANSFERS } else { VERSION },
             created_at: created_at.into(),
             schema_version,
             files: Vec::new(),
@@ -385,10 +393,10 @@ pub fn check<R: Read + Seek>(reader: R, max_attachment: u64) -> Result<Checked<R
         return Err(Error::Damaged);
     }
     let manifest: Manifest = serde_json::from_slice(&read_entry(&mut archive, MANIFEST, MAX_MANIFEST)?).map_err(Error::Json)?;
-    if manifest.format == FORMAT && manifest.version > VERSION {
+    if manifest.format == FORMAT && manifest.version > WITH_NEW_TRANSFERS {
         return Err(Error::TooNew);
     }
-    if manifest.format != FORMAT || ![WITHOUT_VALUES, VERSION].contains(&manifest.version) {
+    if manifest.format != FORMAT || ![WITHOUT_VALUES, VERSION, WITH_NEW_TRANSFERS].contains(&manifest.version) {
         return Err(Error::Damaged);
     }
     let mut sizes = HashMap::new();
@@ -538,11 +546,38 @@ mod tests {
     }
 
     #[test]
+    fn an_export_with_a_regular_transfer_is_refused_by_older_versions() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut data, plain) = sample();
+        data.recurring = vec![folio_core::recurring::Recurring {
+            id: Uuid::now_v7(),
+            account_id: Uuid::nil(),
+            to_account_id: Some(Uuid::now_v7()),
+            amount_cents: -100,
+            interval: folio_core::recurring::Interval::Monthly,
+            start: time::macros::date!(2026 - 01 - 01),
+            end: None,
+            category_id: None,
+            description: "Saving".into(),
+            payee: None,
+            note: String::new(),
+            settled_until: None,
+            contract: None,
+        }];
+        let checked = check(File::open(export(dir.path(), &data, &plain)).unwrap(), 1 << 20).unwrap();
+        assert_eq!((checked.manifest.version, checked.data.recurring), (WITH_NEW_TRANSFERS, data.recurring.clone()));
+        data.recurring.clear();
+        assert!(!needs_newer(&data));
+        data.entries[0].lines[0].quantity += 1;
+        assert!(needs_newer(&data));
+    }
+
+    #[test]
     fn a_newer_export_says_so() {
         let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
         let manifest = Manifest {
             format: FORMAT.into(),
-            version: VERSION + 1,
+            version: WITH_NEW_TRANSFERS + 1,
             created_at: String::new(),
             schema_version: 0,
             missing_attachments: Default::default(),

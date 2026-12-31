@@ -262,6 +262,7 @@ fn the_list_shows_the_newest_versions_filtered_and_adds_them_up() {
         to_account_id: spar,
         date: date!(2026 - 11 - 03),
         amount_cents: 20_000,
+        received_cents: None,
         description: "Rücklage".into(),
     };
     create_transfer(&mut v, moved).unwrap();
@@ -287,6 +288,15 @@ fn the_list_shows_the_newest_versions_filtered_and_adds_them_up() {
     let mut rows = |filter: &ListFilter| {
         let days = transaction_days(&mut v, filter).unwrap();
         let rows = transaction_page(&mut v, filter, date!(2030 - 01 - 01), 0, 100).unwrap();
+        // The largest are the expenses among these that stand, biggest first.
+        let mut spent: Vec<i64> = (rows.iter())
+            .filter(|r| r.entry.kind == EntryKind::Expense && r.entry.cancels.is_none() && r.cancelled_by.is_none())
+            .map(|r| r.entry.amount_cents)
+            .collect();
+        spent.sort_unstable();
+        spent.truncate(2);
+        let largest = folio_workflow::largest_expenses(&mut v, filter, 2).unwrap();
+        assert_eq!(largest.iter().map(|r| r.entry.amount_cents).collect::<Vec<_>>(), spent);
         assert_eq!(days.iter().map(|d| d.count).sum::<usize>(), rows.len(), "days and rows agree");
         // Page by page from each day gives the same rows.
         let mut paged = Vec::new();
@@ -338,6 +348,7 @@ fn the_list_shows_the_newest_versions_filtered_and_adds_them_up() {
         to_account_id: spar,
         date: date!(2026 - 11 - 03),
         amount_cents: 1,
+        received_cents: None,
         description: String::new(),
     };
     save(&mut v, TransactionDraft::Transfer(again), Some(half), &[("bon.pdf", b"%PDF")]).unwrap();
@@ -359,6 +370,7 @@ fn the_list_shows_the_newest_versions_filtered_and_adds_them_up() {
     // A recorded payment names its recurring item, also once that is deleted.
     let day = date!(2026 - 11 - 20);
     let rent = Recurring {
+        to_account_id: None,
         payee: Some("Landlord".into()),
         note: "Flat".into(),
         id: uuid::Uuid::now_v7(),
@@ -407,7 +419,14 @@ fn the_list_shows_the_newest_versions_filtered_and_adds_them_up() {
     assert_eq!(transaction_detail(&mut v, uuid::Uuid::now_v7(), None).unwrap(), None);
 
     // A reversal can be taken back from either side, and redone; a transfer comes back whole.
-    let moved = TransferDraft { from_account_id: giro, to_account_id: spar, date: day, amount_cents: 700, description: String::new() };
+    let moved = TransferDraft {
+        from_account_id: giro,
+        to_account_id: spar,
+        date: day,
+        amount_cents: 700,
+        received_cents: None,
+        description: String::new(),
+    };
     create_transfer(&mut v, moved).unwrap();
     let spar_only = ListFilter { account: Some(spar), ..ListFilter::default() };
     let half = transaction_page(&mut v, &spar_only, day, 0, 1).unwrap()[0].entry.id;
@@ -442,8 +461,14 @@ fn sums_count_only_the_picked_accounts_and_categories() {
     let splits = vec![part(Some(food), 3_000), part(Some(home), 1_000), part(None, 500)];
     create_entry(&mut v, EntryDraft { date: day, splits, ..expense(giro, 4_500) }).unwrap();
     create_entry(&mut v, EntryDraft { date: day, category_id: Some(bakery), ..expense(giro, 200) }).unwrap();
-    let moved =
-        TransferDraft { from_account_id: giro, to_account_id: spar, date: day, amount_cents: 20_000, description: "Rücklage".into() };
+    let moved = TransferDraft {
+        from_account_id: giro,
+        to_account_id: spar,
+        date: day,
+        amount_cents: 20_000,
+        received_cents: None,
+        description: "Rücklage".into(),
+    };
     create_transfer(&mut v, moved).unwrap();
 
     let mut sums = |filter: ListFilter| {
@@ -506,7 +531,7 @@ fn payees_net_reversals_and_merge_spellings() {
     pay(&mut v, "Landlord", 90_000, date!(2026 - 09 - 30));
     let gone = pay(&mut v, "Reversed only", 700, date!(2026 - 10 - 05));
     run_command(&mut v, &Command::Cancel(gone)).unwrap();
-    let found = top_payees(&mut v, Currency::EUR, date!(2026 - 10 - 01), date!(2026 - 11 - 30), 10).unwrap();
+    let found = top_payees(&mut v, Currency::EUR, date!(2026 - 10 - 01), date!(2026 - 11 - 30), None, 10).unwrap();
     let found: Vec<(&str, usize, i64)> = found.iter().map(|p| (p.name.as_str(), p.payments, p.cents)).collect();
     assert_eq!(found, [("Landlord", 1, -90_000), ("Grocer", 2, -3000)]);
 }
@@ -557,6 +582,7 @@ fn saving_a_transaction_is_all_or_nothing_and_offers_undo_without_files() {
     let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
     let day = date!(2026 - 11 - 23);
     let item = Recurring {
+        to_account_id: None,
         id: uuid::Uuid::now_v7(),
         account_id: giro,
         amount_cents: -500,
@@ -725,4 +751,194 @@ fn errors_keep_their_meaning_and_say_it() {
     assert!(all.iter().all(|e| !e.to_string().is_empty()));
     let new = NewFile { name: "a.pdf".into(), content: b"secret".to_vec() };
     assert!(!format!("{new:?}").contains("secret"));
+}
+
+#[test]
+fn sums_over_accounts_are_in_the_main_currency() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = create_workspace(&dir.path().join("w")).unwrap();
+    let usd: Currency = "USD".parse().unwrap();
+    let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let dollars = create_account(&mut v, "Dollars", AccountKind::Checking, usd, 0, None).unwrap();
+    // Two dollars to the euro from November on.
+    save_downloaded_rates(&mut v, &[(usd, date!(2026 - 11 - 01), 200_000_000)]).unwrap();
+    for (account, day) in [(giro, date!(2026 - 11 - 05)), (dollars, date!(2026 - 11 - 05)), (dollars, date!(2026 - 10 - 05))] {
+        let draft = EntryDraft { date: day, ..expense(account, 1_000) };
+        create_entry(&mut v, draft).unwrap();
+    }
+    let sums = |v: &mut Workspace, filter: &ListFilter| {
+        transaction_days(v, filter).unwrap().iter().map(|d| (d.date, d.currency, d.expense_cents, d.count)).collect::<Vec<_>>()
+    };
+    // Before the first rate the dollars stay dollars.
+    let all = [(date!(2026 - 11 - 05), Currency::EUR, -1_500, 2), (date!(2026 - 10 - 05), usd, -1_000, 1)];
+    assert_eq!(sums(&mut v, &ListFilter::default()), all);
+    // One account keeps its own currency.
+    let one = ListFilter { account: Some(dollars), ..ListFilter::default() };
+    assert_eq!(sums(&mut v, &one)[0].2, -1_000);
+    let spent = category_expenses(&mut v, &ListFilter::default()).unwrap();
+    let spent: Vec<_> = spent.iter().map(|s| (s.currency, s.cents)).collect();
+    assert_eq!(spent, [(Currency::EUR, -1_500), (usd, -1_000)]);
+    // The same payee in both currencies is one, with what has a rate.
+    let top = top_payees(&mut v, Currency::EUR, date!(2026 - 10 - 01), date!(2026 - 11 - 30), None, 3).unwrap();
+    assert_eq!(top.iter().map(|p| p.cents).collect::<Vec<_>>(), [-1_500]);
+}
+
+#[test]
+fn a_transfer_between_currencies_takes_both_amounts() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = create_workspace(&dir.path().join("w")).unwrap();
+    let usd: Currency = "USD".parse().unwrap();
+    let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let dollars = create_account(&mut v, "Dollars", AccountKind::Checking, usd, 0, None).unwrap();
+    let draft = |received_cents| TransferDraft {
+        from_account_id: giro,
+        to_account_id: dollars,
+        date: date!(2026 - 11 - 05),
+        amount_cents: 1_000,
+        received_cents,
+        description: "Travel money".into(),
+    };
+    create_transfer(&mut v, draft(None)).unwrap_err();
+    create_transfer(&mut v, draft(Some(1_080))).unwrap();
+    let balances: Vec<_> = account_balances(&mut v).unwrap().iter().map(|(a, b)| (a.currency, *b)).collect();
+    assert!(balances.contains(&(Currency::EUR, -1_000)) && balances.contains(&(usd, 1_080)), "{balances:?}");
+    let lines = transaction_lines(&mut v, &ListFilter::default()).unwrap();
+    let mut sides: Vec<_> = lines.iter().map(|(p, ..)| (p.currency, p.amount_cents)).collect();
+    sides.sort_by_key(|(_, cents)| *cents);
+    assert_eq!(sides, [(Currency::EUR, -1_000), (usd, 1_080)]);
+    // The lines in two currencies are no damage.
+    let (done, result) = std::sync::mpsc::channel();
+    let run = jobs::FullCheckRun::start(&v, move |r| done.send(r).unwrap()).unwrap();
+    let check = result.recv_timeout(std::time::Duration::from_secs(30)).unwrap().unwrap();
+    drop(run);
+    assert_eq!(full_check_notices(check), []);
+    // And the export brings them into a new workspace.
+    let zip = dir.path().join("e.zip");
+    export_workspace(&mut v, &zip, &CsvStyle { delimiter: b';', decimal: ',', headers: [""; 11], kinds: [""; 3] }).unwrap();
+    import_workspace(&zip, &dir.path().join("b")).unwrap();
+    let mut b = open_workspace(&dir.path().join("b")).unwrap();
+    load_workspace(&mut b).unwrap();
+    let mut again: Vec<_> = account_balances(&mut b).unwrap().iter().map(|(a, b)| (a.currency, *b)).collect();
+    again.sort_by_key(|(_, cents)| *cents);
+    assert_eq!(again, [(Currency::EUR, -1_000), (usd, 1_080)]);
+    assert_eq!(transaction_days(&mut v, &ListFilter::default()).unwrap().iter().map(|d| d.count).sum::<usize>(), 2);
+}
+
+#[test]
+fn todays_balance_sets_the_opening_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = create_workspace(&dir.path().join("w")).unwrap();
+    let account = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    create_entry(&mut v, expense(account, 1_000)).unwrap();
+    set_balance(&mut v, account, 50_000, date!(2099 - 01 - 01)).unwrap();
+    let (found, balance) = account_balances(&mut v).unwrap().remove(0);
+    assert_eq!((found.opening_balance_cents, balance), (51_000, 50_000));
+}
+
+#[test]
+fn a_correction_reaches_the_payees_other_transactions_and_can_be_taken_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = create_workspace(&dir.path().join("w")).unwrap();
+    let account = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let food = create_category(&mut v, "Food", None, Default::default()).unwrap();
+    let home = create_category(&mut v, "Home", None, Default::default()).unwrap();
+    let paid = |payee: &str, category_id| EntryDraft { counterparty: Some(payee.into()), category_id, ..expense(account, 100) };
+    create_entry(&mut v, paid("Rewe", Some(home))).unwrap();
+    create_entry(&mut v, paid("REWE", None)).unwrap();
+    // Filed elsewhere on purpose, and another payee.
+    create_entry(&mut v, paid("Rewe", Some(food))).unwrap();
+    create_entry(&mut v, paid("Rewe Reisen", Some(home))).unwrap();
+    let ids = same_payee(&mut v, "Rewe", EntryKind::Expense, Some(home)).unwrap();
+    assert_eq!(ids.len(), 2);
+    let filed = |v: &mut Workspace| {
+        let filter = ListFilter { category: CategoryFilter::Only(food), ..ListFilter::default() };
+        let rows = transaction_page(v, &filter, time::Date::MAX, 0, 100).unwrap();
+        (rows.iter().filter(|r| r.cancelled_by.is_none() && r.entry.cancels.is_none()).count(), global_rules(v).unwrap().len())
+    };
+    let rule = Some(Box::new(payee_rule("Rewe", EntryKind::Expense, food)));
+    let undo = run_command(&mut v, &Command::Recategorise { ids, category: food, rule }).unwrap();
+    assert_eq!(filed(&mut v), (3, 1));
+    let redo = run_command(&mut v, &undo).unwrap();
+    assert_eq!(filed(&mut v), (1, 0));
+    assert_eq!(entries_of(&mut v, account).unwrap().len(), 4, "no version or reversal stays");
+    run_command(&mut v, &redo).unwrap();
+    assert_eq!(filed(&mut v), (3, 1));
+}
+
+#[test]
+fn records_that_stop_are_behind_and_usual_spending_fills_the_gap() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = create_workspace(&dir.path().join("w")).unwrap();
+    let giro = create_account(&mut v, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
+    let spend = |v: &mut Workspace, date, amount_cents| {
+        let draft = EntryDraft {
+            splits: Vec::new(),
+            account_id: giro,
+            date,
+            kind: EntryKind::Expense,
+            amount_cents,
+            counterparty: None,
+            description: "x".into(),
+            category_id: None,
+            counterparty_iban: None,
+        };
+        create_entry(v, draft).unwrap();
+    };
+    spend(&mut v, date!(2026 - 10 - 05), 31_000);
+    spend(&mut v, date!(2026 - 11 - 10), 31_000);
+    assert_eq!(records_behind(&mut v, date!(2026 - 11 - 17)).unwrap(), None, "a week is not behind");
+    let behind = records_behind(&mut v, date!(2026 - 11 - 20)).unwrap().unwrap();
+    assert_eq!(behind.accounts, [("Giro".to_owned(), date!(2026 - 11 - 10))]);
+    // 20 of November's 30 days are open, of a usual 310.
+    assert_eq!(behind.missing, Some(20_666));
+    assert_eq!(records_behind(&mut v, date!(2027 - 06 - 01)).unwrap(), None, "left alone for long");
+}
+
+#[test]
+fn the_largest_expenses_are_compared_in_the_main_currency() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut v = folio_workflow::create_workspace(&dir.path().join("v")).unwrap();
+    let yen: Currency = "JPY".parse().unwrap();
+    let chf: Currency = "CHF".parse().unwrap();
+    let day = date!(2026 - 11 - 05);
+    let mut spend = |name: &str, currency, cents| {
+        let account = create_account(&mut v, name, AccountKind::Checking, currency, 0, None).unwrap();
+        let draft = EntryDraft {
+            account_id: account,
+            date: day,
+            kind: EntryKind::Expense,
+            amount_cents: cents,
+            description: name.into(),
+            category_id: None,
+            counterparty: None,
+            counterparty_iban: None,
+            splits: Vec::new(),
+        };
+        folio_workflow::save_transaction(
+            &mut v,
+            folio_workflow::SaveTransaction {
+                draft: folio_workflow::TransactionDraft::Entry(draft),
+                editing: None,
+                due: None,
+                add: Vec::new(),
+                remove: Vec::new(),
+            },
+        )
+        .unwrap();
+        account
+    };
+    spend("Euro", Currency::EUR, 2_500);
+    spend("Lunch", yen, 3_000);
+    let unrated = spend("Francs", chf, 900_000);
+    folio_workflow::set_main_currency(&mut v, Currency::EUR).unwrap();
+    // 160 yen for a euro: the lunch is 18.75.
+    folio_workflow::save_downloaded_rates(&mut v, &[(yen, day, 16_000_000_000)]).unwrap();
+    let mut names = |account, take| {
+        let filter = ListFilter { account, ..ListFilter::default() };
+        let rows = folio_workflow::largest_expenses(&mut v, &filter, take).unwrap();
+        rows.into_iter().map(|r| r.entry.description).collect::<Vec<_>>()
+    };
+    assert_eq!(names(None, 3), ["Euro", "Lunch", "Francs"], "without a rate last");
+    assert_eq!(names(None, 1), ["Euro"]);
+    assert_eq!(names(Some(unrated), 3), ["Francs"]);
 }

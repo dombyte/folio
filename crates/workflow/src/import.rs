@@ -4,13 +4,17 @@
 //! Import use cases: bank profiles with rules, preview and the atomic
 //! import of one statement. Each call is one transaction.
 
-use folio_core::ports::{AccountRepository, CategoryRepository, EntryRepository, ImportRepository, UnitOfWork};
+use std::collections::HashSet;
+
+use folio_core::ports::{AccountRepository, CategoryRepository, EntryRepository, ImportRepository, RecurringRepository, UnitOfWork};
+use folio_core::recurring::{Recurring, mark_paid};
 use folio_core::{BankProfile, DomainError, EntryDraft, EntryKind, ImportRow, ImportRule, ImportRun, SkippedRow, ledger};
 use time::format_description::well_known::Rfc3339;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::entry::{category_of, delete_all, delete_unit};
+use crate::recurring::{reopen, settle_paid};
 use crate::{Error, Result};
 
 pub use folio_importer::detect_columns;
@@ -25,6 +29,8 @@ pub struct Preview {
     pub closing: Option<Closing>,
     /// The file's columns are not the ones the profile was made with.
     pub header_differs: bool,
+    /// The regular payments the rows are matched against.
+    pub recurring: Vec<Recurring>,
 }
 
 /// The statement's last balance beside what the account holds on that day before the import.
@@ -59,7 +65,7 @@ pub fn bank_profiles<U: UnitOfWork>(uow: &mut U) -> Result<Vec<(BankProfile, Vec
 }
 
 /// The list order becomes the rule order; rules without a pattern are dropped.
-fn ordered(rules: Vec<ImportRule>, owner: Option<Uuid>) -> Vec<ImportRule> {
+pub(crate) fn ordered(rules: Vec<ImportRule>, owner: Option<Uuid>) -> Vec<ImportRule> {
     rules
         .into_iter()
         .filter(|r| !r.pattern.trim().is_empty())
@@ -128,6 +134,8 @@ pub fn read_records(bytes: &[u8], profile: &BankProfile) -> Result<Vec<Vec<Strin
 /// counterparty, IBAN, bank category) is `text`.
 pub fn rule_test<'a>(text: &str, rules: &'a [ImportRule]) -> Option<&'a ImportRule> {
     let row = ImportRow {
+        pays: None,
+        keep_open: false,
         line: 0,
         date: time::Date::MIN,
         amount_cents: 0,
@@ -202,6 +210,16 @@ pub fn preview_import<U: UnitOfWork>(uow: &mut U, account_id: Uuid, profile_id: 
         folio_importer::mark_duplicates(&mut rows, tx.import_keys(account_id)?.iter().map(String::as_str));
         // The other half of a transfer another account's import recorded carries no key of its own.
         folio_importer::mark_transfer_counterparts(&mut rows, tx.transfer_halves(account_id)?);
+        // One whose transfer could not be recorded any more pays nothing.
+        let closed: HashSet<Uuid> = tx.accounts()?.into_iter().filter(|a| a.archived).map(|a| a.id).collect();
+        let mut recurring = tx.recurring()?;
+        recurring.retain(|r| r.to_account_id.is_none_or(|to| !closed.contains(&to) && !closed.contains(&r.account_id)));
+        mark_paid(&recurring, account_id, &mut rows);
+        // A row no rule placed takes the category of what it pays.
+        for row in rows.iter_mut().filter(|r| r.category_id.is_none()) {
+            let item = row.pays.and_then(|(id, _)| recurring.iter().find(|r| r.id == id));
+            row.category_id = item.and_then(|i| i.category_id).filter(|id| categories.iter().any(|c| c.id == *id && !c.archived));
+        }
         let closing = match folio_importer::closing_balance(&rows) {
             Some((date, file_cents)) => {
                 let held_cents = account.opening_balance_cents.saturating_add(tx.amount_until(account_id, date)?);
@@ -210,7 +228,7 @@ pub fn preview_import<U: UnitOfWork>(uow: &mut U, account_id: Uuid, profile_id: 
             None => None,
         };
         let header_differs = folio_importer::header_differs(bytes, &profile).map_err(Error::Import)?;
-        Ok(Preview { file_hash, rows, skipped, closing, header_differs })
+        Ok(Preview { file_hash, rows, skipped, closing, header_differs, recurring })
     })
 }
 
@@ -231,8 +249,36 @@ pub(crate) fn import_statement<U: UnitOfWork>(uow: &mut U, account_id: Uuid, pro
             row_count: preview.rows.iter().filter(|r| r.include).count() as u64,
         };
         tx.insert_import_run(&run)?;
+        // What the review showed, checked against the items as they are now: each one's dates in order.
+        let mut payable = HashSet::new();
+        for mut item in tx.recurring()? {
+            let mut wanted: Vec<Date> = preview
+                .rows
+                .iter()
+                .filter(|r| r.include && !r.keep_open)
+                .filter_map(|r| r.pays)
+                .filter(|p| p.0 == item.id)
+                .map(|p| p.1)
+                .collect();
+            wanted.sort();
+            for due in wanted {
+                if item.open_dates(due).first() != Some(&due) {
+                    break;
+                }
+                item.settled_until = Some(due);
+                payable.insert((item.id, due));
+            }
+        }
+        let mut paid = Vec::new();
         for row in preview.rows.iter().filter(|r| r.include) {
-            let mut entry = if let Some(target) = row.transfer_account_id {
+            let pays = row.pays.filter(|p| !row.keep_open && payable.contains(p));
+            // A regular transfer says where the money went, also where the file does not.
+            let item = pays.and_then(|(id, _)| preview.recurring.iter().find(|r| r.id == id));
+            let target = row.transfer_account_id.or_else(|| {
+                let item = item?;
+                if item.to_account_id == Some(account_id) { Some(item.account_id) } else { item.to_account_id }
+            });
+            let mut entry = if let Some(target) = target {
                 // A transfer: money left this account for `target`, or came from it.
                 let other = tx.account(target)?.ok_or(Error::NotFound(target))?;
                 let (from, to) = if row.amount_cents < 0 { (&account, &other) } else { (&other, &account) };
@@ -241,6 +287,7 @@ pub(crate) fn import_statement<U: UnitOfWork>(uow: &mut U, account_id: Uuid, pro
                     to_account_id: to.id,
                     date: row.date,
                     amount_cents: row.amount_cents.checked_abs().ok_or(DomainError::Overflow)?,
+                    received_cents: None,
                     description: row.description.clone(),
                 };
                 let mut entry = ledger::transfer(from, to, draft)?;
@@ -269,8 +316,13 @@ pub(crate) fn import_statement<U: UnitOfWork>(uow: &mut U, account_id: Uuid, pro
                 entry
             };
             entry.import_run = Some(run.id);
+            entry.recurring = pays.map(|p| p.0);
             tx.insert_entry(&entry)?;
+            if let Some((id, due)) = pays {
+                paid.push((id, due, entry.id));
+            }
         }
+        settle_paid(tx, paid)?;
         if account.bank_profile_id != Some(profile_id) {
             tx.update_account(&folio_core::Account { bank_profile_id: Some(profile_id), ..account })?;
         }
@@ -293,7 +345,9 @@ pub(crate) fn roll_back_import<U: UnitOfWork>(uow: &mut U, run_id: Uuid) -> Resu
         for b in entries {
             unit.extend(delete_unit(tx, b)?);
         }
+        let gone: Vec<Uuid> = unit.iter().map(|e| e.id).collect();
         let deleted = delete_all(tx, unit)?;
+        reopen(tx, &gone)?;
         tx.delete_import_run(run.id)?;
         Ok(deleted)
     })
@@ -333,6 +387,40 @@ mod tests {
         let empty = ImportRule { id: Uuid::now_v7(), pattern: " ".into(), ..rule.clone() };
         save_bank_profile(m, profile.clone(), vec![empty, rule]).unwrap();
         (account, profile.id, food)
+    }
+
+    #[test]
+    fn an_import_pays_regular_payments_and_rolling_it_back_opens_them() {
+        let mut m = Mem::default();
+        let (account, profile, _) = setup(&mut m);
+        let saving = create_account(&mut m, "Spar", AccountKind::Savings, Currency::EUR, 0, None).unwrap();
+        let start = time::macros::date!(2026 - 11 - 23);
+        let coffee = Recurring {
+            id: Uuid::now_v7(),
+            account_id: account,
+            to_account_id: Some(saving),
+            amount_cents: -350,
+            interval: folio_core::Interval::Monthly,
+            start,
+            end: None,
+            category_id: None,
+            description: "Saving".into(),
+            payee: None,
+            note: String::new(),
+            settled_until: None,
+            contract: None,
+        };
+        crate::save_recurring(&mut m, coffee.clone(), start).unwrap();
+        let preview = preview_import(&mut m, account, profile, CSV.as_bytes()).unwrap();
+        // One date: one of the two equal rows pays it.
+        assert_eq!(preview.rows.iter().filter(|r| r.pays.is_some()).count(), 1);
+        import_statement(&mut m, account, profile, &preview).unwrap();
+        assert_eq!(crate::recurring(&mut m).unwrap()[0].settled_until, Some(start));
+        let paid: Vec<_> = m.entries.iter().filter(|e| e.recurring == Some(coffee.id)).collect();
+        assert!(paid.len() == 1 && paid[0].lines.iter().any(|l| l.account_id == Some(saving)), "recorded as the transfer");
+        let run = import_runs(&mut m).unwrap()[0].id;
+        roll_back_import(&mut m, run).unwrap();
+        assert_eq!(crate::recurring(&mut m).unwrap()[0].settled_until, None);
     }
 
     #[test]

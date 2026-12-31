@@ -91,10 +91,15 @@ pub fn transfer(from: &Account, to: &Account, draft: TransferDraft) -> Result<En
     if (draft.from_account_id, draft.to_account_id) != (from.id, to.id) {
         return Err(DomainError::AccountMismatch);
     }
-    if from.currency != to.currency {
-        return Err(DomainError::CurrencyMismatch);
-    }
-    let lines = vec![Line::account(from.id, -draft.amount_cents), Line::account(to.id, draft.amount_cents)];
+    let received = match draft.received_cents {
+        None if from.currency == to.currency => draft.amount_cents,
+        // An exchange takes both amounts, so no rate is needed.
+        Some(received) if from.currency != to.currency || received == draft.amount_cents => received,
+        _ => return Err(DomainError::CurrencyMismatch),
+    };
+    check_magnitude(received)?;
+    let into = Line { quantity: received, ..Line::account(to.id, draft.amount_cents) };
+    let lines = vec![Line::account(from.id, -draft.amount_cents), into];
     Ok(entry(draft.date, from.currency, draft.description, lines))
 }
 

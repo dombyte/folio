@@ -411,6 +411,7 @@ mod tests {
         assert_eq!(grid(date!(2026 - 12 - 01)), (date!(2026 - 11 - 30), date!(2027 - 01 - 03)));
         assert_eq!(grid(date!(2027 - 02 - 01)), (date!(2027 - 02 - 01), date!(2027 - 02 - 28)));
         let rent = Recurring {
+            to_account_id: None,
             payee: None,
             note: String::new(),
             id: Uuid::now_v7(),
@@ -440,6 +441,7 @@ mod tests {
             reminder_days: 14,
         };
         let gym = Recurring {
+            to_account_id: None,
             payee: None,
             note: String::new(),
             id: Uuid::now_v7(),

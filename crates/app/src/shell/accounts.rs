@@ -1052,6 +1052,7 @@ mod tests {
         let (kind, first) = (AccountKind::Investment, date!(2026 - 01 - 01));
         let depot = wf::create_valued_account(&mut v, "Depot", kind, Currency::EUR, 1000, first, None).unwrap();
         let paid = folio_core::TransferDraft {
+            received_cents: None,
             from_account_id: giro,
             to_account_id: depot,
             date: date!(2026 - 03 - 01),

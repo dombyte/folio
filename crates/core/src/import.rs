@@ -160,6 +160,10 @@ pub struct ImportRow {
     pub duplicate: bool,
     /// Whether the row is recorded; starts as `!duplicate`.
     pub include: bool,
+    /// The regular payment and due date this row looks like ([`crate::recurring::mark_paid`]).
+    pub pays: Option<(Uuid, Date)>,
+    /// The user wants that date left open.
+    pub keep_open: bool,
 }
 
 /// One finished import (Import-Lauf). Its entries point to it, so it can be rolled back as a

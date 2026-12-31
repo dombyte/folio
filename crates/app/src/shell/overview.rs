@@ -206,7 +206,7 @@ fn load(workspace: &mut wf::Workspace, period: Period, today: Date) -> wf::Resul
             today.replace_day(1).unwrap_or(today),
             today.replace_day(today.month().length(today.year())).unwrap_or(today),
         )?,
-        saved: wf::goal_savings(workspace)?,
+        saved: wf::goal_savings(workspace, None)?,
         goals,
         budgets: wf::budgets(workspace)?,
         recent: wf::transaction_page(workspace, &latest, today, 0, rows)?,

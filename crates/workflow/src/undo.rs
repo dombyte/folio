@@ -6,14 +6,17 @@
 //! budget changes, values and exchange rates. Every run is one transaction. A command whose entries or
 //! categories were changed elsewhere in the meantime fails and changes nothing.
 
-use folio_core::ports::{BudgetRepository, CategoryRepository, CategoryUse, EntryRepository, Ledger, UnitOfWork};
-use folio_core::{Budget, Category, Currency, DomainError, EntryDraft, GoalSource, budget};
+use folio_core::ports::{
+    AttachmentRepository, BudgetRepository, CategoryRepository, CategoryUse, EntryRepository, ImportRepository, Ledger, UnitOfWork,
+};
+use folio_core::{Budget, Category, Currency, DomainError, Entry, EntryKind, GoalSource, ImportRule, RuleField, RuleOperator, budget};
 use folio_export::cards;
 use std::collections::HashSet;
 use time::Date;
 use uuid::Uuid;
 
-use crate::entry::{cancel_entry, category_of, delete_all};
+use crate::entry::{TransactionDraft, cancel_entry, category_of, delete_all, live, store};
+use crate::import::ordered;
 use crate::overview::KEY;
 use crate::recurring::{hide_hint, settle, unsettle};
 use crate::worth::{Opening, set_rate, set_values};
@@ -34,9 +37,9 @@ pub enum Command {
     /// Puts back all budget rows of a category, which takes a budget change back.
     Budgets { category_id: Uuid, rows: Vec<Budget> },
     /// Settles a due date of a recurring item, recording `draft` or only ticking it off.
-    Settle { id: Uuid, due: Date, draft: Option<Box<EntryDraft>> },
+    Settle { id: Uuid, due: Date, draft: Option<Box<TransactionDraft>> },
     /// Takes that back; `recorded` is the transaction it made and what it was made from.
-    Unsettle { id: Uuid, due: Date, before: Option<Date>, recorded: Option<(Uuid, Box<EntryDraft>)> },
+    Unsettle { id: Uuid, due: Date, before: Option<Date>, recorded: Option<(Uuid, Box<TransactionDraft>)> },
     /// Values of an investment or asset by day, in this order; none removes one.
     Values { account_id: Uuid, set: Vec<(Date, Option<i64>)> },
     /// Takes that back, with the opening balance it moved, if it did.
@@ -45,6 +48,10 @@ pub enum Command {
     Rate { currency: Currency, date: Date, rate: Option<(i64, bool)> },
     /// Dismisses a subscription hint, or shows it again.
     Hint { key: String, hide: bool },
+    /// Corrects the category of these transactions as an edit does, and adds `rule` for new imports.
+    Recategorise { ids: Vec<Uuid>, category: Uuid, rule: Option<Box<ImportRule>> },
+    /// Takes that back: `versions` are the ones it wrote.
+    Revert { versions: Vec<Uuid>, category: Uuid, rule: Option<Box<ImportRule>> },
 }
 
 /// What a merge changed, so it can be reversed exactly.
@@ -73,6 +80,14 @@ impl Command {
     pub(crate) fn run<U: UnitOfWork>(&self, uow: &mut U) -> Result<Command> {
         match self {
             Self::Cancel(id) => Ok(Self::Uncancel(cancel_entry(uow, *id)?)),
+            Self::Recategorise { ids, category, rule } => {
+                let versions = recategorise(uow, ids, *category, rule.as_deref())?;
+                Ok(Self::Revert { versions, category: *category, rule: rule.clone() })
+            }
+            Self::Revert { versions, category, rule } => {
+                let ids = revert(uow, versions, rule.as_deref())?;
+                Ok(Self::Recategorise { ids, category: *category, rule: rule.clone() })
+            }
             Self::Uncancel(id) => uncancel(uow, *id),
             Self::Merge { from, into } => Ok(Self::Unmerge(Box::new(merge_categories(uow, *from, *into)?))),
             Self::Unmerge(m) => {
@@ -157,6 +172,74 @@ fn uncancel<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<Command> {
         }
         delete_all(tx, vec![reversed])?;
         Ok(Command::Cancel(original))
+    })
+}
+
+/// A global rule that files what `payee` sends or gets under `category`.
+pub fn payee_rule(payee: &str, kind: EntryKind, category: Uuid) -> ImportRule {
+    ImportRule {
+        id: Uuid::now_v7(),
+        bank_profile_id: None,
+        position: 0,
+        field: RuleField::Counterparty,
+        operator: RuleOperator::Equals,
+        pattern: payee.to_owned(),
+        description: None,
+        category_id: Some(category),
+        transfer_account_id: None,
+        kind: Some(kind),
+    }
+}
+
+/// The ids of the new versions.
+fn recategorise<U: UnitOfWork>(uow: &mut U, ids: &[Uuid], category: Uuid, rule: Option<&ImportRule>) -> Result<Vec<Uuid>> {
+    uow.transaction(|tx| {
+        if category_of(tx, category)?.archived {
+            return Err(DomainError::CategoryArchived(category).into());
+        }
+        let mut versions = Vec::with_capacity(ids.len());
+        for id in ids {
+            let old = live(tx, *id)?;
+            let mut new = Entry { id: Uuid::now_v7(), cancels: None, replaces: None, ..old.clone() };
+            // Only an income or expense with one category: a split or a transfer has none to correct.
+            let [_, line] = new.lines.as_mut_slice() else { return Err(Error::Invalid("category")) };
+            if line.account_id.is_some() {
+                return Err(Error::Invalid("category"));
+            }
+            line.category_id = Some(category);
+            versions.push(store(tx, Some(old), new)?);
+        }
+        if let Some(rule) = rule {
+            // First, so that it wins over an older one.
+            // shortcut: a bank profile's own rules still come before it.
+            let mut rules = vec![rule.clone()];
+            rules.extend(tx.import_rules(None)?);
+            tx.replace_import_rules(None, &ordered(rules, None))?;
+        }
+        Ok(versions)
+    })
+}
+
+/// Removes the versions and their reversals, which brings the originals back; their ids.
+fn revert<U: UnitOfWork>(uow: &mut U, versions: &[Uuid], rule: Option<&ImportRule>) -> Result<Vec<Uuid>> {
+    uow.transaction(|tx| {
+        let mut originals = Vec::with_capacity(versions.len());
+        for id in versions {
+            // Edited or reversed since: it stays.
+            let new = live(tx, *id).map_err(|_| Error::from(DomainError::RecordedChanged))?;
+            let original = new.replaces.ok_or(DomainError::RecordedChanged)?;
+            let reversal = tx.cancelled_by(original)?.ok_or(Error::NotFound(original))?;
+            let reversal = tx.entry(reversal)?.ok_or(Error::NotFound(reversal))?;
+            tx.move_attachments(new.id, original)?;
+            delete_all(tx, vec![reversal, new])?;
+            originals.push(original);
+        }
+        if let Some(rule) = rule {
+            let mut rules = tx.import_rules(None)?;
+            rules.retain(|r| r.id != rule.id);
+            tx.replace_import_rules(None, &ordered(rules, None))?;
+        }
+        Ok(originals)
     })
 }
 
@@ -437,6 +520,7 @@ mod tests {
         assert_eq!(m.budgets.len(), 1);
         assert_eq!(m.goals[0].source, GoalSource::Category(rent));
         let r = folio_core::Recurring {
+            to_account_id: None,
             payee: None,
             note: String::new(),
             id: Uuid::now_v7(),

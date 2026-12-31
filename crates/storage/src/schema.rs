@@ -9,7 +9,7 @@
 //! There is at most one migration per release, named after it. The one of the next release is edited in
 //! place until it ships (recreate dev workspaces then); a shipped one is never changed (a test holds its hash).
 
-pub(crate) const MIGRATIONS: &[&str] = &[V0_1, V0_2];
+pub(crate) const MIGRATIONS: &[&str] = &[V0_1, V0_2, V0_6];
 
 const V0_1: &str = r"
 CREATE TABLE setting (
@@ -267,4 +267,9 @@ CREATE TABLE rate (
     by_hand  INTEGER NOT NULL CHECK (by_hand IN (0, 1)),
     PRIMARY KEY (currency, date)
 ) STRICT, WITHOUT ROWID;
+";
+
+// Regular transfers. With it, older versions also refuse a workspace that holds a transfer between currencies.
+const V0_6: &str = r"
+ALTER TABLE recurring ADD COLUMN to_account_id BLOB REFERENCES account (id);
 ";

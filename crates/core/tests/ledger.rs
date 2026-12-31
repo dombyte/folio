@@ -40,6 +40,7 @@ fn transfer_draft(from: &Account, to: &Account, amount_cents: i64) -> TransferDr
         to_account_id: to.id,
         date: date!(2026 - 11 - 23),
         amount_cents,
+        received_cents: None,
         description: "Sparen".into(),
     }
 }

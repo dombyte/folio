@@ -149,15 +149,19 @@ fn validate(d: &WorkspaceData) -> Result<()> {
     }
     for r in &d.recurring {
         r.check()?;
-        if !accounts.contains_key(&r.account_id) || !r.category_id.is_none_or(category) {
+        let currency = |id: &uuid::Uuid| accounts.get(id).map(|a| a.currency);
+        let target = r.to_account_id.is_none_or(|to| currency(&to).is_some() && currency(&to) == currency(&r.account_id));
+        if !accounts.contains_key(&r.account_id) || !r.category_id.is_none_or(category) || !target {
             return Err(bad("recurring entry"));
         }
     }
     for e in &d.entries {
         e.check()?;
-        for l in &e.lines {
+        for (i, l) in e.lines.iter().enumerate() {
             if let Some(id) = l.account_id {
-                if accounts.get(&id).ok_or_else(|| bad("entry without account"))?.currency != e.currency {
+                // Only a transfer's receiving side may hold another currency than the entry's.
+                let own = accounts.get(&id).ok_or_else(|| bad("entry without account"))?.currency == e.currency;
+                if (!own && i == 0) || (own && l.quantity != l.value) {
                     return Err(DomainError::CurrencyMismatch.into());
                 }
             } else if !l.category_id.is_none_or(category) {
@@ -171,8 +175,8 @@ fn validate(d: &WorkspaceData) -> Result<()> {
         };
         related(e.replaces)?;
         if let Some(original) = related(e.cancels)? {
-            let back = |e: &Entry| e.lines.iter().map(|l| (l.account_id, l.value)).collect::<Vec<_>>();
-            if back(original) != e.lines.iter().map(|l| (l.account_id, -l.value)).collect::<Vec<_>>() {
+            let back = |e: &Entry| e.lines.iter().map(|l| (l.account_id, l.value, l.quantity)).collect::<Vec<_>>();
+            if back(original) != e.lines.iter().map(|l| (l.account_id, -l.value, -l.quantity)).collect::<Vec<_>>() {
                 return Err(bad("reversal"));
             }
         }
@@ -401,6 +405,7 @@ mod tests {
             to_account_id: spar,
             date: date!(2026 - 11 - 03),
             amount_cents: 2000,
+            received_cents: None,
             description: "Spar".into(),
         };
         create_transfer(&mut v, transfer).unwrap();
@@ -421,6 +426,7 @@ mod tests {
         crate::save_recurring(
             &mut v,
             folio_core::Recurring {
+                to_account_id: None,
                 payee: None,
                 note: String::new(),
                 id: uuid::Uuid::now_v7(),

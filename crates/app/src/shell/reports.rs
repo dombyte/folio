@@ -98,7 +98,7 @@ fn load(workspace: &mut wf::Workspace, range: Period, wanted: Option<Currency>) 
         worth,
         missing,
         spending: wf::category_spending(workspace, from, to)?,
-        payees: wf::top_payees(workspace, currency, from, to, PAYEES)?,
+        payees: wf::top_payees(workspace, currency, from, to, None, PAYEES)?,
         categories: wf::categories(workspace)?,
         currencies,
     })

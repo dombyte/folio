@@ -830,6 +830,8 @@ mod tests {
         let (giro, savings, mut old) = (account("Giro"), account("Savings"), account("Old"));
         old.0.archived = true;
         let row = |target| ImportRow {
+            keep_open: false,
+            pays: None,
             line: 1,
             date: time::macros::date!(2026 - 01 - 02),
             amount_cents: -100,
@@ -846,6 +848,7 @@ mod tests {
             include: true,
         };
         let preview = super::wf::Preview {
+            recurring: Vec::new(),
             file_hash: String::new(),
             rows: vec![row(savings.0.id), row(old.0.id)],
             skipped: Vec::new(),

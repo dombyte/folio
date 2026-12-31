@@ -227,8 +227,9 @@ impl AccountRepository for Tx<'_> {
         self.exec("UPDATE import_rule SET transfer_account_id = NULL, kind = NULL WHERE transfer_account_id = ?1", [id])?;
         self.delete("savings_goal", "account_id", id)?;
         self.delete("valuation", "account_id", id)?;
-        self.exec("DELETE FROM contract WHERE recurring_id IN (SELECT id FROM recurring WHERE account_id = ?1)", [id])?;
-        self.delete("recurring", "account_id", id)?;
+        let gone = "account_id = ?1 OR to_account_id = ?1";
+        self.exec(&format!("DELETE FROM contract WHERE recurring_id IN (SELECT id FROM recurring WHERE {gone})"), [id])?;
+        self.exec(&format!("DELETE FROM recurring WHERE {gone}"), [id])?;
         self.delete("account", "id", id)
     }
 
@@ -257,8 +258,9 @@ impl EntryRepository for Tx<'_> {
         )?;
         for (position, l) in (0i64..).zip(&e.lines) {
             self.exec(
+                // An account's line counts its quantity in the account's currency, which an exchange makes another one.
                 "INSERT INTO line (entry_id, position, date, currency, account_id, category_id, value, quantity, import_key) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+                 VALUES (?1, ?2, ?3, coalesce((SELECT currency FROM account WHERE id = ?5), ?4), ?5, ?6, ?7, ?8, ?9)",
                 params![
                     e.id,
                     position,
@@ -506,12 +508,14 @@ impl RecurringRepository for Tx<'_> {
                 payee: r.get(14)?,
                 note: r.get(15)?,
                 settled_until: date(r, 8)?,
+                to_account_id: parse_opt(r, 16)?,
                 contract,
             })
         };
         self.all(
             "SELECT r.id, r.account_id, r.amount_cents, r.interval, r.start_date, r.end_date, r.category_id, r.description,
-                        r.settled_until, c.term_until, c.notice_value, c.notice_unit, c.renewal_months, c.reminder_days, r.payee, r.note
+                        r.settled_until, c.term_until, c.notice_value, c.notice_unit, c.renewal_months, c.reminder_days, r.payee, r.note,
+                        r.to_account_id
                  FROM recurring r LEFT JOIN contract c ON c.recurring_id = r.id ORDER BY r.description, r.id",
             [],
             row,
@@ -522,12 +526,12 @@ impl RecurringRepository for Tx<'_> {
         let day = |d: Option<Date>| d.map(Date::to_julian_day);
         self.exec(
             "INSERT INTO recurring (id, account_id, amount_cents, interval, start_date, end_date, category_id, description, settled_until,
-                 payee, note)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+                 payee, note, to_account_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
                  ON CONFLICT (id) DO UPDATE SET account_id = excluded.account_id, amount_cents = excluded.amount_cents,
                  interval = excluded.interval, start_date = excluded.start_date, end_date = excluded.end_date,
                  category_id = excluded.category_id, description = excluded.description, settled_until = excluded.settled_until,
-                 payee = excluded.payee, note = excluded.note",
+                 payee = excluded.payee, note = excluded.note, to_account_id = excluded.to_account_id",
             params![
                 r.id,
                 r.account_id,
@@ -539,7 +543,8 @@ impl RecurringRepository for Tx<'_> {
                 r.description,
                 day(r.settled_until),
                 r.payee,
-                r.note
+                r.note,
+                r.to_account_id
             ],
         )?;
         self.delete("contract", "recurring_id", r.id)?;

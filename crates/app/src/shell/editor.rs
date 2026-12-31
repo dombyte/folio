@@ -141,6 +141,7 @@ impl Draft {
                 to_account_id,
                 date: self.date,
                 amount_cents,
+                received_cents: None,
                 description,
             }));
         }
@@ -789,7 +790,14 @@ mod tests {
         let to = wf::create_account(&mut workspace, "B", kind, Currency::EUR, 0, None).unwrap();
         wf::create_account(&mut workspace, "C", kind, Currency::try_from("USD".to_owned()).unwrap(), 0, None).unwrap();
         let date = dates::today();
-        let new = TransferDraft { from_account_id: from, to_account_id: to, date, amount_cents: 500, description: "x".into() };
+        let new = TransferDraft {
+            from_account_id: from,
+            to_account_id: to,
+            date,
+            amount_cents: 500,
+            received_cents: None,
+            description: "x".into(),
+        };
         let moved = write(&mut workspace, wf::TransactionDraft::Transfer(new), None, None, &[], Vec::new()).unwrap().entry;
 
         let d = draft(read(&mut workspace, Some(moved)).unwrap(), None, None, true).unwrap();
