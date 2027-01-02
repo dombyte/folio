@@ -1,8 +1,22 @@
 import { Editor } from "../editor/state.slint";
 import { PlainExport } from "../shared/types.slint";
-import { PeriodPicker } from "../shared/filters.slint";
-import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, Spinner, Totals, RowList, EmptyState, MenuButton, Selectable, PairChart, TrendChart, Donut, TableLine, LinkButton, Dates, Eyebrow, LoadFailed } from "../../design/index.slint";
+import { PeriodPicker, AccountFilter } from "../shared/filters.slint";
+import { PeriodNames } from "../shared/periods.slint";
+import { Theme, Icons, Body, Caption, Button, Spinner, RowList, EmptyState, StackChart, Section, LeadText, TableHead, TableRow, Column, LoadFailed } from "../../design/index.slint";
 import { Reports, ReportsState, ReportShare } from "state.slint";
+
+export component ReportPeriod inherits PeriodPicker {
+    period: Reports.period;
+    unit: Reports.period-at.unit;
+    month: Reports.period-at.month;
+    year: Reports.period-at.year;
+    step(by) => { Reports.step-period(by); }
+    custom-from: Reports.custom-from;
+    custom-to: Reports.custom-to;
+    two-months: true;
+    picked(index) => { Reports.pick-period(index); }
+    apply => { Reports.apply-range(); }
+}
 
 export component ReportControls inherits HorizontalLayout {
     in property <bool> two-months;
@@ -10,9 +24,17 @@ export component ReportControls inherits HorizontalLayout {
     in property <length> edge;
     // Icons alone where the controls stand in the page.
     in property <bool> worded;
+    // Off in the strip, where the period stands in the middle.
+    in property <bool> dated: true;
+    // Off where the side panel prints.
+    in property <bool> printing: true;
     spacing: Theme.space-s;
-    PeriodPicker {
+    if root.dated: PeriodPicker {
         period: Reports.period;
+        unit: Reports.period-at.unit;
+        month: Reports.period-at.month;
+        year: Reports.period-at.year;
+        step(by) => { Reports.step-period(by); }
         custom-from: Reports.custom-from;
         custom-to: Reports.custom-to;
         two-months: root.two-months;
@@ -20,119 +42,79 @@ export component ReportControls inherits HorizontalLayout {
         picked(index) => { Reports.pick-period(index); }
         apply => { Reports.apply-range(); }
     }
-    if Reports.currencies.length > 1: MenuButton {
-        kind: secondary;
-        chevron: true;
-        label: @tr("Currency");
-        text: Reports.currencies[Reports.currency];
-        fixed: Reports.currencies;
-        current: Reports.currency;
-        picked(index) => { Reports.pick-currency(index); }
-    }
-    Button { icon: Icons.printer; text: root.worded ? @tr("Print") : ""; label: @tr("Print as PDF"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.print; } }
-    Button { icon: Icons.upload; text: root.worded ? @tr("Export") : ""; label: @tr("Export CSV"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.csv; } }
+    if root.printing: Button { icon: Icons.printer; text: root.worded ? @tr("Print") : ""; label: @tr("Print as PDF"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.print; } }
+    Button { icon: Icons.upload; text: root.worded ? @tr("Export CSV") : ""; label: @tr("Export CSV"); kind: secondary; enabled: Reports.state == ReportsState.ready && Reports.empty == 0; clicked => { Reports.asked = PlainExport.csv; } }
 }
 
-component Months inherits Card {
-    VerticalLayout {
-        spacing: Theme.space-s;
-        Eyebrow { name: @tr("Cash flow"); }
-        PairChart { columns: Reports.columns; ticks: Reports.ticks; zero: Reports.zero; net-line: Reports.net-line; first-name: @tr("Income"); second-name: @tr("Expenses"); net-name: @tr("Net"); }
-        VerticalLayout {
-            TableLine { cells: [Reports.yearly ? @tr("Year") : @tr("Month"), @tr("Income"), @tr("Expenses"), @tr("Net")]; head: true; }
-            for row in Reports.rows: TableLine {
-                cells: [row.yearly ? "" + floor(row.date / 512) : Dates.month-year(floor(mod(row.date, 512) / 32), floor(row.date / 512)),
-                    row.income, row.expense, row.net];
-                tone: row.tone;
-            }
-            TableLine { cells: [@tr("Total"), Reports.income, Reports.expense, Reports.net]; total: true; tone: Reports.net-tone; }
-        }
-    }
-}
-
-component Share inherits Rectangle {
+component Share inherits TableRow {
     in property <ReportShare> share;
-    in property <int> at;
-    property <string> name: root.share.kind == 1 ? @tr("No category") : root.share.kind == 2 ? @tr("Other") : root.share.name;
-    height: Theme.control;
-    border-radius: Theme.radius-small;
-    property <bool> lit: Reports.pointed >= 0 ? Reports.pointed == root.at : Reports.hovered == root.share.slice;
-    background: Reports.hovered >= 0 && root.lit ? Theme.nav-hover : transparent;
-    animate background { duration: Theme.motion; }
-    HorizontalLayout {
-        spacing: Theme.space-s;
-        padding-left: Theme.space-xs;
-        padding-right: Theme.space-xs;
-        VerticalLayout {
-            alignment: center;
-            Rectangle { width: Theme.space-s; height: self.width; border-radius: self.width / 2; background: root.share.coloured ? Theme.category(root.share.color) : Theme.faint; }
-        }
-        VerticalLayout {
-            alignment: center;
-            horizontal-stretch: 1;
-            if root.share.kind == 0: HorizontalLayout { alignment: start; LinkButton { text: root.name; ink: Theme.fg; clicked => { Reports.open-category(root.share.id); } } }
-            if root.share.kind != 0: Body { text: root.name; wrap: no-wrap; overflow: elide; min-width: 0; }
-        }
-        Caption { text: @tr("{} %", root.share.percent); vertical-alignment: center; wrap: no-wrap; }
-        Body { text: root.share.amount; font-weight: Theme.semibold; vertical-alignment: center; wrap: no-wrap; horizontal-alignment: right; }
+    in property <bool> picks;
+    property <string> shown: root.share.kind == 1 ? @tr("No category") : root.share.name;
+    name: root.shown;
+    description: root.share.amount + ", " + @tr("{} %", root.share.percent);
+    current: root.picks && Reports.picked == root.share.id && root.share.kind == 0;
+    // Nothing to look into without a category.
+    heading: root.share.kind == 1;
+    cells: [
+        { text: root.shown, dot: true, coloured: root.share.coloured, tint: root.share.color },
+        { text: @tr("{} %", root.share.percent), meter: true, fraction: root.share.fraction },
+        { text: root.share.amount },
+    ];
+    clicked => {
+        if root.picks { Reports.picked = root.share.id; } else { Reports.open-category(root.share.id); }
     }
-    // Over the row, so that the pointer is seen anywhere on it; the keyboard goes to the name.
-    touch := TouchArea {
-        mouse-cursor: root.share.kind == 0 ? MouseCursor.pointer : MouseCursor.default;
-        changed has-hover => {
-            if self.has-hover {
-                Reports.pointed = root.at;
-                Reports.hovered = root.share.slice;
-            } else if Reports.pointed == root.at {
-                Reports.pointed = -1;
-                Reports.hovered = -1;
-            }
-        }
-        clicked => {
-            if root.share.kind == 0 { Reports.open-category(root.share.id); }
+}
+
+component Spending inherits VerticalLayout {
+    in property <bool> picks;
+    // A narrow list drops the bar.
+    in property <bool> bare;
+    property <[Column]> columns: [
+        { name: @tr("Category"), grow: 2 },
+        { name: @tr("Share"), grow: 3, hidden: root.bare },
+        { name: @tr("Expenses"), width: Theme.col-money, end: true },
+    ];
+    alignment: start;
+    spacing: Theme.space-s;
+    Section { text: @tr("Spending by category"); min-width: 0; overflow: elide; }
+    if Reports.shares.length == 0: Body { text: @tr("No expenses in this period."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
+    if Reports.shares.length > 0: VerticalLayout {
+        TableHead { columns: root.columns; }
+        for share[index] in Reports.shares: Share { columns: root.columns; share: share; picks: root.picks; last: index == Reports.shares.length - 1; }
+    }
+}
+
+component Payees inherits VerticalLayout {
+    property <[Column]> columns: [
+        { name: @tr("Payee"), grow: 1 },
+        { name: @tr("Expenses"), width: Theme.col-money, end: true },
+    ];
+    alignment: start;
+    spacing: Theme.space-s;
+    Section { text: @tr("Largest payees"); min-width: 0; overflow: elide; }
+    if Reports.payees.length == 0: Body { text: @tr("No expenses in this period."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
+    if Reports.payees.length > 0: VerticalLayout {
+        TableHead { columns: root.columns; }
+        for row[index] in Reports.payees: TableRow {
+            columns: root.columns;
+            heading: true;
+            name: row.name;
+            description: row.amount;
+            cells: [ { text: row.name }, { text: row.amount } ];
+            last: index == Reports.payees.length - 1;
         }
     }
 }
 
-component Ring inherits Donut {
-    property <bool> picked: Reports.hovered >= 0 && Reports.hovered < Reports.ring.length;
-    property <ReportShare> share: !root.picked ? { } : Reports.pointed >= 0 && Reports.pointed < Reports.shares.length
-        ? Reports.shares[Reports.pointed] : Reports.ring[Reports.hovered];
-    slices: Reports.slices;
-    hovered <=> Reports.hovered;
-    value: root.picked ? root.share.amount : Reports.spent;
-    caption: !root.picked ? @tr("spent") : root.share.kind == 1 ? @tr("No category") : root.share.kind == 2 ? @tr("Other") : root.share.name;
-}
-
-component Spending inherits Card {
-    // The list stands beside the ring.
-    in property <bool> side;
-    VerticalLayout {
-        spacing: Theme.space-s;
-        alignment: start;
-        Eyebrow { name: @tr("Spending by category"); }
-        if Reports.shares.length == 0: Body { text: @tr("No expenses in this period."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
-        if Reports.shares.length > 0 && !root.side: HorizontalLayout { alignment: center; Ring { } }
-        if Reports.shares.length > 0 && !root.side: VerticalLayout { for share[index] in Reports.shares: Share { share: share; at: index; } }
-        if Reports.shares.length > 0 && root.side: HorizontalLayout {
-            spacing: Theme.space-m;
-            VerticalLayout { alignment: center; Ring { } }
-            VerticalLayout { alignment: center; horizontal-stretch: 1; for share[index] in Reports.shares: Share { share: share; at: index; } }
-        }
-    }
-}
-
-component Payees inherits Card {
-    VerticalLayout {
-        spacing: Theme.space-s;
-        alignment: start;
-        Eyebrow { name: @tr("Largest payees"); }
-        if Reports.payees.length == 0: Body { text: @tr("No expenses in this period."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
-        if Reports.payees.length > 0: VerticalLayout {
-            TableLine { cells: [@tr("Payee"), @tr("Payments"), @tr("Total"), @tr("Share")]; head: true; }
-            for row in Reports.payees: TableLine { cells: [row.name, row.payments, row.amount, row.share == "" ? "" : @tr("{} %", row.share)]; }
-        }
-    }
+// The period in one sentence.
+component Told inherits LeadText {
+    property <string> when: Reports.whole-year != 0 ? @tr("In {}", "" + Reports.whole-year) : @tr("In this period");
+    text: Reports.nothing-earned ? @tr("{0} you spent {1}.", root.when, Reports.used)
+        : Reports.overspent ? @tr("{0} you earned {1} and spent {2}, {3} more than you earned.", root.when, Reports.earned, Reports.used, Reports.kept)
+        : @tr("{0} you earned {1}, spent {2} and kept {3}, or {4} %.", root.when, Reports.earned, Reports.used, Reports.kept, Reports.rate);
+    font-weight: Theme.semibold;
+    wrap: word-wrap;
+    min-width: 0;
 }
 
 export component ReportsPage inherits VerticalLayout {
@@ -140,51 +122,51 @@ export component ReportsPage inherits VerticalLayout {
     // The header has no room for the controls.
     in property <bool> narrow;
     in property <length> edge;
+    // Beside the side panel, which shows a picked category.
+    in property <bool> picks;
     property <bool> beside: root.available >= Theme.break-report;
     spacing: Theme.space-m;
     if root.narrow: HorizontalLayout { alignment: center; ReportControls { edge: root.edge; } }
+    // The strip holds the filter wherever it holds the period.
+    if root.narrow && Reports.state == ReportsState.ready: HorizontalLayout {
+        alignment: end;
+        AccountFilter {
+            items: Reports.accounts;
+            leads: Reports.account-leads;
+            current: Reports.account;
+            picked(index) => { Reports.pick-account(index); }
+        }
+    }
     if Reports.state == ReportsState.loading: HorizontalLayout { alignment: center; Spinner { } }
     if Reports.state == ReportsState.failed: LoadFailed { error: Reports.error; retry => { Reports.shown(); } }
+    if Reports.state == ReportsState.ready && Reports.missing != "": Caption { text: @tr("{} is left out: there is no exchange rate.", Reports.missing); color: Theme.warn; wrap: word-wrap; }
     if Reports.state == ReportsState.ready && Reports.empty != 0: RowList {
         EmptyState {
             icon: Icons.reports;
-            title: Reports.empty == 2 ? @tr("No transactions in {}", Reports.currencies[Reports.currency]) : @tr("No transactions in this period");
-            text: @tr("Reports show one currency and one period at a time. Choose a different one.");
+            title: @tr("No transactions in this period");
+            text: @tr("Reports show one period at a time. Choose a different one.");
             // Nothing in this year: showing this year again would change nothing.
-            property <bool> current: Reports.empty == 1 && Reports.period == 4;
-            if !self.current: Button { icon: Icons.calendar; text: @tr("Show this year in {}", Reports.main-currency); clicked => { Reports.reset(); } }
+            property <bool> current: Reports.empty == 1 && Reports.period == PeriodNames.standard;
+            if !self.current: Button { icon: Icons.calendar; text: @tr("Show this year"); clicked => { Reports.reset(); } }
             if self.current: Button { icon: Icons.plus; text: @tr("New transaction"); clicked => { Editor.new-transaction(); } }
         }
     }
     if Reports.state == ReportsState.ready && Reports.empty == 0: VerticalLayout {
         spacing: Theme.space-m;
-        Totals {
-            narrow: root.available < Theme.break-list;
-            items: [
-                { label: @tr("Income"), value: Reports.income, tone: 1 },
-                { label: @tr("Expenses"), value: Reports.expense, tone: 0 },
-                { label: @tr("Net"), value: Reports.net, tone: Reports.net-tone },
-                { label: @tr("Savings rate"), value: Reports.rate == "" ? "–" : @tr("{} %", Reports.rate), tone: 0 },
-            ];
+        Told { }
+        StackChart {
+            columns: Reports.columns;
+            ticks: Reports.ticks;
+            spent-name: @tr("Spent");
+            kept-name: @tr("Kept");
+            over-name: @tr("Spent beyond the income");
         }
-        Months { }
         if root.beside: HorizontalLayout {
-            spacing: Theme.space-m;
-            Spending { side: root.available >= Theme.break-report-side; horizontal-stretch: 1; preferred-width: 0; }
+            spacing: Theme.columns-gap;
+            Spending { picks: root.picks; horizontal-stretch: 1; preferred-width: 0; }
             Payees { horizontal-stretch: 1; preferred-width: 0; }
         }
-        if !root.beside: Spending { side: root.available >= Theme.break-list; }
+        if !root.beside: Spending { picks: root.picks; bare: root.available < Theme.break-cards; }
         if !root.beside: Payees { }
-        Card {
-            VerticalLayout {
-                spacing: Theme.space-s;
-                HorizontalLayout {
-                    Eyebrow { name: @tr("Net worth"); horizontal-stretch: 1; }
-                    Selectable { text: Reports.balance; font-weight: Theme.semibold; wrap: no-wrap; }
-                }
-                if Reports.missing != "": Caption { text: @tr("Net worth leaves out {}: there is no exchange rate.", Reports.missing); color: Theme.warn; wrap: word-wrap; min-width: 0; }
-                TrendChart { name: @tr("Net worth"); plot: Reports.worth; }
-            }
-        }
     }
 }

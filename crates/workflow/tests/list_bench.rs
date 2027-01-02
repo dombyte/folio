@@ -95,13 +95,4 @@ fn the_pages_at_scale() {
     let days = transaction_days(&mut v, &month).unwrap();
     let id = transaction_page(&mut v, &month, days[0].date, 0, 1).unwrap()[0].entry.id;
     time(n, "details of one transaction", || transaction_detail(&mut v, id, None).unwrap());
-    // What each card with its own accounts or categories reads: two years of days.
-    let two_years = ListFilter { from: Some(ago(730)), ..ListFilter::default() };
-    time(n, "overview, days of two years", || transaction_days(&mut v, &two_years).unwrap());
-    let account = accounts(&mut v).unwrap()[0].id;
-    let one = ListFilter { accounts: vec![account], ..two_years.clone() };
-    time(n, "overview, a card of one account", || transaction_days(&mut v, &one).unwrap());
-    let category = categories(&mut v).unwrap()[0].id;
-    let only = ListFilter { only: vec![category], ..two_years };
-    time(n, "overview, a card of one category", || transaction_days(&mut v, &only).unwrap());
 }

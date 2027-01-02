@@ -19,8 +19,6 @@ export struct CalendarCell {
     more: int,
     dots: [int],
     count: int,
-    net: string,
-    positive: bool,
 }
 
 export struct CalendarWeek { cells: [CalendarCell] }
@@ -34,6 +32,8 @@ export global Agenda {
     in property <CalendarState> state;
     in property <string> error;
     in property <int> month;
+    // Whether it is the running one.
+    in property <bool> current;
     in property <int> year;
     in property <[CalendarWeek]> weeks;
 
@@ -47,7 +47,6 @@ export global Agenda {
     in property <[Deadline]> deadlines;
     // Empty without a transaction that counts.
     in property <string> net;
-    in property <bool> net-positive;
     // Where the day has no room beside the month, picking one shows it over the page.
     in-out property <bool> day-open;
 
@@ -56,24 +55,18 @@ export global Agenda {
     callback go-today();
     callback pick(int);
     callback add();
-    // A recurring item's due date: on the picked day (true), or its next one in "Coming up".
-    callback record(string, bool);
-    callback tick(string, bool);
+    // The due date of a recurring item on the picked day.
+    callback record(string);
+    callback tick(string);
 
-    // The filters, as on the transactions: 0 all accounts; 0 all categories, 1 none.
+    // 0 all accounts, then `accounts`.
     in property <[string]> accounts;
     in property <[Lead]> account-leads;
     in property <int> account;
-    in property <[string]> categories;
-    in property <[Lead]> category-leads;
-    in property <int> category;
     callback pick-account(int);
-    callback pick-category(int);
 
+    // The next planned payments after the picked day.
     in property <[DueItem]> upcoming;
-    in property <int> due-count;
-    in property <bool> all-due;
-    callback toggle-due();
     // All of the day, or one of its transactions.
     callback open(string);
 }

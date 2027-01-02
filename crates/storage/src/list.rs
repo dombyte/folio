@@ -22,8 +22,6 @@ pub enum Categories {
     None,
     /// Entries or parts in one of these.
     In(Vec<Uuid>),
-    /// Entries or parts in none of these, those without a category included.
-    Without(Vec<Uuid>),
 }
 
 /// Which entries the list shows.
@@ -33,8 +31,6 @@ pub struct Selection {
     pub from: Option<Date>,
     pub to: Option<Date>,
     pub account: Option<Uuid>,
-    /// Only these accounts; empty for all.
-    pub accounts: Vec<Uuid>,
     /// Only what this import made, edited versions included.
     pub import_run: Option<Uuid>,
     pub categories: Categories,
@@ -154,10 +150,6 @@ impl Sql {
         if let Some(id) = s.account {
             all.push(format!("e.account_id = {}", self.id(id)));
         }
-        if !s.accounts.is_empty() {
-            let ids = self.ids(&s.accounts);
-            all.push(format!("e.account_id IN ({ids})"));
-        }
         match &s.categories {
             Categories::Any => {}
             Categories::None => all.push(
@@ -166,14 +158,6 @@ impl Sql {
                     .into(),
             ),
             Categories::In(ids) => all.push(self.in_categories(ids)),
-            Categories::Without(ids) => {
-                let own = self.outside("e.category_id", ids);
-                let part = self.outside("p.category_id", ids);
-                all.push(format!(
-                    "((NOT EXISTS (SELECT 1 FROM split p WHERE p.entry_id = e.id) AND {own}) \
-                     OR EXISTS (SELECT 1 FROM split p WHERE p.entry_id = e.id AND {part}))"
-                ));
-            }
         }
         if !s.terms.is_empty() {
             let text = self.text(&s.terms);
@@ -186,12 +170,6 @@ impl Sql {
         let own = self.ids(ids);
         let part = self.ids(ids);
         format!("(e.category_id IN ({own}) OR EXISTS (SELECT 1 FROM split p WHERE p.entry_id = e.id AND p.category_id IN ({part})))")
-    }
-
-    /// That `column` names none of `ids`.
-    fn outside(&mut self, column: &str, ids: &[Uuid]) -> String {
-        let ids = self.ids(ids);
-        format!("({column} IS NULL OR {column} NOT IN ({ids}))")
     }
 
     /// Terms of three characters and more come from the FTS5 trigram index; it cannot answer
@@ -225,11 +203,6 @@ impl Sql {
                 let own = self.ids(ids);
                 let part = self.ids(ids);
                 format!("CASE WHEN e.category_id IN ({own}) THEN e.amount_cents ELSE {parts} IN ({part})) END")
-            }
-            // An entry the filter lets through counts whole unless it is split.
-            Categories::Without(ids) => {
-                let part = self.outside("p.category_id", ids);
-                format!("coalesce((SELECT sum(p.amount_cents) FROM split p WHERE p.entry_id = e.id AND {part}), e.amount_cents)")
             }
         }
     }
@@ -277,7 +250,6 @@ impl Tx<'_> {
                 let ids = sql.ids(ids);
                 format!("{part} IN ({ids})")
             }
-            Categories::Without(ids) => sql.outside(part, ids),
         };
         let kinds = kind.map_or_else(|| "<> 'transfer'".to_owned(), |k| format!("= '{}'", k.as_str()));
         let query = format!(

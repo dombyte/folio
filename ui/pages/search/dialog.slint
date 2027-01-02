@@ -1,0 +1,77 @@
+import { Body, Caption, Dialog, Field, Theme } from "../../design/index.slint";
+import { Hit, Search } from "state.slint";
+
+component HitRow inherits Rectangle {
+    in property <Hit> hit;
+    in property <bool> current;
+    callback chosen();
+    height: Theme.control;
+    border-radius: Theme.radius-small;
+    background: root.current ? Theme.accent-soft : touch.has-hover ? Theme.nav-hover : transparent;
+    accessible-role: button;
+    accessible-label: root.hit.kind == 4 ? @tr("Show all transactions with “{}”", root.hit.title) : root.hit.title;
+    accessible-action-default => { root.chosen(); }
+    touch := TouchArea { clicked => { root.chosen(); } }
+    HorizontalLayout {
+        padding-left: Theme.space-s;
+        padding-right: Theme.space-s;
+        spacing: Theme.space-s;
+        Body {
+            text: root.hit.kind == 4 ? @tr("Show all transactions with “{}”", root.hit.title) : root.hit.title;
+            horizontal-stretch: 1;
+            min-width: 0;
+            wrap: no-wrap;
+            overflow: elide;
+            vertical-alignment: center;
+            color: root.hit.kind == 4 ? Theme.accent : Theme.fg;
+            accessible-role: none;
+        }
+        Caption {
+            text: root.hit.kind == 1 ? @tr("Category") : root.hit.meta;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+        if root.hit.amount != "": Body { text: root.hit.amount; vertical-alignment: center; accessible-role: none; }
+    }
+}
+
+export component SearchDialog inherits Dialog {
+    // The pages and actions, in the order `Search.go` numbers them.
+    property <[string]> places: [
+        @tr("Home"), @tr("Month"), @tr("Timeline"), @tr("Calendar"), @tr("Transactions"), @tr("Budgets"), @tr("Goals"),
+        @tr("Regular payments"), @tr("Accounts and assets"), @tr("Reports"), @tr("Settings"),
+        @tr("Categories"), @tr("Imports"), @tr("New transaction"), @tr("Import"),
+    ];
+    drop: true;
+    // Hits of one group stand under one heading.
+    pure function group(kind: int) -> int {
+        return kind <= 1 ? 0 : kind == 2 ? 1 : 2;
+    }
+    dismissed => { Search.open = false; }
+    Field {
+        label: @tr("Search");
+        bare: true;
+        placeholder: @tr("A page, payee, category or payment");
+        text <=> Search.text;
+        autofocus: true;
+        edited => { Search.typed(root.places); }
+    }
+    if Search.corrected != "": Caption { text: @tr("Showing results for “{}”", Search.corrected); min-width: 0; wrap: word-wrap; }
+    if Search.text != "" && Search.hits.length == 0: Caption { text: @tr("Nothing found."); }
+    VerticalLayout {
+        for hit[i] in Search.hits: VerticalLayout {
+            if i == 0 || root.group(Search.hits[max(0, i - 1)].kind) != root.group(hit.kind): VerticalLayout {
+                padding: Theme.space-s;
+                padding-bottom: Theme.space-xs;
+                Caption { text: root.group(hit.kind) == 0 ? @tr("Go to") : root.group(hit.kind) == 1 ? @tr("Regular payments") : @tr("Transactions"); }
+            }
+            HitRow { hit: hit; current: i == Search.current; chosen => { Search.choose(i); } }
+        }
+    }
+    if Search.hits.length > 0: Rectangle { height: Theme.stroke; background: Theme.line; }
+    if Search.hits.length > 0: VerticalLayout {
+        padding: Theme.space-s;
+        padding-top: Theme.space-xs;
+        Caption { text: @tr("Enter opens the marked row, arrow keys move, Esc closes"); min-width: 0; wrap: word-wrap; }
+    }
+}

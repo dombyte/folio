@@ -32,6 +32,7 @@ pub struct Acted {
     /// The attachment a question is about.
     doomed: Option<Uuid>,
     undo: Vec<wf::Command>,
+    offer: Option<Offer>,
     redo: Vec<wf::Command>,
     /// Attachments found wanting; true for damaged, false for missing.
     bad_files: HashMap<Uuid, bool>,
@@ -186,6 +187,7 @@ fn data(app: &App, bad: &HashMap<Uuid, bool>, found: &wf::Detail) -> Option<TxDe
 fn forget_shown(app: &App) {
     let ui = app.global::<Detail>();
     ui.set_selected(Default::default());
+    ui.set_offer_payee(Default::default());
     ui.set_loaded(false);
     ui.set_data(TxDetail::default());
     ui.set_file_name(Default::default());
@@ -217,9 +219,63 @@ fn close(shared: &Shared, app: &App) {
 
 /// Shows the details of `id`.
 pub fn select(shared: &Shared, app: &App, id: Uuid) {
+    // The offer belongs to the transaction it was made for.
+    if lock(shared).acted.selected != Some(id) {
+        withdraw_offer(shared, app);
+    }
     lock(shared).acted.selected = Some(id);
     app.global::<Detail>().set_selected(id.to_string().into());
     refresh(shared, app);
+}
+
+/// What a corrected category offers to repeat.
+#[derive(Debug, Clone)]
+pub(super) struct Offer {
+    pub payee: String,
+    pub kind: EntryKind,
+    pub from: Option<Uuid>,
+    pub category: Uuid,
+    /// The payee's earlier transactions, filled in once read.
+    pub ids: Vec<Uuid>,
+}
+
+/// Reads what the correction would also apply to and offers it beside the details.
+pub(super) fn offer(shared: &Shared, app: &App, offer: Offer) {
+    run(
+        shared,
+        app,
+        move |v| {
+            let ids = wf::same_payee(v, &offer.payee, offer.kind, offer.from)?;
+            let name = wf::categories(v)?.into_iter().find(|c| c.id == offer.category).map(|c| c.name);
+            Ok((Offer { ids, ..offer }, name.unwrap_or_default()))
+        },
+        |shared, app, outcome| match outcome {
+            Ok((offer, name)) => {
+                let ui = app.global::<Detail>();
+                ui.set_offer_payee(offer.payee.as_str().into());
+                ui.set_offer_category(name.into());
+                ui.set_offer_count(i32::try_from(offer.ids.len()).unwrap_or(i32::MAX));
+                ui.set_offer_earlier(true);
+                ui.set_offer_rule(true);
+                lock(shared).acted.offer = Some(offer);
+            }
+            Err(e) => failed(app, &e),
+        },
+    );
+}
+
+fn withdraw_offer(shared: &Shared, app: &App) {
+    lock(shared).acted.offer = None;
+    app.global::<Detail>().set_offer_payee(Default::default());
+}
+
+fn apply_offer(shared: &Shared, app: &App) {
+    let ui = app.global::<Detail>();
+    let Some(offer) = lock(shared).acted.offer.clone() else { return };
+    let ids = if ui.get_offer_earlier() { offer.ids } else { Vec::new() };
+    let rule = ui.get_offer_rule().then(|| Box::new(wf::payee_rule(&offer.payee, offer.kind, offer.category)));
+    withdraw_offer(shared, app);
+    command(shared, app, wf::Command::Recategorise { ids, category: offer.category, rule }, ToastKind::Recategorised);
 }
 
 /// Reads the picked transaction again; one that is gone closes the details.
@@ -325,6 +381,8 @@ fn replay(shared: &Shared, app: &App, redo: bool) {
         wf::Command::Hint { hide: false, .. } => Some(ToastKind::HintRestored),
         wf::Command::Values { .. } | wf::Command::Revalue { .. } => Some(ToastKind::ValueSaved),
         wf::Command::Rate { .. } => Some(ToastKind::RateSaved),
+        wf::Command::Recategorise { .. } => Some(ToastKind::Recategorised),
+        wf::Command::Revert { .. } => Some(ToastKind::RecategoriseUndone),
         _ => None,
     };
     run(
@@ -480,6 +538,8 @@ pub fn wire(shared: &Shared, app: &App) {
         select(shared, &app, id);
     });
     on!(on_close, |shared, app| close(shared, &app));
+    on!(on_apply_offer, |shared, app| apply_offer(shared, &app));
+    on!(on_dismiss_offer, |shared, app| withdraw_offer(shared, &app));
     on!(on_reverse, |shared, app| {
         let Some(id) = shown_id(&lock(shared)) else { return };
         run(

@@ -13,9 +13,10 @@ use super::figures::sum_within;
 use super::german;
 use super::showing;
 
+use crate::shell::transactions;
 use folio_core::budget::{self, Limit, Status};
 use folio_core::{Budget, Category, Currency};
-use folio_ui::{App, BudgetGroup, BudgetItem, Budgets, BudgetsState, Page, ToastKind};
+use folio_ui::{App, BudgetGroup, BudgetItem, Budgets, BudgetsState, Main, MonthBar, Page, ToastKind};
 use folio_workflow as wf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use time::Date;
@@ -43,9 +44,13 @@ pub struct Kept {
 struct Data {
     month: Date,
     currency: Currency,
+    /// Some account counts in another currency.
+    converted: bool,
     categories: Vec<Category>,
     budgets: Vec<Budget>,
     spending: Vec<wf::CategorySum>,
+    /// The expenses of the months before, the newest first.
+    history: Vec<Vec<wf::CategorySum>>,
 }
 
 fn this_month() -> Date {
@@ -56,14 +61,15 @@ fn this_month() -> Date {
 fn load(workspace: &mut wf::Workspace, month: Date) -> wf::Result<Data> {
     let last = month.replace_day(month.month().length(month.year())).unwrap_or(month);
     let accounts = wf::account_balances(workspace)?;
-    // shortcut: budgets count the main currency only, as the overview does; a currency per budget if several are really used.
-    let currency = figures::main_currency(&accounts);
+    let currency = wf::main_currency(workspace)?;
     Ok(Data {
         month,
         currency,
+        converted: figures::converted(&accounts, currency),
         categories: wf::categories(workspace)?,
         budgets: wf::budgets(workspace)?,
         spending: wf::category_spending(workspace, month, last)?,
+        history: wf::monthly_expenses(workspace, month)?,
     })
 }
 
@@ -115,10 +121,23 @@ fn figures(data: &Data, german: bool) -> Figures {
             name: name.into(),
             colour: colour.map(rows::rgb).unwrap_or_default(),
             coloured: colour.is_some(),
-            icon: rows::icon_number(top.map_or(c.icon.as_deref(), |p| p.icon.as_deref())),
             spent: amount(used).into(),
             ..BudgetItem::default()
         };
+        let months: Vec<i64> = data.history.iter().map(|m| sum_within(m, &data.categories, c.id, data.currency).saturating_neg()).collect();
+        item.usual = budget::suggestion(&months).filter(|u| *u > 0).map(amount).unwrap_or_default().into();
+        // Oldest first, the month on screen last.
+        let months: Vec<i64> = months.into_iter().take(5).rev().chain([spent(c.id)]).collect();
+        let most = months.iter().copied().max().unwrap_or(0).max(1);
+        #[allow(clippy::cast_precision_loss)] // a bar height, not money
+        let share = |cents: i64| cents.max(0) as f32 / most as f32;
+        let back = i32::try_from(months.len()).unwrap_or(1) - 1;
+        let bar = |(i, cents): (usize, &i64)| {
+            let at = dates::month_from(data.month, i32::try_from(i).unwrap_or_default() - back).unwrap_or(data.month);
+            MonthBar { month: u8::from(at.month()).into(), fraction: share(*cents), value: amount(*cents).into() }
+        };
+        item.bars = model(months.iter().map(|c| share(*c)).collect());
+        item.history = model(months.iter().enumerate().map(bar).collect());
         // Under its parent's row; the sort puts that one right before.
         let under = top.is_some_and(|p| !p.archived);
         if under {
@@ -182,10 +201,13 @@ fn publish(state: &State, app: &App) {
     publish_month(app, data.month);
     ui.set_currency(format::symbol(&data.currency).into());
     ui.set_total(format::balance(page.total, data.currency, german).into());
-    ui.set_spent(format::balance(page.spent, data.currency, german).into());
+    ui.set_spent(figures::marked(format::balance(page.spent, data.currency, german), data.converted));
+    ui.set_left_out(figures::left_out(data.spending.iter().map(|s| s.currency), data.currency));
     ui.set_rest(format::balance(page.total.saturating_sub(page.spent).saturating_abs(), data.currency, german).into());
     ui.set_over(page.spent > page.total);
-    ui.set_folding(page.rows.iter().chain(&page.unbudgeted).any(|f| !f.subs.is_empty()));
+    let free: Vec<&BudgetItem> = page.unbudgeted.iter().flat_map(|f| std::iter::once(&f.head).chain(&f.subs)).collect();
+    ui.set_free_names(model(free.iter().map(|i| i.name.clone()).collect()));
+    ui.set_free_ids(model(free.iter().map(|i| i.id.clone()).collect()));
     let groups = |families: Vec<Family>| {
         let group = |f: Family| {
             let open = !f.head.id.parse().is_ok_and(|id| state.budgets.folded.contains(&id));
@@ -193,6 +215,11 @@ fn publish(state: &State, app: &App) {
         };
         model(families.into_iter().map(group).collect())
     };
+    // A pick the rows no longer hold would leave the side panel empty.
+    let picked = ui.get_picked();
+    if !page.rows.iter().chain(&page.unbudgeted).any(|f| f.head.id == picked || f.subs.iter().any(|s| s.id == picked)) {
+        ui.set_picked(SharedString::default());
+    }
     ui.set_rows(groups(page.rows));
     ui.set_unbudgeted(groups(page.unbudgeted));
     ui.set_suggestion(state.budgets.suggestion.map(|c| format::balance(c, data.currency, german).into()).unwrap_or_default());
@@ -257,7 +284,7 @@ fn typed(app: &App) {
     ui.set_valid(format::parse_amount(&ui.get_amount()).is_some());
 }
 
-fn edit(shared: &Shared, app: &App, id: &str, x: f32, y: f32) {
+fn edit(shared: &Shared, app: &App, id: &str) {
     let Ok(id) = id.parse::<Uuid>() else { return };
     let ui = app.global::<Budgets>();
     let (currency, month) = {
@@ -284,8 +311,6 @@ fn edit(shared: &Shared, app: &App, id: &str, x: f32, y: f32) {
         found
     };
     ui.set_suggestion(SharedString::default());
-    ui.set_anchor_x(x);
-    ui.set_anchor_y(y);
     typed(app);
     ui.set_open(true);
     detail::run(
@@ -368,7 +393,7 @@ pub fn wire(shared: &Shared, app: &App) {
         reload(s, &app);
     });
     on!(on_toggle, |s, app, id| toggle(s, &app, &id));
-    on!(on_edit, |s, app, id, x, y| edit(s, &app, &id, x, y));
+    on!(on_edit, |s, app, id| edit(s, &app, &id));
     on!(on_typed, |_s, app| typed(&app));
     on!(on_use_suggestion, |s, app| {
         let Some(cents) = lock(s).budgets.suggestion else { return };
@@ -380,6 +405,18 @@ pub fn wire(shared: &Shared, app: &App) {
         change(s, &app, cents, ToastKind::BudgetSaved);
     });
     on!(on_remove, |s, app| change(s, &app, 0, ToastKind::BudgetRemoved));
+    on!(on_remove_for, |s, app, id| {
+        let Ok(id) = id.parse::<Uuid>() else { return };
+        lock(s).budgets.target = Some(id);
+        change(s, &app, 0, ToastKind::BudgetRemoved);
+    });
+    on!(on_show, |s, app, id| {
+        let month = lock(s).budgets.data.as_ref().map(|d| d.month);
+        let (Ok(id), Some(month)) = (id.parse::<Uuid>(), month) else { return };
+        let last = month.replace_day(month.month().length(month.year())).unwrap_or(month);
+        transactions::pick_within(s, &app, None, wf::CategoryFilter::Only(id), month, last);
+        app.global::<Main>().invoke_go(Page::Transactions);
+    });
     on!(on_cancel, |s, app| {
         lock(s).budgets.target = None;
         close(&app);
@@ -403,9 +440,11 @@ mod tests {
         let data = Data {
             month,
             currency: Currency::EUR,
+            converted: false,
             budgets: vec![set(&food, 1_000), set(&bread, 100)],
             spending: vec![sum(&food, -700), sum(&bread, -150), sum(&rent, -50)],
             categories: vec![food, bread, rent],
+            history: Vec::new(),
         };
         let page = figures(&data, false);
         let family = |f: &Family| {

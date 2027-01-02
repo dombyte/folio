@@ -37,14 +37,8 @@ pub struct Prefs {
     pub pdf_font: String,
     /// -1 small, 0 normal, 1 large.
     pub text_size: i8,
-    /// The sidebar: 0 follows the window's width, 1 open, 2 collapsed.
-    pub sidebar: i32,
     /// How dates written in numbers look; below `format::DATE_STYLES`.
     pub date_style: u8,
-    /// The overview's period: 0 not picked, 1 month, 2 quarter, 3 year, 4 30 days, 5 6 months, 6 2 years.
-    pub overview_period: u8,
-    /// The setup reminder on the overview was dismissed.
-    pub overview_steps_hidden: bool,
     /// Recently opened workspace folders, newest first.
     pub recent: Vec<Recent>,
     /// Where exchange rates are downloaded from: 0 nowhere, 1 Frankfurter, 2 a custom address.
@@ -62,8 +56,10 @@ pub struct Prefs {
     pub update_tried: u64,
     /// The version an install was started for; the next start says so if it is not running.
     pub update_to: String,
-    /// The AppImage was offered for the app menu.
-    pub menu_asked: bool,
+    /// The AppImage in the app menu: 0 not asked yet, 1 yes, 2 no.
+    pub app_menu: u8,
+    /// Where an opened workspace starts: 0 Home, 1 Month, 2 Transactions, 3 Plan, 4 Wealth.
+    pub start_page: u8,
 }
 
 pub fn now() -> u64 {
@@ -93,6 +89,7 @@ impl Prefs {
         // Edited by hand: the date controls and the written dates must agree.
         prefs.date_style = prefs.date_style.min(crate::format::DATE_STYLES - 1);
         prefs.text_size = prefs.text_size.clamp(-1, 1);
+        prefs.start_page = prefs.start_page.min(4);
         prefs
     }
 

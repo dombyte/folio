@@ -116,19 +116,19 @@ def unchanged():
 
 
 def settings():
-    app.press("Settings")
+    app.menu("Settings")
     if not app.find("Check now"):
-        app.press("About Folio")
+        app.press("Updates")
 
 
 def create_workspace():
-    app.press("Create new workspace")
+    app.press("Create workspace")
     app.answer(work)
     app.press("Folder")
     app.wait(str(work))
-    app.fill("Workspace name", "Home")
-    app.press("Create")
-    app.press("Accounts")
+    app.fill("Name", "Home")
+    app.press("Create workspace", last=True)
+    app.press("Wealth")
     app.press("Add account")
     app.fill("Name", "Giro")
     app.fill("Opening balance", "100")
@@ -143,13 +143,13 @@ def show():
     app.start()
     app.press("Cancel")
     create_workspace()
-    app.press("Close workspace")
+    app.menu("Close workspace")
     app.wait("Open a workspace")
     app.stop()
     # Forget the answers, so that the window asks again.
     prefs = next(p for p in (work / "config").rglob("*") if p.is_file() and "update_check" in p.read_text(errors="ignore"))
     prefs.write_text(re.sub(r'("update_(check|tried|checked)"\s*:\s*)\d+', r"\g<1>0", prefs.read_text()))
-    prefs.write_text(prefs.read_text().replace('"menu_asked": true', '"menu_asked": false'))
+    prefs.write_text(re.sub(r'("app_menu"\s*:\s*)\d+', r"\g<1>0", prefs.read_text()))
     MODE["asset"] = "watched"  # about half a minute, to see the progress
     env = {k: v for k, v in os.environ.items() if k != "SLINT_BACKEND"}
     env.update(HOME=str(work), FOLIO_CONFIG=str(work / "config"), XDG_DATA_HOME=str(work / "data"), TMPDIR=str(work))

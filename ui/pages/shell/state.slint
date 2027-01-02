@@ -1,20 +1,21 @@
 import { PlainExport } from "../shared/types.slint";
 import { Hovering } from "../../design/index.slint";
 import { Transactions } from "../transactions/state.slint";
-import { Overview } from "../overview/state.slint";
+import { Home } from "../home/state.slint";
 import { Accounts, AccountDialog } from "../accounts/state.slint";
 import { Categories, CategoryDialog } from "../categories/state.slint";
-import { Settings, SettingsSection } from "../settings/state.slint";
+import { Settings } from "../settings/state.slint";
 import { Importer } from "../import/state.slint";
 import { Budgets } from "../budgets/state.slint";
 import { Goals, GoalDialog } from "../goals/state.slint";
 import { Contracts, ContractDialog } from "../contracts/state.slint";
+import { MonthView } from "../month/state.slint";
 import { Agenda } from "../calendar/state.slint";
 import { Reports } from "../reports/state.slint";
 
 // What the main window shows and asks for; `crates/app` fills it in. Rust passes values and codes, never texts.
 
-export enum Page { overview, transactions, reports, calendar, budgets, goals, contracts, accounts, categories, settings, imports, assets }
+export enum Page { overview, month, timeline, transactions, reports, calendar, budgets, goals, contracts, accounts, categories, settings, imports }
 
 export enum NoticeKind {
     database-damaged, attachment-missing, attachment-damaged,
@@ -24,7 +25,7 @@ export enum NoticeKind {
 // The full check that follows opening.
 export enum FullCheckState { idle, running, done }
 
-export enum ToastKind { none, reversed, reversal-undone, deleted, attachment-deleted, attachment-saved, attachment-missing, attachment-damaged, exported, saved, edited, file-not-attached, no-account, account-saved, account-created, account-archived, account-restored, account-deleted, category-saved, category-created, category-archived, category-restored, category-deleted, category-merged, merge-undone, categories-added, check-found, database-changed, version-saved, mirror-set, mirror-removed, backed-up, version-restored, profile-saved, profile-applied, rule-added, rules-saved, profile-deleted, import-rolled-back, budget-saved, budget-removed, goal-saved, goal-deleted, item-saved, item-deleted, ticked-off, unsettled, hint-dismissed, hint-restored, app-menu-added, app-menu-removed, value-saved, value-removed, rate-saved, rate-removed, rates-updated, rates-failed, no-program, failed }
+export enum ToastKind { none, reversed, reversal-undone, deleted, attachment-deleted, attachment-saved, attachment-missing, attachment-damaged, exported, saved, edited, file-not-attached, no-account, account-saved, account-created, account-archived, account-restored, account-deleted, category-saved, category-created, category-archived, category-restored, category-deleted, category-merged, merge-undone, categories-added, check-found, database-changed, version-saved, mirror-set, mirror-removed, backed-up, version-restored, profile-saved, profile-applied, rule-added, rules-saved, profile-deleted, import-rolled-back, budget-saved, budget-removed, goal-saved, goal-deleted, item-saved, item-deleted, ticked-off, unsettled, hint-dismissed, hint-restored, app-menu-added, app-menu-removed, value-saved, value-removed, rate-saved, rate-removed, rates-updated, rates-failed, recategorised, recategorise-undone, no-program, failed }
 
 export struct Toast {
     kind: ToastKind,
@@ -51,9 +52,8 @@ export struct Notice {
 
 export global Main {
     in-out property <Page> page: overview;
-    // The sidebar: 0 follows the width, 1 open, 2 collapsed.
-    in property <int> sidebar;
-    in-out property <bool> drawer;
+    // The last page outside the settings, where leaving them goes.
+    in-out property <Page> came-from: overview;
     in property <[Notice]> notices;
     // Contract deadlines among them, counted beside their page.
     in property <int> deadlines;
@@ -63,14 +63,24 @@ export global Main {
     // Counted up when the window has to take the keyboard back.
     in-out property <int> keys-wanted;
 
-    callback pick-sidebar(int);
     callback dismiss(int);
     callback undo();
     callback redo();
 
+    // The tab a page is a view of: Home, Month, Transactions, Plan, Wealth, Settings.
+    public pure function tab(page: Page) -> int {
+        return page == Page.overview ? 0
+            : page == Page.month || page == Page.timeline || page == Page.calendar ? 1
+            : page == Page.transactions || (page == Page.imports && Importer.tab != 1) ? 2
+            : page == Page.budgets || page == Page.goals || page == Page.contracts ? 3
+            : page == Page.accounts || page == Page.reports ? 4
+            : 5;
+    }
+
     public function go(page: Page) {
+        // The links from the import into its profiles set it themselves: those count as settings.
+        if page != Page.settings && page != Page.categories && page != Page.imports { self.came-from = page; }
         self.page = page;
-        self.drawer = false;
         Hovering.text = "";
         Accounts.dialog = AccountDialog.none;
         Categories.dialog = CategoryDialog.none;
@@ -78,9 +88,8 @@ export global Main {
         Budgets.cancel();
         Goals.dialog = GoalDialog.none;
         Contracts.dialog = ContractDialog.none;
-        Overview.configuring = -1;
         if page == Page.transactions { Transactions.shown(); }
-        if page == Page.accounts || page == Page.assets { Accounts.shown(); }
+        if page == Page.accounts { Accounts.shown(); }
         if page == Page.categories { Categories.shown(); }
         if page == Page.settings { Settings.show(Settings.section); }
         if page == Page.imports { Importer.shown(); }
@@ -89,11 +98,9 @@ export global Main {
         if page == Page.contracts { Contracts.shown(); }
         Agenda.day-open = false;
         if page == Page.calendar { Agenda.shown(); }
+        if page == Page.month || page == Page.timeline { MonthView.shown(); }
         Reports.asked = PlainExport.none;
         if page == Page.reports { Reports.shown(); }
-        if page == Page.overview {
-            Overview.customizing = false;
-            Overview.shown();
-        }
+        if page == Page.overview { Home.shown(); }
     }
 }

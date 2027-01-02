@@ -1,12 +1,11 @@
-import { Theme, Icons, Caption, Button, ButtonKind, FormDialog, Dates, Field, FileRow, DateField, Segmented, AmountField, Switch, Chip, Labelled, LabelledMenu, ConfirmDialog, KeyReturn } from "../../design/index.slint";
+import { Theme, Icons, Body, Caption, SelectMenu, Button, FormDialog, Dates, Field, FileRow, DateField, Segmented, AmountField, LinkButton, Chip, Labelled, LabelledMenu, ConfirmDialog, KeyReturn } from "../../design/index.slint";
 import { Editor, SplitHint, AmountHint } from "state.slint";
 
 component Day inherits Labelled {
-    in property <bool> short;
     label: @tr("Date");
     DateField {
         label: @tr("Date");
-        text: root.short ? Dates.short(Editor.date-key) : Dates.long(Editor.date.day, Editor.date.month, Editor.date.year);
+        text: Dates.long(Editor.date.day, Editor.date.month, Editor.date.year);
         month: Editor.month;
         today: Editor.today;
         selected: Editor.date-key;
@@ -17,6 +16,9 @@ component Day inherits Labelled {
 }
 
 export component EditorDialog inherits FormDialog {
+    panel: true;
+    // It asks itself, also about attached files.
+    guard: false;
     property <int> round: Editor.round;
     changed round => { amount.take-focus(); }
     title: Editor.editing ? @tr("Edit transaction") : Editor.recording ? @tr("Record payment") : @tr("New transaction");
@@ -36,13 +38,12 @@ export component EditorDialog inherits FormDialog {
         picked(index) => { Editor.pick-kind(index); }
         clicked => { KeyReturn.wanted += 1; }
     }
-    VerticalLayout {
-        spacing: Theme.space-xs;
+    Labelled {
+        label: @tr("Amount");
         amount := AmountField {
             label: @tr("Amount");
             text <=> Editor.amount;
             currency: Editor.currency;
-            sign: Editor.entry-kind == 2 ? 0 : Editor.entry-kind == 1 ? 1 : 2;
             edited => { Editor.typed(); }
             accepted => { root.submit(); }
             autofocus: true;
@@ -50,64 +51,29 @@ export component EditorDialog inherits FormDialog {
         if Editor.amount-hint != AmountHint.none: Caption {
             text: Editor.amount-hint == AmountHint.reads ? @tr("Reads as {}", Editor.amount-read) : @tr("Enter an amount such as {}", Editor.amount-read);
             color: Editor.amount-hint == AmountHint.reads ? Theme.mut : Theme.neg;
-            horizontal-alignment: right;
             wrap: word-wrap;
         }
     }
-    HorizontalLayout {
-        spacing: Theme.space-s;
-        LabelledMenu {
-            label: Editor.entry-kind == 2 ? @tr("From account") : @tr("Account");
-            items: Editor.accounts;
-            leads: Editor.account-leads;
-            current: Editor.account;
-            picked(index) => { Editor.pick-account(index); }
-        }
-        if Editor.entry-kind == 2: LabelledMenu {
-            label: @tr("To account");
-            items: Editor.to-accounts;
-            leads: Editor.to-account-leads;
-            current: Editor.to-account;
-            picked(index) => { Editor.pick-to(index); }
-        }
-        if Editor.entry-kind != 2: Day { short: root.slim; }
+    if Editor.entry-kind != 2: Field {
+        label: Editor.entry-kind == 1 ? @tr("Employer, client") : @tr("Shop, company");
+        text <=> Editor.payee;
+        edited => { Editor.typed(); }
+        accepted => { root.submit(); }
     }
-    // A transfer's day gets half a row of its own, so the two accounts keep their room.
-    if Editor.entry-kind == 2: HorizontalLayout {
-        spacing: Theme.space-s;
-        Day { short: root.slim; }
-        Rectangle { preferred-width: 0; horizontal-stretch: 1; }
-    }
-    if Editor.entry-kind != 2: HorizontalLayout {
-        spacing: Theme.space-s;
-        if !Editor.split: LabelledMenu {
-            label: @tr("Category");
-            fixed: [@tr("No category")];
-            items: Editor.categories;
-            leads: Editor.category-leads;
-            current: Editor.category;
-            picked(index) => { Editor.pick-category(index); }
-        }
-        Field {
-            preferred-width: 0;
-            label: Editor.entry-kind == 1 ? @tr("Payer") : @tr("Payee");
-            placeholder: Editor.entry-kind == 1 ? @tr("Employer, client") : @tr("Shop, company");
-            text <=> Editor.payee;
-            edited => { Editor.typed(); }
-            accepted => { root.submit(); }
-        }
-    }
-    if Editor.entry-kind != 2: Switch {
-        text: @tr("switch" => "Split into categories");
-        checked: Editor.split;
-        toggled => { Editor.toggle-split(); }
-        clicked => { KeyReturn.wanted += 1; }
+    if Editor.entry-kind != 2 && !Editor.split: LabelledMenu {
+        label: @tr("Category");
+        fixed: [@tr("No category")];
+        items: Editor.categories;
+        leads: Editor.category-leads;
+        current: Editor.category;
+        picked(index) => { Editor.pick-category(index); }
     }
     if Editor.split && Editor.entry-kind != 2: VerticalLayout {
         spacing: Theme.space-s;
+        Body { text: @tr("Parts"); font-weight: Theme.medium; }
         for part[index] in Editor.parts: HorizontalLayout {
             spacing: Theme.space-s;
-            LabelledMenu {
+            SelectMenu {
                 label: @tr("Category of part {}", index + 1);
                 fixed: [@tr("No category")];
                 items: Editor.categories;
@@ -116,17 +82,16 @@ export component EditorDialog inherits FormDialog {
                 picked(category) => { Editor.part-category(index, category); KeyReturn.wanted += 1; }
             }
             Field {
-                preferred-width: 0;
+                horizontal-stretch: 0;
+                width: Theme.amount-column;
+                bare: true;
                 label: @tr("Amount of part {}", index + 1);
                 placeholder: "0";
                 text: part.amount;
                 edited(text) => { Editor.part-typed(index, text); }
                 accepted => { root.submit(); }
             }
-            VerticalLayout {
-                alignment: end;
-                Button { icon: Icons.x; label: @tr("Remove part {}", index + 1); kind: ghost; enabled: Editor.parts.length > 2; clicked => { Editor.remove-part(index); KeyReturn.wanted += 1; } }
-            }
+            Button { icon: Icons.x; label: @tr("Remove part {}", index + 1); kind: ghost; enabled: Editor.parts.length > 2; clicked => { Editor.remove-part(index); KeyReturn.wanted += 1; } }
         }
         HorizontalLayout {
             spacing: Theme.space-s;
@@ -141,14 +106,21 @@ export component EditorDialog inherits FormDialog {
             }
         }
     }
-    Field {
-        label: @tr("Description");
-        placeholder: @tr("Optional");
-        text <=> Editor.description;
-        edited => { Editor.typed(); }
-        accepted => { root.submit(); }
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-m;
+        if Editor.entry-kind != 2: LinkButton {
+            text: Editor.split ? @tr("Do not split") : @tr("Split into parts");
+            clicked => { Editor.toggle-split(); KeyReturn.wanted += 1; }
+        }
+        LinkButton { text: @tr("Attach a file"); clicked => { Editor.add-files(); } }
     }
-    Labelled {
+    if Editor.bad-file: Caption {
+        text: @tr("Only PDF, PNG and JPEG files up to 50 MB can be attached.");
+        color: Theme.neg;
+        wrap: word-wrap;
+    }
+    if Editor.kept.length + Editor.files.length > 0: Labelled {
         label: @tr("Attachments");
         for file[index] in Editor.kept: FileRow {
             icon: file.image ? Icons.image : Icons.doc;
@@ -172,16 +144,38 @@ export component EditorDialog inherits FormDialog {
                 Button { icon: Icons.x; label: @tr("Remove {}", file.name); kind: ghost; clicked => { Editor.remove-file(index); KeyReturn.wanted += 1; } }
             }
         }
-        HorizontalLayout {
-            alignment: start;
-            spacing: Theme.space-s;
-            Button { icon: Icons.clip; text: @tr("Add files"); kind: secondary; clicked => { Editor.add-files(); } }
+    }
+    LabelledMenu {
+        label: Editor.entry-kind == 2 ? @tr("From account") : @tr("Account");
+        items: Editor.accounts;
+        leads: Editor.account-leads;
+        current: Editor.account;
+        picked(index) => { Editor.pick-account(index); }
+    }
+    if Editor.entry-kind == 2: LabelledMenu {
+        label: @tr("To account");
+        items: Editor.to-accounts;
+        leads: Editor.to-account-leads;
+        current: Editor.to-account;
+        picked(index) => { Editor.pick-to(index); }
+    }
+    if Editor.entry-kind == 2 && Editor.received-currency != "": Labelled {
+        label: @tr("Amount received");
+        AmountField {
+            label: @tr("Amount received");
+            text <=> Editor.received;
+            currency: Editor.received-currency;
+            edited => { Editor.typed(); }
+            accepted => { root.submit(); }
         }
-        if Editor.bad-file: Caption {
-            text: @tr("Only PDF, PNG and JPEG files up to 50 MB can be attached.");
-            color: Theme.neg;
-            wrap: word-wrap;
-        }
+        if Editor.received-read != "": Caption { text: @tr("Reads as {}", Editor.received-read); wrap: word-wrap; }
+    }
+    Day { }
+    Field {
+        label: @tr("Description (optional)");
+        text <=> Editor.description;
+        edited => { Editor.typed(); }
+        accepted => { root.submit(); }
     }
 }
 

@@ -1,9 +1,10 @@
 import { Words } from "../shared/words.slint";
-import { Theme, Icons, Caption, Body, FormDialog, ConfirmDialog, Field, SelectMenu, Labelled, ChoiceTiles, RowList, ListRow, DateField, Dialog, Title, Button, ButtonKind, Totals, TrendChart, Eyebrow } from "../../design/index.slint";
+import { Theme, Icons, Caption, Body, FormDialog, ConfirmDialog, Field, SelectMenu, Labelled, ChoiceTiles, RowList, ListRow, DateField, Dialog, Title, Button, Totals, TrendChart, Eyebrow } from "../../design/index.slint";
 import { Accounts, AccountDialog } from "state.slint";
 
 /// A new or edited account, investment, asset or loan.
 export component AccountForm inherits FormDialog {
+    panel: true;
     property <bool> valued: Accounts.kind == 4 || Accounts.kind == 5;
     property <bool> numbered: !root.valued && Accounts.kind != 3;
     title: Accounts.editing ? @tr("Edit {}", Accounts.target) : root.valued ? @tr("Add asset") : @tr("Add account");
@@ -94,7 +95,7 @@ export component AccountForm inherits FormDialog {
         }
     }
     if Accounts.kind == 5: Field {
-        label: @tr("Change in value per year, optional");
+        label: @tr("Change in value per year (optional)");
         placeholder: "0 %";
         text <=> Accounts.change;
         edited => { Accounts.typed(); }
@@ -132,6 +133,9 @@ export component AccountQuestion inherits ConfirmDialog {
     danger: root.deleting;
     dismissed => { Accounts.cancel(); }
     confirmed => { Accounts.confirm(); }
+    property <bool> archivable: root.deleting && !Accounts.doomed-archived;
+    other-text: root.archivable ? @tr("Archive instead") : "";
+    other => { Accounts.archive-instead(); }
     property <string> rest: " " + @tr("Its regular payments, contracts and savings goals are deleted with it.") + " " + @tr("This cannot be undone.");
     text: !root.deleting ? @tr("The account keeps its transactions and balance but can’t be used for new ones. You can restore it any time.")
         : Accounts.doomed == 0 ? @tr("The account has no transactions.") + root.rest
@@ -142,6 +146,7 @@ export component AccountQuestion inherits ConfirmDialog {
         autofocus: true;
         accepted => { if root.ready { Accounts.confirm(); } }
     }
+    if root.archivable: Caption { text: @tr("To keep the history, archive the account instead."); min-width: 0; wrap: word-wrap; }
 }
 
 /// What an investment or asset was worth over time, and where a value is entered.
@@ -167,7 +172,7 @@ export component ValuesDialog inherits Dialog {
         if Accounts.movable: Button { text: @tr("Pay in"); kind: secondary; clicked => { Accounts.move-money(false); } }
         if Accounts.movable: Button { text: @tr("Take out"); kind: secondary; clicked => { Accounts.move-money(true); } }
     }
-    if Accounts.lacking != "": Caption { text: @tr("To pay in or take out, add a checking, savings or cash account in {}.", Accounts.lacking); wrap: word-wrap; min-width: 0; }
+    if Accounts.lacking: Caption { text: @tr("To pay in or take out, add a checking, savings or cash account."); wrap: word-wrap; min-width: 0; }
     if Accounts.charted: TrendChart { plot: Accounts.value-plot; name: @tr("Value over time"); }
     if Accounts.entering || Accounts.changing: HorizontalLayout {
         spacing: Theme.space-m;
@@ -234,12 +239,9 @@ export component ValuesDialog inherits Dialog {
 
 /// A new value of an investment or asset, at the button that asked for it.
 export component ValueUpdate inherits FormDialog {
+    panel: true;
     title: Accounts.target;
     hint: @tr("What is it worth today?");
-    across: Theme.popover;
-    anchored: true;
-    anchor-x: Accounts.anchor-x;
-    anchor-y: Accounts.anchor-y;
     save-text: @tr("Save value");
     save-enabled: Accounts.valid;
     dismissed => { Accounts.cancel(); }

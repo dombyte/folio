@@ -28,6 +28,10 @@ export global Editor {
     // Counted up when the form starts over.
     in property <int> round;
     in-out property <string> amount;
+    // What arrives, asked only where a transfer changes the currency; `received-currency` is empty otherwise.
+    in-out property <string> received;
+    in property <string> received-currency;
+    in property <string> received-read;
     // `amount-read` is the amount as understood, or an example of one.
     in property <AmountHint> amount-hint;
     in property <string> amount-read;
@@ -67,6 +71,8 @@ export global Editor {
 
     callback new-transaction();
     callback edit();
+    // The picked transaction once more, dated today.
+    callback duplicate();
     callback cancel();
     callback discard();
     // A text changed.

@@ -10,6 +10,7 @@ use super::chart::model;
 use super::export::Wanted;
 use super::german;
 use super::with_picked;
+use folio_core::Currency;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
@@ -47,7 +48,7 @@ fn answer_menu(shared: &Shared, app: &App, add: bool) {
     ui.set_menu_error("".into());
     {
         let mut state = lock(shared);
-        state.prefs.menu_asked = true;
+        state.prefs.app_menu = if add { 1 } else { 2 };
         save_prefs(&state);
     }
     let Some((running, data)) = desktop::appimage().zip(desktop::data_dir()).filter(|_| add) else { return };
@@ -73,6 +74,11 @@ fn change_menu(shared: &Shared, app: &App, add: bool) {
         return;
     }
     ui.set_saving(true);
+    {
+        let mut state = lock(shared);
+        state.prefs.app_menu = if add { 1 } else { 2 };
+        save_prefs(&state);
+    }
     // Copying the AppImage takes a while, so it runs as a job.
     let job = move |_: &mut wf::Workspace| Ok(if add { desktop::install(&running, &data) } else { desktop::uninstall(&data) });
     detail::run(shared, app, job, move |_, app, outcome| {
@@ -94,6 +100,18 @@ fn date_styles() -> ModelRc<SharedString> {
     model(all)
 }
 
+/// The sample the appearance settings show, in the language and date style in use.
+pub(super) fn publish_preview(app: &App) {
+    let ui = app.global::<Settings>();
+    let (german, today) = (german(app), dates::today());
+    let money = |cents| format::money(cents, Currency::EUR, german).into();
+    ui.set_preview_total(format::balance(118_706, Currency::EUR, german).into());
+    ui.set_preview_spent(money(-4_280));
+    ui.set_preview_earned(money(342_000));
+    let earlier = today.saturating_sub(time::Duration::days(10));
+    ui.set_preview_days(model([today, earlier].map(|day| SharedString::from(format::date(day))).to_vec()));
+}
+
 /// Where the stored fonts stand in the lists: one that is not installed shows as what is used instead.
 fn publish_fonts(app: &App, prefs: &Prefs) {
     let ui = app.global::<Settings>();
@@ -105,6 +123,7 @@ fn publish_fonts(app: &App, prefs: &Prefs) {
     ui.set_font(font);
     ui.set_pdf_font(at(&prefs.pdf_font).map_or(own, |i| i + 2));
     ui.set_text_size(i32::from(prefs.text_size) + 1);
+    ui.set_start_page(prefs.start_page.into());
 }
 
 /// Reading the system's fonts takes a moment, so they arrive after the start.
@@ -408,15 +427,13 @@ fn export_zip(shared: &Shared, app: &App, word: &str, headers: Vec<SharedString>
     });
 }
 
-fn show_parts(app: &App, importing: bool, present: [bool; 4]) {
+fn show_parts(app: &App, importing: bool, present: [bool; 3]) {
     open_dialog(app, SettingsDialog::Profile);
     let ui = app.global::<Settings>();
     ui.set_importing(importing);
     ui.set_has_categories(present[0]);
     ui.set_has_banks(present[1]);
     ui.set_has_settings(present[2]);
-    ui.set_has_overview(present[3]);
-    ui.set_with_overview(true);
     ui.set_with_categories(true);
     ui.set_with_banks(true);
     ui.set_with_settings(true);
@@ -435,11 +452,7 @@ pub(super) fn import_from(shared: &Shared, app: &App, file: PathBuf) {
         move |_| wf::read_app_profile(&file),
         |shared, app, outcome| match outcome {
             Ok(profile) => {
-                show_parts(
-                    app,
-                    true,
-                    [profile.categories.is_some(), profile.bank_profiles.is_some(), profile.settings.is_some(), profile.overview.is_some()],
-                );
+                show_parts(app, true, [profile.categories.is_some(), profile.bank_profiles.is_some(), profile.settings.is_some()]);
                 lock(shared).settings.profile = Some(profile);
             }
             Err(e) => detail::failed(app, &e),
@@ -452,7 +465,6 @@ fn apply_profile(shared: &Shared, app: &App, suggested: String) {
     let parts = wf::Parts {
         categories: ui.get_has_categories() && ui.get_with_categories(),
         bank_profiles: ui.get_has_banks() && ui.get_with_banks(),
-        overview: ui.get_has_overview() && ui.get_with_overview(),
     };
     let settings = ui.get_has_settings() && ui.get_with_settings();
     if ui.get_importing() {
@@ -592,12 +604,13 @@ pub fn wire(shared: &Shared, app: &App) {
         ui.set_date_style(i32::from(state.prefs.date_style.min(format::DATE_STYLES - 1)));
     }
     ui.set_date_styles(date_styles());
+    publish_preview(app);
     publish_fonts(app, &lock(shared).prefs);
     list_fonts(shared, app);
     ui.set_mac(cfg!(target_os = "macos"));
     publish_menu(app);
     let found = desktop::appimage().zip(desktop::data_dir());
-    ui.set_menu_asking(found.is_some_and(|(_, data)| !desktop::is_installed(&data)) && !lock(shared).prefs.menu_asked);
+    ui.set_menu_asking(found.is_some_and(|(_, data)| !desktop::is_installed(&data)) && lock(shared).prefs.app_menu == 0);
     ui.set_components(number(licenses::components().len()));
     ui.set_licenses(model(license_rows()));
     callbacks!($ ui, shared, app);
@@ -616,12 +629,18 @@ pub fn wire(shared: &Shared, app: &App) {
             restyle(s, &app, |p| p.text_size = size - 1);
         }
     });
+    on!(on_pick_start_page, |s, app, index| {
+        if let Ok(page @ 0..=4) = u8::try_from(index) {
+            restyle(s, &app, |p| p.start_page = page);
+        }
+    });
     on!(on_pick_date_style, |s, app, index| {
         let Ok(style) = u8::try_from(index) else { return };
         format::set_date_style(style);
         app.global::<folio_ui::Dates>().set_style(style.into());
         let ui = app.global::<Settings>();
         ui.set_date_style(index);
+        publish_preview(&app);
         let mut state = lock(s);
         state.prefs.date_style = style;
         save_prefs(&state);
@@ -668,7 +687,7 @@ pub fn wire(shared: &Shared, app: &App) {
     on!(on_remove_from_menu, |s, app| change_menu(s, &app, false));
     on!(on_ask_zip, |_s, app| open_dialog(&app, SettingsDialog::ExportZip));
     on!(on_export_zip, |s, app, word, headers, kinds| export_zip(s, &app, &word, headers.iter().collect(), kinds.iter().collect()));
-    on!(on_ask_profile, |_s, app| show_parts(&app, false, [true; 4]));
+    on!(on_ask_profile, |_s, app| show_parts(&app, false, [true; 3]));
     on!(on_read_profile, |s, app| read_profile(s, &app));
     on!(on_apply_profile, |s, app, name| apply_profile(s, &app, name.into()));
     on!(on_show_licenses, |_s, app| open_dialog(&app, SettingsDialog::Licenses));

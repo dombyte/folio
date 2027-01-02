@@ -10,65 +10,75 @@ use time::{Date, Month};
 
 pub(super) use folio_workflow::today;
 
-/// The periods every page offers, in the order of the menu.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// The periods every page offers. Months, quarters and years count from today's: 0 is the running one,
+/// -1 the one before, so the arrows can step through them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Period {
-    ThisMonth,
-    LastMonth,
-    ThisQuarter,
+    Month(i32),
+    Quarter(i32),
     Last3Months,
-    #[default]
-    ThisYear,
-    LastYear,
+    Year(i32),
     Last2Years,
     Last5Years,
-    /// A range picked by hand, both days included; not on the overview.
+    /// A range picked by hand, both days included.
     Custom(Date, Date),
 }
 
-impl Period {
-    pub(super) const ALL: [Self; 8] = [
-        Self::ThisMonth,
-        Self::LastMonth,
-        Self::ThisQuarter,
-        Self::Last3Months,
-        Self::ThisYear,
-        Self::LastYear,
-        Self::Last2Years,
-        Self::Last5Years,
-    ];
+impl Default for Period {
+    fn default() -> Self {
+        Self::ThisMonth
+    }
+}
 
-    /// Its place in the menu; a picked range follows the named periods.
+/// How far the arrows reach: further out, months leave the calendar.
+const REACH: i32 = 600;
+
+#[allow(non_upper_case_globals)]
+impl Period {
+    pub const ThisMonth: Self = Self::Month(0);
+    pub const ThisQuarter: Self = Self::Quarter(0);
+    pub const ThisYear: Self = Self::Year(0);
+
+    /// The named ones, in the order of the menu.
+    pub(super) const ALL: [Self; 6] =
+        [Self::ThisMonth, Self::ThisQuarter, Self::Last3Months, Self::ThisYear, Self::Last2Years, Self::Last5Years];
+
+    /// Its place in the menu; a picked range follows the named periods, and one the arrows reached has none.
     pub(super) fn index(self) -> i32 {
-        let named = Self::ALL.iter().position(|p| *p == self).unwrap_or(Self::ALL.len());
-        i32::try_from(named).unwrap_or_default()
+        let named = Self::ALL.iter().position(|p| *p == self);
+        let custom = matches!(self, Self::Custom(..)).then_some(Self::ALL.len());
+        named.or(custom).and_then(|i| i32::try_from(i).ok()).unwrap_or(-1)
     }
 
-    /// How preferences and overview cards keep a named period; 0 is none.
-    pub(super) fn code(self) -> u8 {
+    /// The one `by` further on; a rolling or picked range stays.
+    pub(super) fn step(self, by: i32) -> Self {
+        let moved = |n: i32| n.saturating_add(by).clamp(-REACH, REACH);
         match self {
-            Self::ThisMonth => 1,
-            Self::ThisQuarter => 2,
-            Self::ThisYear => 3,
-            Self::Last2Years => 6,
-            Self::LastMonth => 7,
-            Self::Last3Months => 8,
-            Self::LastYear => 9,
-            Self::Last5Years => 10,
-            Self::Custom(..) => 0,
+            Self::Month(n) => Self::Month(moved(n)),
+            Self::Quarter(n) => Self::Quarter(moved(n)),
+            Self::Year(n) => Self::Year(moved(n)),
+            other => other,
         }
     }
 
-    pub(super) fn from_code(code: u8) -> Option<Self> {
-        Self::ALL.into_iter().find(|p| p.code() == code)
+    /// What the arrows step (1 month, 2 quarter, 3 year, 0 nothing) and where it begins.
+    pub(super) fn at(self, today: Date) -> folio_ui::PeriodAt {
+        let unit = match self {
+            Self::Month(_) => 1,
+            Self::Quarter(_) => 2,
+            Self::Year(_) => 3,
+            _ => 0,
+        };
+        let from = self.bounds(today).0.filter(|_| unit != 0);
+        folio_ui::PeriodAt { unit, month: from.map_or(0, |d| u8::from(d.month()).into()), year: from.map_or(0, Date::year) }
     }
 
     /// Its length in months; a picked range has none.
     pub(super) fn months(self) -> i32 {
         match self {
-            Self::ThisMonth | Self::LastMonth => 1,
-            Self::ThisQuarter | Self::Last3Months => 3,
-            Self::ThisYear | Self::LastYear => 12,
+            Self::Month(_) => 1,
+            Self::Quarter(_) | Self::Last3Months => 3,
+            Self::Year(_) => 12,
             Self::Last2Years => 24,
             Self::Last5Years => 60,
             Self::Custom(..) => 0,
@@ -79,20 +89,20 @@ impl Period {
     pub(super) fn bounds(self, today: Date) -> (Option<Date>, Option<Date>) {
         let first = |d: Date| d.replace_day(1).unwrap_or(d);
         let previous = |d: Date| first(first(d).previous_day().unwrap_or(d));
-        let new_year = today.replace_ordinal(1).ok();
+        // The running one is open at its end: what is dated ahead belongs to it.
+        let stepped = |start: Option<Date>, n: i32| {
+            let start = start.and_then(|d| month_from(d, n * self.months()));
+            let next = start.and_then(|d| month_from(d, self.months()));
+            (start, next.filter(|_| n != 0).and_then(Date::previous_day))
+        };
         match self {
-            Self::ThisMonth => (Some(first(today)), None),
-            Self::LastMonth => (Some(previous(today)), first(today).previous_day()),
-            Self::ThisQuarter => {
+            Self::Month(n) => stepped(Some(first(today)), n),
+            Self::Quarter(n) => {
                 let month = Month::try_from((u8::from(today.month()) - 1) / 3 * 3 + 1).ok();
-                (month.and_then(|m| first(today).replace_month(m).ok()), None)
+                stepped(month.and_then(|m| first(today).replace_month(m).ok()), n)
             }
+            Self::Year(n) => stepped(today.replace_ordinal(1).ok(), n),
             Self::Last3Months => (Some(previous(previous(today))), None),
-            Self::ThisYear => (new_year, None),
-            Self::LastYear => {
-                let end = new_year.and_then(Date::previous_day);
-                (end.and_then(|d| d.replace_ordinal(1).ok()), end)
-            }
             Self::Last2Years | Self::Last5Years => (month_from(today, 1 - self.months()), None),
             Self::Custom(from, to) => (Some(from), Some(to)),
         }
@@ -226,24 +236,26 @@ mod tests {
         let today = date!(2026 - 01 - 15);
         let from = |p: Period| p.bounds(today);
         assert_eq!(from(Period::ThisMonth), (Some(date!(2026 - 01 - 01)), None));
-        assert_eq!(from(Period::LastMonth), (Some(date!(2025 - 12 - 01)), Some(date!(2025 - 12 - 31))));
+        assert_eq!(from(Period::Month(-1)), (Some(date!(2025 - 12 - 01)), Some(date!(2025 - 12 - 31))));
         assert_eq!(from(Period::ThisQuarter), (Some(date!(2026 - 01 - 01)), None));
         assert_eq!(Period::ThisQuarter.bounds(date!(2026 - 12 - 31)), (Some(date!(2026 - 10 - 01)), None));
         assert_eq!(from(Period::Last3Months), (Some(date!(2025 - 11 - 01)), None));
         assert_eq!(from(Period::ThisYear), (Some(date!(2026 - 01 - 01)), None));
-        assert_eq!(from(Period::LastYear), (Some(date!(2025 - 01 - 01)), Some(date!(2025 - 12 - 31))));
-        assert_eq!(Period::ALL.map(Period::index), [0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(from(Period::Year(-1)), (Some(date!(2025 - 01 - 01)), Some(date!(2025 - 12 - 31))));
+        assert_eq!(Period::ALL.map(Period::index), [0, 1, 2, 3, 4, 5]);
         assert_eq!(from(Period::Last2Years), (Some(date!(2024 - 02 - 01)), None));
         assert_eq!(from(Period::Last5Years), (Some(date!(2021 - 02 - 01)), None));
-        // Codes kept in preferences and cards stay; unused ones read as none.
-        assert_eq!(
-            [1, 2, 3, 6].map(Period::from_code),
-            [Period::ThisMonth, Period::ThisQuarter, Period::ThisYear, Period::Last2Years].map(Some)
-        );
-        assert_eq!([0, 4, 5].map(Period::from_code), [None; 3]);
-        assert!(Period::ALL.iter().all(|p| Period::from_code(p.code()) == Some(*p)));
+        // The arrows step over the turn of the year, and a past one is closed.
+        assert_eq!(Period::ThisMonth.step(-1), Period::Month(-1));
+        assert_eq!(from(Period::ThisMonth.step(-2)), (Some(date!(2025 - 11 - 01)), Some(date!(2025 - 11 - 30))));
+        assert_eq!(from(Period::ThisQuarter.step(-1)), (Some(date!(2025 - 10 - 01)), Some(date!(2025 - 12 - 31))));
+        assert_eq!(from(Period::ThisYear.step(1)), (Some(date!(2027 - 01 - 01)), Some(date!(2027 - 12 - 31))));
+        assert_eq!(Period::Month(-5).index(), -1);
+        assert_eq!(Period::Last3Months.step(-1), Period::Last3Months);
+        let far = Period::Year(0).step(i32::MIN);
+        assert!(from(far).0.is_some() && from(far).1.is_some(), "never open both ways");
         let custom = Period::Custom(date!(2025 - 12 - 24), date!(2026 - 01 - 02));
-        assert_eq!(custom.index(), 8);
+        assert_eq!(custom.index(), 6);
         assert_eq!(custom.bounds(today), (Some(date!(2025 - 12 - 24)), Some(date!(2026 - 01 - 02))));
     }
 

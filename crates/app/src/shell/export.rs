@@ -49,7 +49,7 @@ fn print(shared: &Shared, app: &App, texts: Vec<SharedString>) {
         move |workspace| {
             let text = |i| word(&texts, i).to_owned();
             let rows = wf::transaction_lines(workspace, &filter)?;
-            let [income, expense] = transactions::sums(&wf::transaction_days(workspace, &filter)?, german);
+            let [income, expense] = transactions::sums(workspace, &filter, german)?;
             let words = files::ListWords {
                 title: text(0),
                 summary: format!("{} {}", text(1), format::date(dates::today())),

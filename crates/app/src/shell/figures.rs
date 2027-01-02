@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: 2026 dombyte
 // SPDX-License-Identifier: Apache-2.0
 
-//! Money figures from the sums the database returns, shared by the overview and the reports.
+//! Money figures from the sums the database returns, shared by Home, the month and the reports.
 
 use std::collections::HashMap;
 
 use crate::format;
 use folio_core::{Account, Category, Currency, GoalSource, SavingsGoal};
 use folio_workflow as wf;
+use slint::SharedString;
 use time::Date;
 use uuid::Uuid;
 
@@ -36,9 +37,22 @@ pub(super) fn currencies(accounts: &[(Account, i64)]) -> Vec<Currency> {
     found.into_iter().map(|(c, _)| c).collect()
 }
 
-/// The currency that figures over several accounts count in: the one most accounts have.
-pub(super) fn main_currency(accounts: &[(Account, i64)]) -> Currency {
-    currencies(accounts).first().copied().unwrap_or(Currency::EUR)
+/// Whether a sum over these accounts is in `main` only by converting.
+pub(super) fn converted(accounts: &[(Account, i64)], main: Currency) -> bool {
+    accounts.iter().any(|(a, _)| a.currency != main)
+}
+
+/// A figure that was converted on the way says so.
+pub(super) fn marked(text: String, converted: bool) -> SharedString {
+    if converted && !text.is_empty() { format!("\u{2248} {text}").into() } else { text.into() }
+}
+
+/// The currencies of `found` that are not `main`, which had no rate to convert them by; empty with none.
+pub(super) fn left_out(found: impl IntoIterator<Item = Currency>, main: Currency) -> SharedString {
+    let mut codes: Vec<String> = found.into_iter().filter(|c| *c != main).map(|c| c.to_string()).collect();
+    codes.sort();
+    codes.dedup();
+    codes.join(", ").into()
 }
 
 /// What a goal holds so far and in which currency: what its account is worth, what went into its category (`sums`),
@@ -81,46 +95,6 @@ pub(super) fn change(now: i64, was: i64, german: bool) -> Option<(i64, String)> 
     Some((tenths, format!("{}{}", if tenths > 0 { "+" } else { "" }, format::percent(tenths, german))))
 }
 
-/// Accounts that hold `now` together, over `from` to `to`: what they hold at its end (today while it runs), what it
-/// changed by from the day before it, and the balance of each of those days.
-pub(super) fn standing(days: &[wf::DaySum], currency: Currency, now: i64, from: Date, to: Date, today: Date) -> (i64, i64, Vec<i64>) {
-    let mut series = balances(days, currency, now, from, to);
-    // While the period runs its last point is what is there, later-dated entries included, as of the net worth.
-    if to >= today
-        && let Some(last) = series.last_mut()
-    {
-        *last = now;
-    }
-    let change = series.last().zip(series.first()).map_or(0, |(last, first)| last.saturating_sub(*first));
-    // A period that is over shows what was there at its end.
-    let amount = if to < today { series.last().copied().unwrap_or(now) } else { now };
-    (amount, change, series)
-}
-
-/// The balance at the end of each day from the one before `from` to `today`: today's balance less
-/// what is dated after the day.
-pub(super) fn balances(days: &[wf::DaySum], currency: Currency, balance: i64, from: Date, today: Date) -> Vec<i64> {
-    let first = from.previous_day().unwrap_or(from);
-    // Newest first, as the days come.
-    let mut rest = days.iter().filter(|d| d.currency == currency).peekable();
-    let mut later = 0i64;
-    let mut points = Vec::new();
-    let mut day = today;
-    loop {
-        while let Some(d) = rest.next_if(|d| d.date > day) {
-            later = later.saturating_add(d.income_cents).saturating_add(d.expense_cents).saturating_add(d.transfer_cents);
-        }
-        points.push(balance.saturating_sub(later));
-        if day <= first {
-            break;
-        }
-        let Some(before) = day.previous_day() else { break };
-        day = before;
-    }
-    points.reverse();
-    points
-}
-
 /// `part` of `whole` as a fraction of one, for a position on screen.
 pub(super) fn fraction(part: i64, whole: i64) -> f32 {
     if whole <= 0 {
@@ -145,12 +119,6 @@ fn within(categories: &[Category], category: Uuid, id: Option<Uuid>) -> bool {
 
 pub(super) fn sum_within(sums: &[wf::CategorySum], categories: &[Category], category: Uuid, currency: Currency) -> i64 {
     sums.iter().filter(|s| s.currency == currency && within(categories, category, s.category)).fold(0, |sum, s| sum.saturating_add(s.cents))
-}
-
-/// What was spent per top category in `c`, largest first, as (kind, category, cents spent); beyond
-/// [`SHARES`] the tail is "Other". Kinds: 0 a category, 1 none, 2 the rest.
-pub(super) fn shares(sums: &[wf::CategorySum], categories: &[Category], c: Currency, limit: usize) -> Vec<(i32, Option<Uuid>, i64)> {
-    largest(all_shares(sums, categories, c), limit)
 }
 
 /// The largest of `rows` with the rest summed up as "the rest".
@@ -192,27 +160,12 @@ mod tests {
             (Account { archived, ..a }, 0)
         };
         let accounts = [account("CHF", true), account("CHF", true), account("EUR", false)];
-        assert_eq!(main_currency(&accounts), Currency::EUR);
+        assert_eq!(currencies(&accounts).first(), Some(&Currency::EUR));
         assert_eq!(currencies(&accounts).len(), 2, "still listed");
     }
 
     #[test]
-    fn a_running_period_ends_on_what_is_there() {
-        let today = date!(2026 - 06 - 10);
-        let tomorrow = wf::DaySum {
-            date: date!(2026 - 06 - 11),
-            currency: Currency::EUR,
-            count: 1,
-            income_cents: 0,
-            expense_cents: -200,
-            transfer_cents: 0,
-        };
-        let (amount, change, series) = standing(&[tomorrow], Currency::EUR, 800, date!(2026 - 06 - 09), today, today);
-        assert_eq!((amount, change, series.last()), (800, -200, Some(&800)));
-    }
-
-    #[test]
-    fn balances_walk_back_from_today() {
+    fn a_flow_counts_the_days_asked_for() {
         let day = |date, income_cents, expense_cents| wf::DaySum {
             date,
             currency: Currency::EUR,
@@ -221,10 +174,7 @@ mod tests {
             expense_cents,
             transfer_cents: 0,
         };
-        // Newest first; one is dated ahead.
         let days = [day(date!(2026 - 11 - 20), 0, -7), day(date!(2026 - 11 - 03), 500, 0), day(date!(2026 - 11 - 01), 0, -200)];
-        let points = balances(&days, Currency::EUR, 1_293, date!(2026 - 11 - 01), date!(2026 - 11 - 03));
-        assert_eq!(points, [1_000, 800, 800, 1_300]);
         assert_eq!(flow(&days, Currency::EUR, date!(2026 - 11 - 01), date!(2026 - 11 - 03)), (500, -200));
     }
 }

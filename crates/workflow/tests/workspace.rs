@@ -268,7 +268,7 @@ fn the_list_shows_the_newest_versions_filtered_and_adds_them_up() {
     create_transfer(&mut v, moved).unwrap();
     create_entry(&mut v, EntryDraft { kind: EntryKind::Income, ..on(4, 100_000, "Gehalt", None) }).unwrap();
 
-    // The overview's figures by category add up to the list's: parts one by one, an edit once, a
+    // The figures by category add up to the list's: parts one by one, an edit once, a
     // reversal netted, no transfers; each currency on its own.
     let usd = Currency::try_from("USD".to_owned()).unwrap();
     let abroad = create_account(&mut v, "Abroad", AccountKind::Checking, usd, 0, None).unwrap();
@@ -480,28 +480,14 @@ fn sums_count_only_the_picked_accounts_and_categories() {
     };
     let any = ListFilter::default;
     assert_eq!(sums(any()), ((4, -4_700, 0), [Some(-3_000), Some(-200), Some(-1_000), Some(-500)]));
-    // A transfer to an account not counted leaves the counted ones, and is no expense.
-    assert_eq!(sums(ListFilter { accounts: vec![giro], ..any() }).0, (3, -4_700, -20_000));
-    assert_eq!(sums(ListFilter { accounts: vec![spar], ..any() }), ((1, 0, 20_000), [None; 4]));
-    // Leaving a category out takes its sub-categories and only its parts of a split.
-    let without = sums(ListFilter { without: vec![food], ..any() });
-    assert_eq!(without, ((3, -1_500, 0), [None, None, Some(-1_000), Some(-500)]));
-    assert_eq!(sums(ListFilter { only: vec![food], ..any() }), ((2, -3_200, 0), [Some(-3_000), Some(-200), None, None]));
+    // A transfer leaves the one account and arrives at the other, and is no expense on either.
+    assert_eq!(sums(ListFilter { account: Some(giro), ..any() }).0, (3, -4_700, -20_000));
+    assert_eq!(sums(ListFilter { account: Some(spar), ..any() }), ((1, 0, 20_000), [None; 4]));
+    // A category takes its sub-categories and only its parts of a split.
+    let mut only = |id| sums(ListFilter { category: CategoryFilter::Only(id), ..any() });
+    assert_eq!(only(food), ((2, -3_200, 0), [Some(-3_000), Some(-200), None, None]));
     // A category that is gone counts nothing.
-    assert_eq!(sums(ListFilter { only: vec![uuid::Uuid::now_v7()], ..any() }), ((0, 0, 0), [None; 4]));
-}
-
-#[test]
-fn each_workspace_keeps_its_own_overview_cards() {
-    let dir = tempfile::tempdir().unwrap();
-    let mut v = create_workspace(&dir.path().join("a")).unwrap();
-    let cards = vec![Card { card: 5, span: 6, hidden: true, ..Card::default() }];
-    set_overview_cards(&mut v, &cards).unwrap();
-    close_workspace(&mut v);
-    load_workspace(&mut v).unwrap();
-    assert_eq!(overview_cards(&v).unwrap(), cards);
-    let other = create_workspace(&dir.path().join("b")).unwrap();
-    assert!(overview_cards(&other).unwrap().is_empty(), "the standard arrangement");
+    assert_eq!(only(uuid::Uuid::now_v7()), ((0, 0, 0), [None; 4]));
 }
 
 #[test]

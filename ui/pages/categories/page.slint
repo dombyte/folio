@@ -1,5 +1,5 @@
-import { Theme, Icons, Body, Button, ButtonKind, Card, Spinner, Callout, Tone, MenuButton, RowList, ListRow, EmptyState, Disclosure, CategoryIcons, LoadFailed } from "../../design/index.slint";
-import { Categories, CategoriesState, CategoryGroup, SubCategory, ArchivedCategory } from "state.slint";
+import { Theme, Icons, Body, Button, Card, Spinner, MenuButton, RowList, ListRow, EmptyState, Disclosure, CategoryIcons, LoadFailed } from "../../design/index.slint";
+import { Categories, CategoriesState, CategoryGroup } from "state.slint";
 
 component Menu inherits VerticalLayout {
     in property <string> id;
@@ -9,17 +9,19 @@ component Menu inherits VerticalLayout {
     MenuButton {
         icon: Icons.more;
         label: @tr("More about {}", root.name);
-        fixed: root.top ? [@tr("Edit"), @tr("Add sub-category"), @tr("Merge into…"), @tr("Archive"), @tr("Delete")]
-            : [@tr("Edit"), @tr("Merge into…"), @tr("Archive"), @tr("Delete")];
+        fixed: root.top ? [@tr("Show transactions"), @tr("Edit"), @tr("Add sub-category"), @tr("Merge into…"), @tr("Archive"), @tr("Delete")]
+            : [@tr("Show transactions"), @tr("Edit"), @tr("Merge into…"), @tr("Archive"), @tr("Delete")];
         wide: true;
-        icons: root.top ? [Icons.edit, Icons.plus, Icons.merge, Icons.archive, Icons.trash]
-            : [Icons.edit, Icons.merge, Icons.archive, Icons.trash];
-        danger: root.top ? 4 : 3;
-        // What each entry does: 0 edit, 1 add sub-category, 2 merge, 3 archive, 4 delete. A sub-category has no 1.
-        property <[int]> acts: root.top ? [0, 1, 2, 3, 4] : [0, 2, 3, 4];
+        icons: root.top ? [Icons.entries, Icons.edit, Icons.plus, Icons.merge, Icons.archive, Icons.trash]
+            : [Icons.entries, Icons.edit, Icons.merge, Icons.archive, Icons.trash];
+        danger: root.top ? 5 : 4;
+        // What each entry does: 0 edit, 1 add sub-category, 2 merge, 3 archive, 4 delete, 5 show. A sub-category has no 1.
+        property <[int]> acts: root.top ? [5, 0, 1, 2, 3, 4] : [5, 0, 2, 3, 4];
         picked(index) => {
             let act = self.acts[index];
-            if act == 0 {
+            if act == 5 {
+                Categories.show-transactions(root.id);
+            } else if act == 0 {
                 Categories.edit(root.id);
             } else if act == 1 {
                 Categories.add-sub(root.id);
@@ -50,7 +52,7 @@ component Group inherits VerticalLayout {
         title: root.group.name;
         meta: @tr("{n} transaction" | "{n} transactions" % root.group.count)
             + (root.group.subs.length == 0 ? "" : " · " + @tr("{n} sub-category" | "{n} sub-categories" % root.group.subs.length));
-        clicked => { Categories.show-transactions(root.group.id); }
+        inert: true;
         Menu { id: root.group.id; name: root.group.name; top: true; }
     }
     if root.group.open && root.group.subs.length > 0: VerticalLayout {
@@ -61,7 +63,7 @@ component Group inherits VerticalLayout {
             tint: sub.colour;
             title: sub.name;
             value: sub.count;
-            clicked => { Categories.show-transactions(sub.id); }
+            inert: true;
             Menu { id: sub.id; name: sub.name; }
         }
         HorizontalLayout {
@@ -111,17 +113,19 @@ export component CategoriesPage inherits VerticalLayout {
                     title: category.name;
                     meta: @tr("Archived");
                     dim: true;
-                    clicked => { Categories.show-transactions(category.id); }
+                    inert: true;
                     VerticalLayout {
                         alignment: center;
                         MenuButton {
                             icon: Icons.more;
                             label: @tr("More about {}", category.name);
-                            fixed: [@tr("Restore"), @tr("Delete")];
-                            icons: [Icons.undo, Icons.trash];
-                            danger: 1;
+                            fixed: [@tr("Show transactions"), @tr("Restore"), @tr("Delete")];
+                            icons: [Icons.entries, Icons.undo, Icons.trash];
+                            danger: 2;
                             picked(index) => {
                                 if index == 0 {
+                                    Categories.show-transactions(category.id);
+                                } else if index == 1 {
                                     Categories.restore(category.id);
                                 } else {
                                     Categories.ask-delete(category.id);

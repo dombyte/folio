@@ -39,7 +39,7 @@ export struct TestResult {
     transfer: string,
 }
 
-export enum ImportStep { file, profile, review, done }
+export enum ImportStep { file, review, done }
 
 // Why the picked file got no further. `parse` and `unreadable` come with what the system said.
 export enum ImportFailure { none, unreadable, too-large, already-imported, parse }
@@ -51,6 +51,9 @@ export struct ProfileChoice {
     delimiter: string,
     encoding: string,
 }
+
+// A rule of the picked profile, as the import shows it: 0 contains, 1 starts with, 2 is.
+export struct PickedRule { operator: int, pattern: string, category: string, transfer: bool }
 
 export struct ReviewRow {
     // The row of the statement, as the callbacks name it.
@@ -66,6 +69,9 @@ export struct ReviewRow {
     category: int,
     // The other account, when the row is a transfer.
     transfer: string,
+    // The regular payment this row pays, if it looks like one, and whether its date stays open anyway.
+    pays: string,
+    keep-open: bool,
 }
 
 // A record the profile could not read: its line, whether the amount (else the date) failed, and the text.
@@ -102,6 +108,8 @@ export global Importer {
     in property <int> file-rows: -1;
 
     in property <[ProfileChoice]> profiles;
+    in property <[string]> profile-names;
+    in property <[PickedRule]> picked-rules;
     in property <int> profile;
 
     in property <[ReviewRow]> rows;
@@ -217,15 +225,24 @@ export global Importer {
     callback pick-account(int);
     callback choose-file();
     callback remove-file();
-    callback to-profile();
     callback back();
     callback pick-profile(int);
     callback review();
     callback pick-filter(int);
     callback toggle(int);
+    callback toggle-paid(int);
     callback pick-category(int, int);
     callback rule-from(int);
     callback run();
     callback again();
     callback show-imported();
+
+    // After the first statement of an account: today's balance, from which the opening one follows.
+    in property <bool> ask-balance;
+    in property <string> balance-on;
+    in-out property <string> balance;
+    in property <string> balance-read;
+    in property <bool> balance-valid;
+    callback typed-balance();
+    callback save-balance();
 }

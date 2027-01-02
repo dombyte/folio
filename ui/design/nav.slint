@@ -1,57 +1,35 @@
-// The frame of the main window: sidebar entries, the top bar's scrim and the notices.
+// The frame of the main window: the tabs, their views and the notices.
 import { Press } from "press.slint";
 import { Theme } from "tokens.slint";
 import { Icons } from "icons.slint";
 import { Body, Caption } from "text.slint";
 import { Icon } from "icon.slint";
-import { Button, ButtonKind, Tip } from "button.slint";
-import { Mark, Tone, Tones } from "status.slint";
+import { Button } from "button.slint";
+import { Tone, Tones } from "status.slint";
 
-/// The name of the collapsed entry under the pointer. The window shows it: the sidebar's scroll area would cut it off.
-export global NavTip {
-    in-out property <string> text;
-    in-out property <length> center;
-}
-
-export component NavTipBubble inherits Tip {
-    y: NavTip.center - self.height / 2;
-    text: NavTip.text;
-}
-
-/// One entry of the sidebar; only its icon when `mini`.
+/// One entry of a list of sections.
 export component NavItem inherits Rectangle {
-    in property <image> icon;
     in property <string> text;
-    // The accessible name and the tip when it says more than `text`.
-    in property <string> label: self.text;
-    in property <bool> mini;
     in property <bool> current;
-    // How much waits on this page; none shows nothing.
-    in property <int> badge;
     callback clicked();
 
     height: Theme.control;
     border-radius: Theme.radius;
-    background: root.current ? Theme.nav-on : touch.has-hover ? Theme.nav-hover : transparent;
-    border-width: focus.has-focus ? Theme.focus : root.current ? Theme.stroke : 0;
-    border-color: focus.has-focus ? Theme.accent : Theme.line;
+    background: root.current ? Theme.accent-soft : touch.has-hover ? Theme.nav-hover : transparent;
+    border-width: focus.has-focus ? Theme.focus : 0;
+    border-color: Theme.accent;
     forward-focus: focus;
     accessible-role: button;
-    accessible-label: root.label;
-    accessible-description: root.badge > 0 ? "" + root.badge : "";
+    accessible-label: root.text;
     accessible-checked: root.current;
     accessible-action-default => { root.clicked(); }
 
     HorizontalLayout {
-        padding-left: root.mini ? 0 : Theme.space-s + Theme.space-xs;
-        padding-right: root.mini ? 0 : Theme.space-s + Theme.space-xs;
+        padding-left: Theme.space-s + Theme.space-xs;
+        padding-right: Theme.space-s + Theme.space-xs;
         spacing: Theme.space-s + Theme.space-xs;
-        alignment: root.mini ? center : start;
-        VerticalLayout {
-            alignment: center;
-            Icon { source: root.icon; colorize: root.current ? Theme.accent : touch.has-hover ? Theme.fg : Theme.mut; }
-        }
-        if !root.mini: Body {
+        alignment: start;
+        Body {
             text: root.text;
             color: root.current || touch.has-hover ? Theme.fg : Theme.mut;
             font-weight: Theme.medium;
@@ -60,66 +38,148 @@ export component NavItem inherits Rectangle {
             accessible-role: none;
         }
     }
-    // Beside the layout, so a long name never pushes it out.
-    if !root.mini && root.badge > 0: Caption {
-        x: parent.width - self.width - Theme.space-xs;
-        y: (parent.height - self.height) / 2;
-        text: root.badge;
-        color: Theme.warn;
-        font-weight: Theme.bold;
-        accessible-role: none;
-    }
-    if root.mini && root.badge > 0: Rectangle {
-        x: parent.width - self.width - Theme.space-s;
-        y: Theme.space-s;
-        width: Theme.space-s;
-        height: self.width;
-        border-radius: self.width / 2;
-        background: Theme.warn;
-    }
     touch := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
-        changed has-hover => {
-            if self.has-hover && root.mini {
-                NavTip.text = root.label;
-                NavTip.center = root.absolute-position.y + root.height / 2;
-            } else if NavTip.text == root.label {
-                NavTip.text = "";
-            }
-        }
     }
     focus := Press { press => { root.clicked(); } }
 }
 
-/// The heading of a group of entries; a line when `mini`.
-export component NavGroup inherits Rectangle {
+/// A page in the tab bar. The current one joins the strip below, its
+/// lower corners flaring out into it.
+export component TopTab inherits Rectangle {
     in property <string> text;
-    in property <bool> mini;
-    height: root.mini ? Theme.space-l : Theme.space-l + Theme.space-xs;
-    if root.mini: Rectangle {
-        width: parent.width - 2 * Theme.space-s;
-        height: Theme.stroke;
-        background: Theme.line;
+    in property <bool> current;
+    // How much waits on this page; none shows nothing.
+    in property <int> badge;
+    // Little room around the name, so that every name stays whole.
+    in property <bool> narrow;
+    callback clicked();
+    property <length> side: root.narrow ? Theme.space-xs : Theme.space-s + Theme.space-xs;
+    property <float> r: Theme.radius-tab / 1px;
+    property <float> w: self.width / 1px;
+    property <float> h: self.height / 1px;
+
+    height: Theme.tab;
+    min-width: 0;
+    preferred-width: content.preferred-width;
+    horizontal-stretch: 0;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-description: root.badge > 0 ? "" + root.badge : "";
+    accessible-checked: root.current;
+    accessible-action-default => { root.clicked(); }
+
+    if root.current: Path {
+        x: -Theme.radius-tab;
+        width: root.width + 2 * Theme.radius-tab;
+        height: root.height;
+        viewbox-width: root.w + 2 * root.r;
+        viewbox-height: root.h;
+        fill: Theme.card;
+        stroke-width: 0;
+        MoveTo { x: 0; y: root.h; }
+        QuadraticTo { control-x: root.r; control-y: root.h; x: root.r; y: root.h - root.r; }
+        LineTo { x: root.r; y: root.r; }
+        QuadraticTo { control-x: root.r; control-y: 0; x: 2 * root.r; y: 0; }
+        LineTo { x: root.w; y: 0; }
+        QuadraticTo { control-x: root.w + root.r; control-y: 0; x: root.w + root.r; y: root.r; }
+        LineTo { x: root.w + root.r; y: root.h - root.r; }
+        QuadraticTo { control-x: root.w + root.r; control-y: root.h; x: root.w + 2 * root.r; y: root.h; }
+        Close { }
     }
-    if !root.mini: Caption {
-        x: Theme.space-s + Theme.space-xs;
-        y: parent.height - self.height - Theme.space-xs;
-        text: root.text.to-uppercase();
-        color: Theme.faint;
-        font-size: Theme.text-group;
-        font-weight: Theme.semibold;
+    Rectangle {
+        border-radius: Theme.radius-tab;
+        background: !root.current && touch.has-hover ? Theme.nav-hover : transparent;
+        border-width: focus.has-focus ? Theme.focus : 0;
+        border-color: Theme.accent;
     }
+    bold := Body { visible: false; text: root.text; font-weight: Theme.semibold; wrap: no-wrap; accessible-role: none; }
+    content := HorizontalLayout {
+        padding-left: root.side;
+        padding-right: root.side;
+        spacing: Theme.space-xs;
+        alignment: center;
+        Body {
+            text: root.text;
+            color: root.current || touch.has-hover ? Theme.fg : Theme.mut;
+            font-weight: root.current ? Theme.semibold : Theme.medium;
+            preferred-width: bold.preferred-width;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            overflow: elide;
+            min-width: 0;
+            accessible-role: none;
+        }
+        if root.badge > 0: Caption {
+            text: root.badge;
+            color: Theme.warn;
+            font-weight: Theme.bold;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
 }
 
-export component NavBrand inherits HorizontalLayout {
-    in property <bool> mini;
+/// One view of the current tab, in the strip.
+export component ViewLink inherits Rectangle {
+    in property <string> text;
+    in property <bool> current;
+    in property <int> badge;
+    callback clicked();
+
     height: Theme.control;
-    spacing: Theme.space-s;
-    padding-left: root.mini ? 0 : Theme.space-s;
-    alignment: root.mini ? center : start;
-    Mark { size: Theme.mark-nav; y: (parent.height - self.height) / 2; }
-    if !root.mini: Body { text: "Folio"; font-size: Theme.text-brand; font-weight: Theme.bold; vertical-alignment: center; }
+    min-width: 0;
+    preferred-width: content.preferred-width;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-small;
+    background: root.current ? Theme.accent-soft : touch.has-hover ? Theme.nav-hover : transparent;
+    border-width: focus.has-focus ? Theme.focus : 0;
+    border-color: Theme.accent;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-description: root.badge > 0 ? "" + root.badge : "";
+    accessible-checked: root.current;
+    accessible-action-default => { root.clicked(); }
+
+    bold := Body { visible: false; text: root.text; font-weight: Theme.semibold; wrap: no-wrap; accessible-role: none; }
+    content := HorizontalLayout {
+        padding-left: Theme.space-s + Theme.space-xs;
+        padding-right: Theme.space-s + Theme.space-xs;
+        spacing: Theme.space-xs;
+        alignment: center;
+        Body {
+            text: root.text;
+            color: root.current || touch.has-hover ? Theme.fg : Theme.mut;
+            font-weight: root.current ? Theme.semibold : Theme.medium;
+            preferred-width: bold.preferred-width;
+            vertical-alignment: center;
+            wrap: no-wrap;
+            overflow: elide;
+            min-width: 0;
+            accessible-role: none;
+        }
+        if root.badge > 0: Caption {
+            text: root.badge;
+            color: Theme.warn;
+            font-weight: Theme.bold;
+            vertical-alignment: center;
+            accessible-role: none;
+        }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
 }
 
 /// Something to know, shown above every page until dismissed.
@@ -164,4 +224,38 @@ export component NoticeBar inherits Rectangle {
             Button { icon: Icons.x; label: root.dismiss-label; kind: ghost; clicked => { root.dismiss(); } }
         }
     }
+}
+
+/// The search field of the top bar: looks like a field, opens the search.
+export component FindBox inherits Rectangle {
+    in property <string> text;
+    in property <string> keys;
+    in property <string> label;
+    callback clicked();
+    width: Theme.find;
+    height: Theme.control;
+    border-radius: Theme.radius;
+    background: Theme.card;
+    border-width: focus.has-focus ? Theme.focus : Theme.stroke;
+    border-color: focus.has-focus ? Theme.accent : touch.has-hover ? Theme.c2 : Theme.line;
+    forward-focus: focus;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+    HorizontalLayout {
+        padding-left: Theme.space-s + Theme.space-xs;
+        padding-right: Theme.space-s + Theme.space-xs;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            alignment: center;
+            Icon { source: Icons.search; colorize: Theme.mut; }
+        }
+        Body { text: root.text; color: Theme.mut; vertical-alignment: center; horizontal-stretch: 1; min-width: 0; overflow: elide; wrap: no-wrap; accessible-role: none; }
+        Caption { text: root.keys; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    focus := Press { press => { root.clicked(); } }
 }

@@ -1,8 +1,7 @@
 import { Words } from "../shared/words.slint";
-import { Theme, Caption, Body, Title, Button, ButtonKind, Switch, Dialog, ConfirmDialog, FormDialog, ReaderDialog, Icons } from "../../design/index.slint";
+import { Theme, Caption, Switch, ConfirmDialog, FormDialog, ReaderDialog } from "../../design/index.slint";
 import { Problem } from "../gate/shared.slint";
-import { Main } from "../shell/state.slint";
-import { Settings, SettingsDialog } from "state.slint";
+import { Settings } from "state.slint";
 
 export component RestoreVersionDialog inherits ConfirmDialog {
     title: @tr("Go back to this version?");
@@ -48,7 +47,7 @@ export component ProfileDialog inherits FormDialog {
         : @tr("Which parts go into the file? Accounts, transactions and paths are never included.");
     save-text: Settings.importing ? @tr("Import") : @tr("Export");
     save-enabled: !Settings.saving && ((Settings.has-categories && Settings.with-categories) || (Settings.has-banks && Settings.with-banks)
-        || (Settings.has-overview && Settings.with-overview) || (Settings.has-settings && Settings.with-settings));
+        || (Settings.has-settings && Settings.with-settings));
     dismissed => { Settings.cancel(); }
     save => { Settings.apply-profile(@tr("App profile.json")); }
     if Settings.has-categories: Part {
@@ -62,12 +61,6 @@ export component ProfileDialog inherits FormDialog {
         hint: @tr("How your banks’ files are read and sorted");
         on: Settings.with-banks;
         toggled => { Settings.with-banks = !Settings.with-banks; }
-    }
-    if Settings.has-overview: Part {
-        title: @tr("Overview cards");
-        hint: @tr("Their arrangement and your own cards, without accounts");
-        on: Settings.with-overview;
-        toggled => { Settings.with-overview = !Settings.with-overview; }
     }
     if Settings.has-settings: Part {
         title: @tr("Settings");

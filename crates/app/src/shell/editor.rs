@@ -68,7 +68,7 @@ pub struct Draft {
 /// Everything in the form that can be changed.
 #[derive(Debug, PartialEq)]
 struct Form {
-    texts: [SharedString; 3],
+    texts: [SharedString; 4],
     kind: i32,
     account: Uuid,
     to: Option<Uuid>,
@@ -106,31 +106,43 @@ impl Draft {
         self.accounts.iter().find(|a| a.id == account).map(|a| a.currency)
     }
 
-    /// Money moves only between accounts of one currency.
+    /// Where money can go: any other account.
     fn targets(&self) -> Vec<&Account> {
-        let currency = self.currency(self.account);
-        self.accounts.iter().filter(|a| a.id != self.account && Some(a.currency) == currency).collect()
+        self.accounts.iter().filter(|a| a.id != self.account).collect()
+    }
+
+    /// The currency arriving, where a transfer changes it.
+    fn exchange(&self) -> Option<Currency> {
+        let to = self.to.filter(|_| self.kind == TRANSFER).and_then(|id| self.currency(id));
+        to.filter(|to| self.currency(self.account) != Some(*to))
     }
 
     fn fix_target(&mut self) {
         let targets = self.targets();
-        let to = self.to.filter(|to| targets.iter().any(|a| a.id == *to)).or_else(|| targets.first().map(|a| a.id));
+        let same = || targets.iter().find(|a| Some(a.currency) == self.currency(self.account)).or(targets.first());
+        let to = self.to.filter(|to| targets.iter().any(|a| a.id == *to)).or_else(|| same().map(|a| a.id));
         self.to = to;
     }
 
-    /// Makes this a transfer between `account` and the money to spend; `false` without any in its currency.
+    /// Makes this a transfer between `account` and the money to spend, of its currency if there is some;
+    /// `false` without any.
     fn transfer(&mut self, account: Uuid, out: bool, preferred: Option<Uuid>) -> bool {
         let currency = self.currency(account);
-        let money = |a: &&Account| spends(a.kind) && Some(a.currency) == currency;
-        let preferred = preferred.and_then(|id| self.accounts.iter().find(|a| a.id == id)).filter(money);
-        let Some(money) = preferred.or_else(|| self.accounts.iter().find(money)).map(|a| a.id) else { return false };
+        let money = |a: &&Account| spends(a.kind) && a.id != account;
+        let own = |a: &&Account| money(a) && Some(a.currency) == currency;
+        let preferred = preferred.and_then(|id| self.accounts.iter().find(|a| a.id == id)).filter(own);
+        // A card only when nothing else is there: moving money off it is borrowing.
+        let held = |a: &&Account| own(a) && a.kind != AccountKind::CreditCard;
+        let found = preferred.filter(held).or_else(|| self.accounts.iter().find(held));
+        let found = found.or_else(|| self.accounts.iter().find(own)).or_else(|| self.accounts.iter().find(money));
+        let Some(money) = found.map(|a| a.id) else { return false };
         (self.account, self.to) = if out { (account, Some(money)) } else { (money, Some(account)) };
         self.kind = TRANSFER;
         true
     }
 
     /// The draft to save; `None` while something is missing.
-    fn complete(&self, amount: &str, payee: &str, description: &str) -> Option<wf::TransactionDraft> {
+    fn complete(&self, amount: &str, received: &str, payee: &str, description: &str) -> Option<wf::TransactionDraft> {
         let amount_cents = format::parse_amount(amount)?;
         // Pasted text may bring line breaks; a description is one line in every list.
         let description = description.trim().replace(['\r', '\n'], " ");
@@ -141,7 +153,10 @@ impl Draft {
                 to_account_id,
                 date: self.date,
                 amount_cents,
-                received_cents: None,
+                received_cents: match self.exchange() {
+                    Some(_) => Some(format::parse_amount(received)?),
+                    None => None,
+                },
                 description,
             }));
         }
@@ -171,7 +186,7 @@ impl Draft {
 
     fn form(&self, ui: &Editor<'_>) -> Form {
         Form {
-            texts: [ui.get_amount(), ui.get_payee(), ui.get_description()],
+            texts: [ui.get_amount(), ui.get_received(), ui.get_payee(), ui.get_description()],
             kind: self.kind,
             account: self.account,
             to: self.to,
@@ -205,7 +220,11 @@ fn position(accounts: &[&Account], id: Option<Uuid>) -> i32 {
 fn judge(draft: &Draft, app: &App) {
     let ui = app.global::<Editor>();
     let amount = ui.get_amount();
-    ui.set_valid(draft.complete(&amount, "", "").is_some());
+    let received = ui.get_received();
+    ui.set_valid(draft.complete(&amount, &received, "", "").is_some());
+    let arriving = draft.exchange().zip(format::parse_amount(&received)).filter(|_| format::groups_thousands(&received));
+    let text = arriving.map(|(c, cents)| format::money(cents, c, draft.german).trim_start_matches('+').to_owned());
+    ui.set_received_read(text.unwrap_or_default().into());
     // Says how the amount was read where it may not be what was meant, and why saving is off.
     let (read, text) = match format::parse_amount(&amount) {
         Some(c) if format::groups_thousands(&amount) => {
@@ -237,6 +256,7 @@ fn show(draft: &Draft, app: &App) {
     ui.set_entry_kind(draft.kind);
     let (first, last) = match draft.editing {
         // A due payment is money in or out, like the item it comes from.
+        None if draft.due.is_some() && draft.kind == TRANSFER => (TRANSFER, TRANSFER),
         None if draft.due.is_some() => (EXPENSE, INCOME),
         None => (EXPENSE, TRANSFER),
         // An edit keeps a transfer a transfer and a single entry single.
@@ -257,6 +277,7 @@ fn show(draft: &Draft, app: &App) {
     ui.set_to_account(position(&targets, draft.to));
     let currency = draft.currency(draft.account);
     ui.set_currency(currency.map(|c| SharedString::from(format::symbol(&c))).unwrap_or_default());
+    ui.set_received_currency(draft.exchange().map(|c| SharedString::from(format::symbol(&c))).unwrap_or_default());
     ui.set_categories(model(draft.categories.iter().map(|(_, n)| SharedString::from(n.as_str())).collect::<Vec<_>>()));
     let all = draft.categories.iter().map(|(c, _)| c);
     ui.set_category_leads(rows::category_leads(all, draft.categories.iter().map(|(c, _)| c.id)));
@@ -296,18 +317,20 @@ fn show(draft: &Draft, app: &App) {
     judge(draft, app);
 }
 
+/// The transaction, the account on its other side, its files, and what it changes there.
+type Edited = (Posting, Option<Uuid>, Vec<Attachment>, Option<i64>);
+
 /// What the dialog starts from, read from the workspace.
 struct Opened {
     accounts: Vec<Account>,
     categories: Vec<Category>,
-    /// The edited transaction with the account on its other side and its files.
-    edited: Option<(Posting, Option<Uuid>, Vec<Attachment>)>,
+    edited: Option<Edited>,
 }
 
 fn read(workspace: &mut wf::Workspace, edit: Option<Uuid>) -> wf::Result<Opened> {
     let edited = match edit {
         Some(id) => wf::transaction_detail(workspace, id, None)?
-            .map(|d| (d.row.entry, d.row.other_account, d.attachments.into_iter().map(|(f, _)| f).collect())),
+            .map(|d| (d.row.entry, d.row.other_account, d.attachments.into_iter().map(|(f, _)| f).collect(), d.row.other_amount)),
         None => None,
     };
     Ok(Opened { accounts: wf::accounts(workspace)?, categories: wf::categories(workspace)?, edited })
@@ -318,9 +341,9 @@ fn draft(opened: Opened, due: Option<&(Recurring, Date)>, preferred: Option<Uuid
     let Opened { accounts, categories, edited } = opened;
     let item = due.map(|(r, _)| r);
     let entry = edited.as_ref().map(|(e, ..)| e);
-    let mut used_accounts: Vec<Uuid> = edited.iter().flat_map(|(e, other, _)| [Some(e.account_id), *other]).flatten().collect();
+    let mut used_accounts: Vec<Uuid> = edited.iter().flat_map(|(e, other, ..)| [Some(e.account_id), *other]).flatten().collect();
     // An item keeps its account and category, so an archived one is refused rather than swapped.
-    used_accounts.extend(item.map(|r| r.account_id));
+    used_accounts.extend(item.into_iter().flat_map(|r| [Some(r.account_id), r.to_account_id]).flatten());
     let mut used: Vec<Uuid> = entry.iter().flat_map(|e| e.parts().filter_map(|p| p.category_id)).collect();
     used.extend(item.and_then(|r| r.category_id));
     let accounts: Vec<Account> = accounts.into_iter().filter(|a| !a.archived || used_accounts.contains(&a.id)).collect();
@@ -353,7 +376,7 @@ fn draft(opened: Opened, due: Option<&(Recurring, Date)>, preferred: Option<Uuid
         iban: None,
         german,
     };
-    if let Some((e, other, files)) = edited {
+    if let Some((e, other, files, _)) = edited {
         draft.editing = Some(e.id);
         draft.date = e.date;
         draft.month = e.date;
@@ -381,6 +404,9 @@ fn draft(opened: Opened, due: Option<&(Recurring, Date)>, preferred: Option<Uuid
         draft.account = r.account_id;
         draft.category = r.category_id;
         draft.kind = if suggested.kind == EntryKind::Income { INCOME } else { EXPENSE };
+        if r.to_account_id.is_some() {
+            (draft.kind, draft.to) = (TRANSFER, r.to_account_id);
+        }
         (draft.date, draft.month) = (*date, *date);
     }
     draft.fix_target();
@@ -393,8 +419,8 @@ pub(super) fn spends(kind: AccountKind) -> bool {
 }
 
 /// Opens the dialog for a transfer into `account`, or with `out` out of it.
-pub(super) fn move_money(shared: &Shared, app: &App, account: Uuid, out: bool) {
-    open(shared, app, None, Some(Seed::Move(account, out)));
+pub(super) fn move_money(shared: &Shared, app: &App, account: Uuid, out: bool, cents: Option<i64>) {
+    open(shared, app, None, Some(Seed::Move(account, out, cents)));
 }
 
 /// Opens the dialog to record the due date `date` of `item`.
@@ -411,8 +437,10 @@ pub(super) fn new_on(shared: &Shared, app: &App, day: Date) {
 enum Seed {
     Due(Recurring, Date),
     Day(Date),
-    /// A transfer into the account, or with `true` out of it.
-    Move(Uuid, bool),
+    /// The edited transaction again, as a new one of today and without its files.
+    Copy,
+    /// A transfer into the account, or with `true` out of it, with the amount where one is suggested.
+    Move(Uuid, bool, Option<i64>),
 }
 
 /// Opens the dialog, empty, filled with the transaction `edit`, or started from `seed`.
@@ -441,15 +469,22 @@ fn open(shared: &Shared, app: &App, edit: Option<Uuid>, seed: Option<Seed>) {
             if edit.is_some() && opened.edited.is_none() {
                 return;
             }
+            // Either half of a transfer may be edited; the form asks what left first.
+            let halves = opened.edited.as_ref().map(|(e, .., other)| match other.filter(|_| e.amount_cents > 0) {
+                Some(left) => (left, e.amount_cents),
+                None => (e.amount_cents, other.unwrap_or_default()),
+            });
+            let mut received = halves.map(|(_, arrived)| format::amount_input(arrived, german)).unwrap_or_default();
             let (amount, payee, description) = opened.edited.as_ref().map_or_else(Default::default, |(e, ..)| {
-                let amount = format::amount_input(e.amount_cents, german);
+                let amount = format::amount_input(halves.map_or(e.amount_cents, |(left, _)| left), german);
                 (amount, e.counterparty.clone().unwrap_or_default(), e.description.clone())
             });
+            let copy = matches!(seed, Some(Seed::Copy));
             let (due, day, moved) = match seed {
                 Some(Seed::Due(item, date)) => (Some((item, date)), None, None),
                 Some(Seed::Day(day)) => (None, Some(day), None),
-                Some(Seed::Move(account, out)) => (None, None, Some((account, out))),
-                None => (None, None, None),
+                Some(Seed::Move(account, out, cents)) => (None, None, Some((account, out, cents))),
+                Some(Seed::Copy) | None => (None, None, None),
             };
             // A due date fills the dialog as its item says.
             let (amount, payee, description) = due.as_ref().map_or((amount, payee, description), |(r, date)| {
@@ -461,15 +496,28 @@ fn open(shared: &Shared, app: &App, edit: Option<Uuid>, seed: Option<Seed>) {
                 return super::accounts::add_first(shared, app, true);
             };
             // The dialog offers this only where there is money of the currency; it may be gone meanwhile.
-            if let Some((account, out)) = moved
-                && !draft.transfer(account, out, preferred)
-            {
-                return;
+            let mut amount = amount;
+            if let Some((account, out, cents)) = moved {
+                if !draft.transfer(account, out, preferred) {
+                    return;
+                }
+                if let Some(cents) = cents {
+                    amount = format::amount_input(cents, german);
+                }
             }
             if let Some(day) = day {
                 (draft.date, draft.month) = (day, day);
             }
-            draft.original = draft.editing.and_then(|_| draft.complete(&amount, &payee, &description));
+            if copy {
+                (draft.editing, draft.date, draft.month) = (None, dates::today(), dates::today());
+                draft.kept.clear();
+            }
+            // Only an exchange has a figure of its own for what arrives.
+            if draft.exchange().is_none() {
+                received.clear();
+            }
+            draft.original = draft.editing.and_then(|_| draft.complete(&amount, &received, &payee, &description));
+            ui.set_received(received.into());
             ui.set_amount(amount.into());
             ui.set_payee(payee.into());
             ui.set_description(description.into());
@@ -494,6 +542,9 @@ pub fn forget(app: &App) {
     ui.set_saving(false);
     ui.set_discarding(false);
     ui.set_amount(Default::default());
+    ui.set_received(Default::default());
+    ui.set_received_read(Default::default());
+    ui.set_received_currency(Default::default());
     ui.set_payee(Default::default());
     ui.set_account_leads(Default::default());
     ui.set_to_account_leads(Default::default());
@@ -553,11 +604,26 @@ fn save(shared: &Shared, app: &App, again: bool, confirmed: bool) {
     }
     let state = lock(shared);
     let Some(draft) = &state.editor else { return };
-    let Some(saved) = draft.complete(&ui.get_amount(), &ui.get_payee(), &ui.get_description()) else { return };
+    let Some(saved) = draft.complete(&ui.get_amount(), &ui.get_received(), &ui.get_payee(), &ui.get_description()) else { return };
     let (editing, due, files, account) = (draft.editing, draft.due, draft.files.clone(), draft.account);
     let remove: Vec<Uuid> = draft.kept.iter().filter(|k| k.1).map(|k| k.0.id).collect();
     // Nothing changed: writing it would add a reversal and a new version for nothing.
     let unchanged = draft.original.as_ref() == Some(&saved) && files.is_empty() && remove.is_empty();
+    // A corrected category of a payee is offered for the others too.
+    let corrected = match (&draft.original, &saved) {
+        (Some(wf::TransactionDraft::Entry(old)), wf::TransactionDraft::Entry(new))
+            if old.splits.is_empty() && new.splits.is_empty() && old.category_id != new.category_id =>
+        {
+            new.counterparty.clone().zip(new.category_id).map(|(payee, category)| super::detail::Offer {
+                payee,
+                kind: new.kind,
+                from: old.category_id,
+                category,
+                ids: Vec::new(),
+            })
+        }
+        _ => None,
+    };
     drop(state);
     if unchanged {
         return close(shared, app);
@@ -585,6 +651,7 @@ fn save(shared: &Shared, app: &App, again: bool, confirmed: bool) {
             if again {
                 // Same kind, account and day; everything about the one just saved goes.
                 ui.set_amount(Default::default());
+                ui.set_received(Default::default());
                 ui.set_payee(Default::default());
                 ui.set_description(Default::default());
                 change(shared, app, |d, ui| {
@@ -610,6 +677,9 @@ fn save(shared: &Shared, app: &App, again: bool, confirmed: bool) {
                 && !app.global::<Detail>().get_selected().is_empty()
             {
                 super::detail::select(shared, app, new);
+                if let Some(offer) = corrected {
+                    super::detail::offer(shared, app, offer);
+                }
             }
             super::main_window::changed(shared, app);
         },
@@ -638,6 +708,11 @@ pub fn wire(shared: &Shared, app: &App) {
     let ui = app.global::<Editor>();
     callbacks!($ ui, shared, app);
     on!(on_new_transaction, |s, app| open(s, &app, None, None));
+    on!(on_duplicate, |s, app| {
+        if let Ok(id) = Uuid::parse_str(&app.global::<Detail>().get_selected()) {
+            open(s, &app, Some(id), Some(Seed::Copy));
+        }
+    });
     on!(on_edit, |s, app| {
         if let Ok(id) = Uuid::parse_str(&app.global::<Detail>().get_selected()) {
             open(s, &app, Some(id), None);
@@ -802,11 +877,20 @@ mod tests {
 
         let d = draft(read(&mut workspace, Some(moved)).unwrap(), None, None, true).unwrap();
         assert_eq!((d.kind, d.account, d.to), (TRANSFER, from, Some(to)));
-        assert_eq!(d.targets().len(), 1, "money moves within one currency");
-        let saved = d.complete("7,50", "", "y").unwrap();
+        assert_eq!(d.targets().len(), 2, "also into another currency");
+        let saved = d.complete("7,50", "", "", "y").unwrap();
         let shown = write(&mut workspace, saved, d.editing, None, &[], Vec::new()).unwrap().entry;
         let row = wf::transaction_detail(&mut workspace, shown, Some(to)).unwrap().unwrap().row;
         assert!(row.entry.account_id == to && row.entry.amount_cents == 750);
+        // Into another currency the form needs both amounts.
+        let mut d = draft(read(&mut workspace, Some(shown)).unwrap(), None, None, true).unwrap();
+        let dollars = d.targets().iter().find(|a| a.currency != Currency::EUR).unwrap().id;
+        d.to = Some(dollars);
+        assert!(d.complete("7,50", "", "", "y").is_none());
+        let saved = d.complete("7,50", "8,10", "", "y").unwrap();
+        let exchanged = write(&mut workspace, saved, d.editing, None, &[], Vec::new()).unwrap().entry;
+        let row = wf::transaction_detail(&mut workspace, exchanged, Some(dollars)).unwrap().unwrap().row;
+        assert_eq!((row.entry.amount_cents, row.other_amount), (810, Some(-750)));
     }
 
     #[test]
@@ -835,7 +919,7 @@ mod tests {
         let id = write(&mut workspace, first(), None, None, std::slice::from_ref(&bill), Vec::new()).unwrap().entry;
         let d = draft(read(&mut workspace, Some(id)).unwrap(), None, None, false).unwrap();
         assert_eq!(d.kept.len(), 1);
-        let new = write(&mut workspace, d.complete("2", "Shop", "x").unwrap(), d.editing, None, &[], Vec::new()).unwrap().entry;
+        let new = write(&mut workspace, d.complete("2", "", "Shop", "x").unwrap(), d.editing, None, &[], Vec::new()).unwrap().entry;
         let found = wf::transaction_detail(&mut workspace, new, None).unwrap().unwrap();
         assert_eq!(found.row.entry.counterparty_iban.as_deref(), Some("DE89370400440532013000"));
         assert_eq!(found.attachments.len(), 1);

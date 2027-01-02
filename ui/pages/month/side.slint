@@ -1,0 +1,134 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+import { Theme, Icons, Body, Caption, Title, BigAmount, Dates, Button, ButtonKind, Section, SidePanel, PanelBody, PanelActions, PanelRow, MonthBars, Callout, Tone, DetailRow } from "../../design/index.slint";
+import { ShortAccounts, Cover } from "../shared/cover.slint";
+import { MonthView, MonthState, MonthCategory, TimelineDue } from "state.slint";
+import { Words } from "../shared/words.slint";
+import { Contracts } from "../contracts/state.slint";
+import { Terms } from "../contracts/page.slint";
+import { Importer } from "../import/state.slint";
+import { Editor } from "../editor/state.slint";
+import { Main, Page } from "../shell/state.slint";
+
+component Note inherits Body {
+    color: Theme.mut;
+    min-width: 0;
+}
+
+component Head inherits Title {
+    font-size: Theme.text-brand;
+    min-width: 0;
+}
+
+component DuePicked inherits VerticalLayout {
+    in property <TimelineDue> due;
+    spacing: Theme.space-s;
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        Head { text: root.due.name; horizontal-stretch: 1; vertical-alignment: center; wrap: word-wrap; }
+        Button { text: @tr("Close"); kind: ghost; clicked => { MonthView.due-picked = ""; } }
+    }
+    BigAmount { text: root.due.amount; }
+    Caption { text: @tr("Planned for {0}, {1}", Words.weekday(root.due.weekday), Dates.day-month(root.due.day, root.due.month)); wrap: word-wrap; }
+    if root.due.short != "": Callout { tone: Tone.neg; title: @tr("{0} goes {1} below zero", root.due.account, root.due.short); }
+    VerticalLayout {
+        DetailRow { label: @tr("Account"); value: root.due.account; }
+        if root.due.category != "": DetailRow { label: @tr("Category"); value: root.due.category; }
+        DetailRow { label: @tr("Repeats"); value: Terms.interval(root.due.interval); }
+        if root.due.last != "": DetailRow { label: @tr("Last paid"); value: root.due.last; }
+    }
+}
+
+component DueActions inherits PanelActions {
+    in property <TimelineDue> due;
+    if root.due.short != "": Button { text: @tr("Record a transfer"); clicked => { Cover.transfer(root.due.account-id); } }
+    if root.due.next: Button { text: @tr("Record payment"); kind: root.due.short == "" ? ButtonKind.primary : ButtonKind.secondary; clicked => { MonthView.record(root.due.id); } }
+    if root.due.next: Button { text: @tr("Already recorded"); kind: secondary; clicked => { MonthView.tick(root.due.id); } }
+    Button {
+        text: @tr("Edit regular payment");
+        kind: secondary;
+        clicked => { Contracts.open-form(root.due.id); }
+    }
+}
+
+export component MonthSide inherits SidePanel {
+    property <MonthCategory> picked: MonthView.picked;
+    // A planned payment picked on the timeline.
+    property <bool> due: Main.page == Page.timeline && MonthView.due-picked != "";
+    property <bool> one: !root.due && root.picked.id != "";
+    property <bool> behind: !root.due && !root.one && MonthView.behind.length > 0;
+    PanelBody {
+        // The first of its due dates: the one that can be answered.
+        if root.due: VerticalLayout {
+            for item in MonthView.planned: VerticalLayout { if item.next && item.id == MonthView.due-picked: DuePicked { due: item; } }
+        }
+        if MonthView.state == MonthState.ready && root.one: VerticalLayout {
+            spacing: Theme.space-s;
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Head { text: root.picked.name; horizontal-stretch: 1; vertical-alignment: center; }
+                Button { text: @tr("Close"); kind: ghost; clicked => { MonthView.pick(""); } }
+            }
+            BigAmount { text: root.picked.spent; }
+            if root.picked.limit != "": Caption {
+                text: root.picked.state == 2 ? @tr("of {0}, {1} over", root.picked.limit, root.picked.left) : @tr("of {0}, {1} left", root.picked.limit, root.picked.left);
+            }
+            if root.picked.usual != "": Caption { text: @tr("Usual month: {}", root.picked.usual); }
+            if MonthView.picked-bars.length > 1: Section { text: @tr("Spent, month by month"); font-size: Theme.text-body; min-width: 0; overflow: elide; }
+            if MonthView.picked-bars.length > 1: MonthBars { bars: MonthView.picked-bars; }
+            if MonthView.picked-latest.length > 0: Section { text: @tr("Latest"); font-size: Theme.text-body; }
+            for row in MonthView.picked-latest: PanelRow { lead: row.date; title: row.title; value: row.amount; }
+        }
+        if MonthView.state == MonthState.ready && root.behind: VerticalLayout {
+            spacing: Theme.space-s;
+            Head { text: @tr("Catch up when it suits you"); }
+            Note { text: @tr("Records end on {}. Folio can’t tell what happened after that date.", MonthView.behind[0].date); }
+            for step[index] in [@tr("Import your bank statement."), @tr("Folio matches it with your regular payments."), @tr("Check the rows without a category.")]: HorizontalLayout {
+                spacing: Theme.space-s;
+                Body { text: index + 1 + "."; vertical-alignment: top; }
+                Body { text: step; horizontal-stretch: 1; min-width: 0; }
+            }
+            if MonthView.behind.length > 1: Section { text: @tr("Not up to date"); font-size: Theme.text-body; }
+            if MonthView.behind.length > 1: VerticalLayout {
+                for account in MonthView.behind: PanelRow { title: account.name; value: account.date; }
+            }
+        }
+        if MonthView.state == MonthState.ready && !root.due && !root.one && !root.behind: VerticalLayout {
+            spacing: Theme.space-s;
+            Head { text: MonthView.current ? @tr("{} so far", Dates.month(MonthView.month)) : Dates.month(MonthView.month); }
+            Note { text: @tr("Select a category to see it here."); }
+            VerticalLayout {
+                for item in MonthView.categories: VerticalLayout {
+                    if item.state == 2: PanelRow {
+                        title: @tr("{0} is {1} over budget", item.name, item.left);
+                        meta: @tr("{0} of {1}", item.spent, item.limit);
+                        divided: true;
+                        clickable: true;
+                        clicked => { MonthView.pick(item.id); }
+                    }
+                }
+            }
+            ShortAccounts { }
+            if MonthView.latest.length > 0: Section { text: @tr("Latest"); font-size: Theme.text-body; }
+            VerticalLayout {
+                for row in MonthView.latest: PanelRow {
+                    lead: row.date;
+                    title: row.title;
+                    value: row.amount;
+                    clickable: true;
+                    clicked => { MonthView.open-entry(row.id); }
+                }
+            }
+        }
+    }
+    if !root.due: PanelActions {
+        if root.behind: Button { icon: Icons.download; text: @tr("Import statement"); clicked => { Main.go(Page.imports); Importer.pick-tab(0); } }
+        if root.behind: Button { icon: Icons.plus; text: @tr("Record by hand"); kind: secondary; clicked => { Editor.new-transaction(); } }
+        if !root.behind: Button { text: @tr("Show transactions"); clicked => { MonthView.open(root.picked.id); } }
+        if !root.behind: Button { text: root.one ? @tr("Open budgets") : @tr("Open report"); kind: secondary; clicked => { Main.go(root.one ? Page.budgets : Page.reports); } }
+    }
+    if root.due: VerticalLayout {
+        for item in MonthView.planned: VerticalLayout { if item.next && item.id == MonthView.due-picked: DueActions { due: item; } }
+    }
+}

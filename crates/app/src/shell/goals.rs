@@ -11,7 +11,7 @@ use super::showing;
 use std::collections::HashMap;
 
 use folio_core::{Account, Category, Currency, GoalSource, SavingsGoal, goal};
-use folio_ui::{App, Goal, GoalDialog, Goals, GoalsState, Page, ToastKind};
+use folio_ui::{App, Goal, GoalDialog, Goals, GoalsState, MonthBar, Page, ToastKind};
 use folio_workflow as wf;
 use slint::{ComponentHandle, ModelRc, SharedString};
 use time::Date;
@@ -40,6 +40,9 @@ struct Data {
     saved: HashMap<Uuid, Vec<wf::CategorySum>>,
     /// Net worth today and its currency, for the goals that follow it.
     net: Option<(i64, Currency)>,
+    before: Option<Box<Data>>,
+    /// The figures at the end of each of the months before this one, the oldest first.
+    months: Vec<Data>,
 }
 
 /// The open form.
@@ -89,7 +92,56 @@ fn load(workspace: &mut wf::Workspace) -> wf::Result<Data> {
         categories: wf::categories(workspace)?,
         saved: wf::goal_savings(workspace, None)?,
         net: Some(net),
+        before: None,
+        months: Vec::new(),
     })
+}
+
+/// How far back the pace of a goal is taken from.
+const PACE_MONTHS: i64 = 6;
+
+/// How many months the side panel shows, this one included.
+const BARS: i32 = 5;
+
+/// With the figures of [`PACE_MONTHS`] ago, for the pace, and of the month ends for what went in.
+fn load_with_past(workspace: &mut wf::Workspace) -> wf::Result<Data> {
+    let data = load(workspace)?;
+    let today = dates::today();
+    let month = today.replace_day(1).unwrap_or(today);
+    let ends = (0..BARS).rev().filter_map(|back| dates::month_from(month, -back).and_then(Date::previous_day));
+    let days: Vec<Date> = std::iter::once(today.saturating_sub(time::Duration::days(PACE_MONTHS * 30))).chain(ends).collect();
+    let mut past = snapshots(workspace, &data, &days)?.into_iter();
+    let before = past.next().map(Box::new);
+    Ok(Data { before, months: past.collect(), ..data })
+}
+
+/// What the goals' sources held on each of `days`, reading the history of balances once.
+fn snapshots(workspace: &mut wf::Workspace, data: &Data, days: &[Date]) -> wf::Result<Vec<Data>> {
+    let Some(&from) = days.iter().min() else { return Ok(Vec::new()) };
+    let today = dates::today();
+    let currency = data.net.map_or(Currency::EUR, |n| n.1);
+    let net = if data.goals.iter().any(|g| g.source == GoalSource::NetWorth) {
+        wf::net_worth(workspace, from, today, Some(currency), &[], false)?.days
+    } else {
+        Vec::new()
+    };
+    let followed = |a: &Account| data.goals.iter().any(|g| g.source == GoalSource::Account(a.id));
+    let ids: Vec<Uuid> = data.accounts.iter().filter(|(a, _)| followed(a)).map(|(a, _)| a.id).collect();
+    // What each goal's account held then: `account_values` would count everything recorded since.
+    let held = wf::value_history(workspace, from, today, &ids)?;
+    let mut out = Vec::new();
+    for &then in days {
+        let at = usize::try_from((then - from).whole_days()).unwrap_or(0);
+        let of = |(a, _): &(Account, i64)| Some((a.clone(), *held.get(&a.id)?.get(at)?));
+        out.push(Data {
+            accounts: data.accounts.iter().filter_map(of).collect(),
+            categories: data.categories.clone(),
+            saved: wf::goal_savings(workspace, Some(then))?,
+            net: Some((net.get(at).map_or(0, wf::DayWorth::total), currency)),
+            ..Data::default()
+        });
+    }
+    Ok(out)
 }
 
 /// Net worth today and its currency.
@@ -101,8 +153,9 @@ pub(super) fn net_now(workspace: &mut wf::Workspace) -> wf::Result<(i64, Currenc
 
 /// Saved so far, its currency, and the source's name; net worth has none.
 fn progress(data: &Data, goal: &SavingsGoal) -> (i64, Currency, String) {
-    let main = figures::main_currency(&data.accounts);
-    let net = data.net.unwrap_or((0, main));
+    // Net worth is read in the main currency, whether or not a goal follows it.
+    let net = data.net.unwrap_or((0, Currency::EUR));
+    let main = net.1;
     let (saved, currency) = figures::saved(goal, &data.accounts, &data.categories, &data.saved, main, net);
     let source = match goal.source {
         GoalSource::Account(id) => data.accounts.iter().find(|(a, _)| a.id == id).map(|(a, _)| a.name.clone()),
@@ -120,7 +173,33 @@ fn card(data: &Data, g: &SavingsGoal, today: Date, german: bool) -> Goal {
     #[allow(clippy::cast_precision_loss)] // an arc, not money
     let fraction = percent.min(100) as f32 / 100.0;
     let rate = g.target_date.and_then(|d| goal::monthly_rate(g.target_cents, saved, d, today));
+    let reached = data.before.as_ref().and_then(|past| {
+        // A category goal has only grown since it started.
+        let months = match g.source {
+            GoalSource::Category(_) => ((today - g.start).whole_days() / 30).clamp(1, PACE_MONTHS),
+            _ => PACE_MONTHS,
+        };
+        goal::reached_by(g.target_cents, saved, progress(past, g).0, months, today)
+    });
+    // What went in month by month: the difference between the month ends.
+    let held: Vec<i64> = data.months.iter().map(|past| progress(past, g).0).chain([saved]).collect();
+    let paid: Vec<i64> = held.windows(2).map(|w| w[1].saturating_sub(w[0])).collect();
+    let most = paid.iter().copied().max().unwrap_or(0).max(1);
+    let first = today.replace_day(1).unwrap_or(today);
+    let history: Vec<MonthBar> = paid
+        .iter()
+        .enumerate()
+        .map(|(i, cents)| {
+            let back = i32::try_from(paid.len() - 1 - i).unwrap_or(0);
+            #[allow(clippy::cast_precision_loss)] // a bar height, not money
+            let fraction = (*cents).max(0) as f32 / most as f32;
+            let month = dates::month_from(first, -back).unwrap_or(first).month();
+            MonthBar { month: u8::from(month).into(), fraction, value: shown(*cents) }
+        })
+        .collect();
     Goal {
+        history: model(history),
+        needed: if done { SharedString::new() } else { shown(g.target_cents.saturating_sub(saved)) },
         id: g.id.to_string().into(),
         name: g.name.as_str().into(),
         by: i32::from(form_code(g.source)),
@@ -132,6 +211,11 @@ fn card(data: &Data, g: &SavingsGoal, today: Date, german: bool) -> Goal {
         done,
         rate: rate.map(shown).unwrap_or_default(),
         date: g.target_date.map(|d| format::date(d).into()).unwrap_or_default(),
+        reached: reached.map_or(0, dates::key),
+        fundable: match g.source {
+            GoalSource::Account(id) => data.accounts.iter().any(|(a, _)| a.id != id && !a.archived && super::editor::spends(a.kind)),
+            _ => false,
+        },
     }
 }
 
@@ -141,6 +225,9 @@ fn publish(state: &State, app: &App) {
     let (today, german) = (dates::today(), german(app));
     let mut cards: Vec<Goal> = data.goals.iter().map(|g| card(data, g, today, german)).collect();
     cards.sort_by_key(|c| c.done);
+    if !cards.iter().any(|c| c.id == ui.get_picked()) {
+        ui.set_picked(SharedString::default());
+    }
     ui.set_cards(model(cards));
     publish_form(state, app);
 }
@@ -160,7 +247,8 @@ fn publish_form(state: &State, app: &App) {
     ui.set_by(i32::from(draft.by));
     let account = draft.accounts.get(draft.account).filter(|_| draft.by == 0).map(|(.., c)| *c);
     let other = data.net.filter(|_| draft.by == 2).map(|(_, c)| c);
-    ui.set_currency(format::symbol(&account.or(other).unwrap_or_else(|| figures::main_currency(&data.accounts))).into());
+    let main = data.net.map_or(Currency::EUR, |(_, c)| c);
+    ui.set_currency(format::symbol(&account.or(other).unwrap_or(main)).into());
     ui.set_date(draft.date.map(|d| format::date(d).into()).unwrap_or_default());
     ui.set_month(dates::month_of(draft.month));
     ui.set_today(dates::key(dates::today()));
@@ -180,7 +268,7 @@ pub fn reload(shared: &Shared, app: &App) {
         shared,
         app,
         |s| &mut s.goals.query,
-        load,
+        load_with_past,
         move |shared, app, outcome| {
             let mut state = lock(shared);
             let ui = app.global::<Goals>();
@@ -343,6 +431,12 @@ pub fn wire(shared: &Shared, app: &App) {
     on!(on_pick_account, |s, app, at| change(s, &app, |d| d.account = usize::try_from(at).unwrap_or(0)));
     on!(on_pick_category, |s, app, at| change(s, &app, |d| d.category = usize::try_from(at).unwrap_or(0)));
     on!(on_save, |s, app| save(s, &app));
+    on!(on_add_money, |s, app, id| {
+        let source = lock(s).goals.data.goals.iter().find(|g| g.id.to_string() == id.as_str()).map(|g| g.source);
+        if let Some(GoalSource::Account(account)) = source {
+            super::editor::move_money(s, &app, account, false, None);
+        }
+    });
     on!(on_ask_delete, |s, app, id| {
         let mut state = lock(s);
         let kept = &mut state.goals;

@@ -165,15 +165,21 @@ class App:
         for text in reversed(keys):
             self.call("dispatch_key_event", windowHandle=self.window, text=text, eventType="Release")
 
-    def scroll_down(self):
+    def scroll_down(self, x=550):
         """The window is 1100 × 760; what is scrolled out of view cannot be found."""
-        at = {"x": 550, "y": 400}
+        at = {"x": x, "y": 400}
         self.call("dispatch_pointer_scroll", windowHandle=self.window, position=at, deltaX=0, deltaY=-2000)
 
     def answer(self, *paths):
         """Queues what the next file dialogs return."""
         with open(self.dir / "answers", "a") as queue:
             queue.writelines(f"{p}\n" for p in paths)
+
+    def menu(self, entry):
+        """An entry of the open workspace's menu."""
+        button = lambda: next((t for r, t in self.texts() if r == "Button" and t.startswith("Workspace ")), None)
+        self.press(self._until("the workspace menu", button))
+        self.press(entry)
 
     def label_starting(self, prefix):
         return self._until(f"a label starting {prefix!r}", lambda: next((t for _, t in self.texts() if t.startswith(prefix)), None))

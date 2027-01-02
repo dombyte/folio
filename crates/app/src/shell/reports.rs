@@ -12,8 +12,8 @@ use super::with_picked;
 
 use folio_core::{Category, Currency};
 use folio_ui::{
-    App, BarPair, Main, Page, PayeeRow, PeriodRow, PlainExport, RangePick, ReportShare, ReportSummary, ReportWords, Reports, ReportsState,
-    Slice, ToastKind,
+    App, BarPair, Main, MonthBar, Page, PayeeRow, PlainExport, RangePick, ReportPart, ReportShare, ReportSummary, ReportWords, Reports,
+    ReportsState, ToastKind,
 };
 use folio_workflow::{self as wf, ReportCell, ReportTable};
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
@@ -22,7 +22,6 @@ use uuid::Uuid;
 
 mod page;
 
-use super::chart::BOX;
 use super::dates::{Period, key, month_from, today};
 use super::{Shared, State, detail, lock, open_private, transactions};
 use super::{chart, dates, figures, rows};
@@ -37,8 +36,9 @@ const MONTHS: usize = 24;
 pub struct Kept {
     /// `None` is this year.
     period: Option<Period>,
+    /// `None` is all accounts.
+    account: Option<Uuid>,
     /// `None` is the main one.
-    currency: Option<Currency>,
     data: Option<Data>,
     /// Counts reads; the answer to an overtaken one is dropped.
     query: u64,
@@ -57,10 +57,12 @@ struct Data {
     to: Date,
     /// What the figures of the period are compared with.
     before: (Date, Date),
+    /// The picked account's, else the main one.
     currency: Currency,
-    /// The one a reset shows.
-    main: Currency,
-    currencies: Vec<Currency>,
+    accounts: Vec<(folio_core::Account, i64)>,
+    account: Option<Uuid>,
+    /// Some account counts in another currency.
+    converted: bool,
     categories: Vec<Category>,
     /// Per day and currency from the start of `before` on, newest first.
     days: Vec<wf::DaySum>,
@@ -70,37 +72,58 @@ struct Data {
     missing: Vec<Currency>,
     spending: Vec<wf::CategorySum>,
     payees: Vec<wf::Payee>,
+    /// The expenses of the last months of the period, the oldest first.
+    months: Vec<(Date, Vec<wf::CategorySum>)>,
 }
 
-fn load(workspace: &mut wf::Workspace, range: Period, wanted: Option<Currency>) -> wf::Result<Data> {
+/// How many months the side panel shows.
+const BARS: i32 = 6;
+
+fn load(workspace: &mut wf::Workspace, range: Period, account: Option<Uuid>) -> wf::Result<Data> {
     let (from, to) = range.days(today());
-    let accounts = wf::account_balances(workspace)?;
-    let currencies = figures::currencies(&accounts);
-    let main = wf::main_currency(workspace)?;
-    let first = if currencies.contains(&main) { Some(main) } else { currencies.first().copied() };
-    let currency = wanted.filter(|c| currencies.contains(c)).or(first).unwrap_or(Currency::EUR);
+    let mut accounts = wf::account_balances(workspace)?;
+    rows::by_group(&mut accounts, |(a, _)| a);
+    let picked = accounts.iter().find(|(a, _)| Some(a.id) == account).map(|(a, _)| (a.id, a.currency));
+    let account = picked.map(|(id, _)| id);
+    let currency = match picked {
+        Some((_, currency)) => currency,
+        None => wf::main_currency(workspace)?,
+    };
+    let followed: Vec<Uuid> = account.into_iter().collect();
     // A picked range past today: up to today, so that the figure is the one the Overview shows, and level after it.
     let first_day = from.previous_day().unwrap_or(from);
-    let worth = wf::net_worth(workspace, first_day, to.min(today()).max(first_day), Some(currency), &[], to >= today())?;
+    let worth = wf::net_worth(workspace, first_day, to.min(today()).max(first_day), Some(currency), &followed, to >= today())?;
     let missing = worth.missing;
     let mut worth: Vec<i64> = worth.days.iter().map(wf::DayWorth::total).collect();
     let days = usize::try_from((to - first_day).whole_days()).unwrap_or(0) + 1;
     worth.resize(days, worth.last().copied().unwrap_or(0));
     let before = range.before(today());
-    let since = wf::ListFilter { from: Some(before.0), ..wf::ListFilter::default() };
+    let since = wf::ListFilter { from: Some(before.0), account, ..wf::ListFilter::default() };
+    let within = wf::ListFilter { from: Some(from), to: Some(to), account, ..wf::ListFilter::default() };
+    let last = to.min(today()).max(from);
+    let month = last.replace_day(1).unwrap_or(last);
+    let mut months = Vec::new();
+    for back in (0..BARS).rev() {
+        let Some(start) = month_from(month, -back) else { continue };
+        let end = month_from(start, 1).and_then(Date::previous_day).unwrap_or(last);
+        let filter = wf::ListFilter { from: Some(start), to: Some(end), account, ..wf::ListFilter::default() };
+        months.push((start, wf::category_expenses(workspace, &filter)?));
+    }
     Ok(Data {
+        months,
         from,
         to,
         before,
         currency,
-        main: first.unwrap_or(currency),
+        converted: account.is_none() && figures::converted(&accounts, currency),
         days: wf::transaction_days(workspace, &since)?,
         worth,
         missing,
-        spending: wf::category_spending(workspace, from, to)?,
-        payees: wf::top_payees(workspace, currency, from, to, None, PAYEES)?,
+        spending: wf::category_expenses(workspace, &within)?,
+        payees: wf::top_payees(workspace, currency, from, to, account, PAYEES)?,
         categories: wf::categories(workspace)?,
-        currencies,
+        accounts,
+        account,
     })
 }
 
@@ -131,14 +154,9 @@ fn stretches(days: &[wf::DaySum], currency: Currency, from: Date, to: Date) -> (
     (out, yearly)
 }
 
-/// Nothing in the period at all (1), or only in other currencies (2).
+/// Nothing to report in the period (1); what has no rate is named above and not counted.
 fn emptiness(d: &Data) -> i32 {
-    let within = || d.days.iter().filter(|x| x.date >= d.from && x.date <= d.to);
-    match (within().any(|x| x.currency == d.currency), within().next().is_some()) {
-        (true, _) => 0,
-        (false, false) => 1,
-        (false, true) => 2,
-    }
+    i32::from(!d.days.iter().any(|x| x.date >= d.from && x.date <= d.to && x.currency == d.currency))
 }
 
 /// Tenths of a percent of `part` in `whole`, written.
@@ -151,30 +169,38 @@ fn publish(state: &State, app: &App) {
     let kept = &state.reports;
     let german = german(app);
     ui.set_period(kept.period().index());
+    ui.set_period_at(kept.period().at(today()));
     if let Period::Custom(from, to) = kept.period() {
         ui.set_custom_from(key(from));
         ui.set_custom_to(key(to));
     }
     let Some(d) = &kept.data else { return };
     let money = |cents| SharedString::from(format::money(cents, d.currency, german));
-    ui.set_currencies(model(d.currencies.iter().map(|c| SharedString::from(c.to_string())).collect()));
-    ui.set_currency(chart::int(d.currencies.iter().position(|c| *c == d.currency).unwrap_or(0)));
-    ui.set_main_currency(d.main.to_string().into());
+    ui.set_accounts(model(d.accounts.iter().map(|(a, _)| SharedString::from(a.name.as_str())).collect()));
+    ui.set_account_leads(rows::filter_leads(d.accounts.iter().map(|(a, b)| (a, *b)), german));
+    let place = d.account.and_then(|id| d.accounts.iter().position(|(a, _)| a.id == id));
+    ui.set_account(place.map_or(0, |i| chart::int(i + 1)));
+    ui.set_currency(d.currency.to_string().into());
     ui.set_empty(emptiness(d));
 
     let (income, expense) = figures::flow(&d.days, d.currency, d.from, d.to);
     let net = income.saturating_add(expense);
-    ui.set_income(money(income));
-    ui.set_expense(money(expense));
-    ui.set_net(money(net));
-    ui.set_net_tone(figures::tone(net));
     ui.set_rate(percent(net, income, german).into());
     ui.set_summary(summary(d, kept.period(), german));
 
+    // What the sentence above the chart says, without signs.
+    let bare = |cents: i64| SharedString::from(format::balance(cents.saturating_abs(), d.currency, german));
+    let headline = |cents: i64| figures::marked(bare(cents).into(), d.converted);
+    ui.set_earned(headline(income));
+    ui.set_used(headline(expense));
+    ui.set_kept(headline(net));
+    ui.set_overspent(net < 0);
+    ui.set_nothing_earned(income <= 0);
+    let whole = d.from.ordinal() == 1 && d.to.month() == time::Month::December && d.to.day() == 31 && d.from.year() == d.to.year();
+    ui.set_whole_year(if whole { d.from.year() } else { 0 });
+
     let (parts, yearly) = stretches(&d.days, d.currency, d.from, d.to);
-    ui.set_yearly(yearly);
-    let nets: Vec<i64> = parts.iter().map(|s| s.income.saturating_add(s.expense)).collect();
-    let all = parts.iter().flat_map(|s| [s.income, s.expense.saturating_neg(), s.income.saturating_add(s.expense)]);
+    let all = parts.iter().flat_map(|s| [s.income, s.expense.saturating_neg()]);
     let (low, high, step) = chart::scale(all, 100, true);
     let span = high.saturating_sub(low);
     let with_year = parts.len() > 12;
@@ -185,38 +211,15 @@ fn publish(state: &State, app: &App) {
         with_year,
         first: figures::fraction(s.income, span),
         second: figures::fraction(s.expense.saturating_neg(), span),
-        first_text: money(s.income),
         second_text: money(s.expense),
         net_text: money(s.income.saturating_add(s.expense)),
     });
     ui.set_columns(model(columns.collect()));
     ui.set_ticks(chart::ticks(low, high, step, 100, german));
-    ui.set_zero(chart::height(0, low, high));
-    // The line runs from the middle of the first column to the middle of the last.
-    let net_line = nets.iter().enumerate().fold(String::new(), |mut path, (i, net)| {
-        let across = (chart::int(i) * 2 + 1) as f32 / (chart::int(nets.len()) * 2) as f32 * BOX as f32;
-        let down = (1. - chart::height(*net, low, high)) * BOX as f32;
-        path.push_str(&format!("{} {across:.0} {down:.0} ", if i == 0 { 'M' } else { 'L' }));
-        path
-    });
-    ui.set_net_line(net_line.into());
-    let rows = parts.iter().map(|s| {
-        let net = s.income.saturating_add(s.expense);
-        PeriodRow {
-            date: key(s.from),
-            yearly,
-            income: money(s.income),
-            expense: money(s.expense),
-            net: money(net),
-            tone: figures::tone(net),
-        }
-    });
-    ui.set_rows(model(rows.collect()));
 
     let all = figures::all_shares(&d.spending, &d.categories, d.currency);
     let spent = all.iter().fold(0i64, |s, r| s.saturating_add(r.2));
-    let ring = figures::largest(all.clone(), figures::SHARES);
-    let share = |(kind, id, cents): (i32, Option<Uuid>, i64), slice: usize| {
+    let shares = all.into_iter().map(|(kind, id, cents)| {
         let category = id.and_then(|id| d.categories.iter().find(|x| x.id == id));
         let colour = category.and_then(|x| x.color).map(rows::rgb);
         ReportShare {
@@ -224,42 +227,67 @@ fn publish(state: &State, app: &App) {
             kind,
             name: category.map(|x| x.name.as_str()).unwrap_or_default().into(),
             percent: percent(cents, spent, german).into(),
-            amount: money(cents.saturating_neg()),
+            fraction: figures::fraction(cents, spent),
+            amount: bare(cents),
             coloured: colour.is_some(),
             color: colour.unwrap_or_default(),
-            slice: chart::int(slice),
+            history: model(history(d, id, german)),
+            parts: model(parts_of(d, id, german)),
         }
-    };
-    let ring: Vec<_> = ring.into_iter().enumerate().map(|(i, row)| (row, share(row, i))).collect();
-    let mut before = 0i64;
-    let slices = ring.iter().map(|((_, _, cents), s)| {
-        let from = figures::fraction(before, spent);
-        before = before.saturating_add(*cents);
-        Slice { from, to: figures::fraction(before, spent), coloured: s.coloured, color: s.color }
     });
-    ui.set_hovered(-1);
-    ui.set_pointed(-1);
-    ui.set_slices(model(slices.collect()));
-    // The list names every category; those past the ring's own share its last slice, "the rest".
-    let last = ring.len().saturating_sub(1);
-    ui.set_shares(model(all.into_iter().enumerate().map(|(i, row)| share(row, i.min(last))).collect()));
-    ui.set_ring(model(ring.into_iter().map(|(_, s)| s).collect()));
-    ui.set_spent(format::balance(spent, d.currency, german).into());
-    let payees = d.payees.iter().map(|p| PayeeRow {
-        name: p.name.as_str().into(),
-        payments: format::count(p.payments, german).into(),
-        amount: money(p.cents),
-        share: percent(p.cents.saturating_neg(), expense.saturating_neg(), german).into(),
-    });
+    let shares: Vec<ReportShare> = shares.collect();
+    if !shares.iter().any(|s| s.id == ui.get_picked()) {
+        ui.set_picked(SharedString::default());
+    }
+    ui.set_shares(model(shares));
+    let payees = d.payees.iter().map(|p| PayeeRow { name: p.name.as_str().into(), amount: bare(p.cents) });
     ui.set_payees(model(payees.collect()));
 
-    let left_out: Vec<&str> = d.missing.iter().map(Currency::as_str).collect();
-    ui.set_missing(left_out.join(", ").into());
-    let values = d.worth.clone();
-    ui.set_worth(chart::worth_plot(&values, d.from, d.currency, german));
+    let period = d.days.iter().filter(|x| x.date >= d.from && x.date <= d.to).map(|x| x.currency);
+    ui.set_missing(figures::left_out(d.missing.iter().copied().chain(period), d.currency));
     ui.set_from(key(d.from));
     ui.set_to(key(d.to));
-    ui.set_balance(format::balance(values.last().copied().unwrap_or(0), d.currency, german).into());
+}
+
+/// The category `id` stands under, and whether the sum is the top one's own.
+fn top_of(d: &Data, category: Option<Uuid>) -> Option<Uuid> {
+    let own = category.and_then(|id| d.categories.iter().find(|x| x.id == id));
+    own.map(|x| x.parent_id.unwrap_or(x.id))
+}
+
+/// What a category and those below it took in each of the last months.
+fn history(d: &Data, top: Option<Uuid>, german: bool) -> Vec<MonthBar> {
+    let spent = |sums: &[wf::CategorySum]| {
+        let own = sums.iter().filter(|s| s.currency == d.currency && top_of(d, s.category) == top);
+        own.fold(0i64, |sum, s| sum.saturating_sub(s.cents))
+    };
+    let values: Vec<(Date, i64)> = d.months.iter().map(|(month, sums)| (*month, spent(sums))).collect();
+    let most = values.iter().map(|v| v.1).max().unwrap_or(0).max(1);
+    let bar = |(month, cents): (Date, i64)| MonthBar {
+        month: u8::from(month.month()).into(),
+        fraction: figures::fraction(cents, most),
+        value: format::balance(cents, d.currency, german).into(),
+    };
+    values.into_iter().map(bar).collect()
+}
+
+/// What a category's sub-categories took in the period, largest first; its own entries without a name.
+/// Empty without sub-categories.
+fn parts_of(d: &Data, top: Option<Uuid>, german: bool) -> Vec<ReportPart> {
+    let mut parts: Vec<(Option<Uuid>, i64)> = Vec::new();
+    for s in d.spending.iter().filter(|s| top.is_some() && s.currency == d.currency && top_of(d, s.category) == top) {
+        parts.push((s.category.filter(|c| Some(*c) != top), s.cents.saturating_neg()));
+    }
+    if parts.iter().all(|p| p.0.is_none()) {
+        return Vec::new();
+    }
+    // Those with a name first, then the rest of the category's own.
+    parts.sort_by(|a, b| (a.0.is_none(), b.1).cmp(&(b.0.is_none(), a.1)));
+    let part = |(id, cents): (Option<Uuid>, i64)| {
+        let name = id.and_then(|id| d.categories.iter().find(|x| x.id == id)).map(|x| x.name.as_str());
+        ReportPart { name: name.unwrap_or_default().into(), amount: format::balance(cents, d.currency, german).into() }
+    };
+    parts.into_iter().map(part).collect()
 }
 
 /// What the printed report says beyond the page: comparisons with the period before and the facts of
@@ -290,11 +318,11 @@ fn summary(d: &Data, range: Period, german: bool) -> ReportSummary {
     let top = all.iter().find(|r| r.0 == 0);
     let values = d.worth.clone();
     let (start, end) = (values.first().copied().unwrap_or(0), values.last().copied().unwrap_or(0));
-    let whole_year = matches!(range, Period::ThisYear | Period::LastYear);
+    let whole_year = matches!(range, Period::Year(_));
     ReportSummary {
         today: key(today()),
         year: if whole_year { d.from.year() } else { 0 },
-        full_year: matches!(range, Period::LastYear),
+        full_year: matches!(range, Period::Year(n) if n < 0),
         spans_years: d.from.year() != d.to.year(),
         yearly,
         income_change: change(income, was_income),
@@ -376,7 +404,7 @@ fn page(d: &Data, words: &ReportWords, german: bool) -> page::Page {
         font: String::new(),
         german,
         title: words.title.to_string(),
-        subtitle: words.subtitle.to_string(),
+        subtitle: account_name(d).map_or_else(|| words.subtitle.to_string(), |name| format!("{} · {name}", words.subtitle)),
         footer: words.footer.to_string(),
         figures: vec![
             figure(&words.income, money(income), 1, &words.income_note),
@@ -457,10 +485,18 @@ fn tables(d: &Data, words: &[SharedString], german: bool) -> [ReportTable; 4] {
     [table(1, &[5, 6, 7, 8], months), table(2, &[10, 7, 11], categories), table(3, &[12, 13, 7], payees), table(4, &[5, 14], balance)]
 }
 
+/// The one account the report is about, if it is.
+fn account_name(d: &Data) -> Option<&str> {
+    d.accounts.iter().find(|(a, _)| Some(a.id) == d.account).map(|(a, _)| a.name.as_str())
+}
+
 /// The tables of the report on screen, each title naming the period and currency.
 fn shown(state: &State, words: &[SharedString], german: bool) -> Option<[ReportTable; 4]> {
     let d = state.reports.data.as_ref()?;
-    let named = format!("{} – {} · {}", format::date(d.from), format::date(d.to), d.currency);
+    let mut named = format!("{} – {} · {}", format::date(d.from), format::date(d.to), d.currency);
+    if let Some(name) = account_name(d) {
+        named = format!("{named} · {name}");
+    }
     let mut tables = tables(d, words, german);
     for t in &mut tables {
         t.title = format!("{} · {named}", t.title);
@@ -509,15 +545,15 @@ pub fn reload(shared: &Shared, app: &App) {
     if !showing(app, Page::Reports) {
         return;
     }
-    let (range, currency) = {
-        let state = lock(shared);
-        (state.reports.period(), state.reports.currency)
+    let (range, account) = {
+        let kept = &lock(shared).reports;
+        (kept.period(), kept.account)
     };
     detail::latest(
         shared,
         app,
         |s| &mut s.reports.query,
-        move |workspace| load(workspace, range, currency),
+        move |workspace| load(workspace, range, account),
         move |shared, app, outcome| {
             let mut state = lock(shared);
             let ui = app.global::<Reports>();
@@ -542,21 +578,14 @@ pub fn reset(app: &App) {
     let ui = app.global::<Reports>();
     ui.set_state(ReportsState::Loading);
     ui.set_period(Period::ThisYear.index());
-    ui.set_currencies(ModelRc::default());
+    ui.set_period_at(Period::ThisYear.at(today()));
     ui.set_columns(ModelRc::default());
     ui.set_ticks(ModelRc::default());
-    ui.set_rows(ModelRc::default());
-    ui.set_slices(ModelRc::default());
     ui.set_shares(ModelRc::default());
-    ui.set_ring(ModelRc::default());
+    ui.set_accounts(ModelRc::default());
+    ui.set_account_leads(ModelRc::default());
     ui.set_payees(ModelRc::default());
-    for set in [Reports::set_income, Reports::set_expense, Reports::set_net, Reports::set_rate, Reports::set_spent, Reports::set_balance] {
-        set(&ui, SharedString::default());
-    }
-    ui.set_net_line(SharedString::default());
-    ui.set_worth(Default::default());
-    ui.set_hovered(-1);
-    ui.set_pointed(-1);
+    ui.set_rate(SharedString::default());
     ui.set_error(SharedString::default());
     ui.set_asked(PlainExport::None);
 }
@@ -580,11 +609,11 @@ pub fn wire(shared: &Shared, app: &App) {
             pick(s, &app, |k| k.period = Some(period));
         }
     });
-    on!(on_pick_currency, |s, app, index| {
-        let picked = lock(s).reports.data.as_ref().and_then(|d| d.currencies.get(usize::try_from(index).ok()?).copied());
-        pick(s, &app, |k| k.currency = picked);
+    on!(on_step_period, |s, app, by| {
+        let period = lock(s).reports.period().step(by);
+        pick(s, &app, |k| k.period = Some(period));
     });
-    on!(on_reset, |s, app| pick(s, &app, |k| (k.period, k.currency) = (None, None)));
+    on!(on_reset, |s, app| pick(s, &app, |k| k.period = None));
     on!(on_apply_range, |s, app| {
         let range = app.global::<RangePick>();
         let (from, to) = (range.get_from(), range.get_to());
@@ -592,6 +621,14 @@ pub fn wire(shared: &Shared, app: &App) {
         if let (Some(from), Some(to)) = (dates::day(from), dates::day(if to == 0 { from } else { to })) {
             pick(s, &app, |k| k.period = Some(Period::Custom(from, to)));
         }
+    });
+    on!(on_pick_account, |s, app, at| {
+        {
+            let kept = &mut lock(s).reports;
+            let picked = usize::try_from(at - 1).ok().and_then(|i| kept.data.as_ref()?.accounts.get(i));
+            kept.account = picked.map(|(a, _)| a.id);
+        }
+        reload(s, &app);
     });
     on!(on_open_category, |s, app, id| {
         let Ok(id) = Uuid::parse_str(&id) else { return };
@@ -628,12 +665,14 @@ mod tests {
         assert!(yearly);
         assert_eq!(years.iter().map(|s| (s.from.year(), s.expense)).collect::<Vec<_>>(), [(2024, -50), (2025, 0), (2026, -300)]);
         let d = Data {
+            months: Vec::new(),
+            accounts: Vec::new(),
+            account: None,
             from: date!(2026 - 01 - 01),
             to: date!(2026 - 02 - 28),
             before: (date!(2025 - 01 - 01), date!(2025 - 02 - 28)),
             currency: Currency::EUR,
-            main: Currency::EUR,
-            currencies: vec![Currency::EUR],
+            converted: false,
             categories: Vec::new(),
             days,
             // The day before the period, January, February.
@@ -685,11 +724,40 @@ mod tests {
         let before = |p: Period| p.before(date!(2026 - 03 - 10));
         assert_eq!(before(Period::ThisMonth), (date!(2026 - 02 - 01), date!(2026 - 02 - 10)));
         assert_eq!(before(Period::ThisYear), (date!(2025 - 01 - 01), date!(2025 - 03 - 10)));
-        assert_eq!(before(Period::LastYear), (date!(2024 - 01 - 01), date!(2024 - 12 - 31)));
+        assert_eq!(before(Period::Year(-1)), (date!(2024 - 01 - 01), date!(2024 - 12 - 31)));
         assert_eq!(before(Period::ThisQuarter), (date!(2025 - 10 - 01), date!(2025 - 12 - 08)));
-        assert_eq!(before(Period::LastMonth), (date!(2026 - 01 - 01), date!(2026 - 01 - 31)));
+        assert_eq!(before(Period::Month(-1)), (date!(2026 - 01 - 01), date!(2026 - 01 - 31)));
         // As many days, so a leap day moves the end.
         assert_eq!(before(Period::Last2Years), (date!(2022 - 04 - 01), date!(2024 - 03 - 09)));
         assert_eq!(before(Period::Custom(date!(2026 - 03 - 01), date!(2026 - 03 - 07))), (date!(2026 - 02 - 22), date!(2026 - 02 - 28)));
+    }
+
+    #[test]
+    fn converted_figures_above_the_chart_are_marked() {
+        i_slint_backend_testing::init_no_event_loop();
+        let app = App::new().unwrap();
+        let mut state = State::default();
+        let day = date!(2026 - 01 - 01);
+        state.reports.data = Some(Data {
+            months: Vec::new(),
+            accounts: Vec::new(),
+            account: None,
+            from: day,
+            to: day,
+            before: (day, day),
+            currency: Currency::EUR,
+            converted: true,
+            categories: Vec::new(),
+            days: Vec::new(),
+            worth: vec![0, 0],
+            spending: Vec::new(),
+            missing: Vec::new(),
+            payees: Vec::new(),
+        });
+        publish(&state, &app);
+        let ui = app.global::<Reports>();
+        for figure in [ui.get_earned(), ui.get_used(), ui.get_kept()] {
+            assert!(figure.starts_with('\u{2248}'), "{figure}");
+        }
     }
 }

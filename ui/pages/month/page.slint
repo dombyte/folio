@@ -1,0 +1,164 @@
+import { Importer } from "../import/state.slint";
+import { ShortAccounts } from "../shared/cover.slint";
+import { AccountFilter } from "../shared/filters.slint";
+import { Theme, Body, Caption, Card, Spinner, LoadFailed, ActionLine, Icons, DateLine, Dates, Figure, LeadText, Section, IncomeChart, CategoryHead, CategoryRow, TableCard, LinkButton, Button } from "../../design/index.slint";
+import { MonthView, MonthState } from "state.slint";
+import { CalendarMonth } from "../calendar/page.slint";
+import { Main, Page } from "../shell/state.slint";
+
+// The figure and what it means.
+component Headline inherits VerticalLayout {
+    in property <bool> narrow;
+    // No room for both sentences on one line.
+    in property <bool> stacked;
+    property <bool> behind: MonthView.behind.length > 0;
+    property <string> month: Dates.month(MonthView.month);
+    property <string> first: MonthView.short && MonthView.past ? @tr("short in {}: more went out than came in.", self.month)
+        : MonthView.short ? @tr("short in {}: more goes out than comes in.", self.month)
+        : MonthView.past ? @tr("left over in {}.", self.month)
+        : MonthView.current && !self.behind ? @tr("left to spend until {}.", Dates.day-month(MonthView.end-day, MonthView.month))
+        : @tr("expected to be left in {}.", self.month);
+    property <string> second: self.behind ? @tr("Everyday spending after {} is not in yet.", MonthView.behind[0].date)
+        : MonthView.daily != "" ? @tr("{n} day left: {0} a day." | "{n} days left: {0} a day." % MonthView.days-left, MonthView.daily) : "";
+    spacing: Theme.space-xs;
+    Figure { text: MonthView.left; small: root.narrow; color: MonthView.short ? Theme.neg : Theme.fg; }
+    if !root.stacked: HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-s;
+        LeadText { text: root.first; wrap: no-wrap; }
+        if root.second != "": LeadText { text: root.second; color: Theme.mut; min-width: 0; overflow: elide; wrap: no-wrap; }
+    }
+    if root.stacked: LeadText { text: root.first; min-width: 0; }
+    if root.stacked && root.second != "": LeadText { text: root.second; color: Theme.mut; min-width: 0; }
+    if MonthView.current && MonthView.recorded != "": Body {
+        text: @tr("Recorded up to {}", MonthView.recorded);
+        color: root.behind ? Theme.warn : Theme.mut;
+        min-width: 0;
+    }
+    if MonthView.left-out != "": Caption { text: @tr("{} is left out: there is no exchange rate.", MonthView.left-out); color: Theme.warn; min-width: 0; }
+}
+
+component Categories inherits TableCard {
+    // 0 all columns, 1 without the usual month, 2 also without the budget.
+    in property <int> short;
+    in property <bool> picks;
+    CategoryHead {
+        short: root.short;
+        category: @tr("Category");
+        spent: @tr("Spent");
+        budget: @tr("Budget");
+        usual: @tr("Usual month");
+        left: @tr("Left");
+    }
+    for item[index] in MonthView.categories: CategoryRow {
+        short: root.short;
+        name: item.name != "" ? item.name : @tr("No category");
+        tint: item.color;
+        coloured: item.coloured;
+        spent: item.spent;
+        budgeted: item.limit != "";
+        budget: item.limit != "" ? @tr("of {}", item.limit) : @tr("No budget");
+        fraction: item.fraction;
+        over: item.state == 2;
+        usual: item.usual;
+        left: item.limit == "" ? "" : item.state == 2 ? @tr("{} over", item.left) : item.left;
+        current: root.picks && MonthView.picked.id == item.id;
+        last: index == MonthView.categories.length - 1;
+        description: item.limit != "" ? self.left + ", " + @tr("{0} of {1}", item.spent, item.limit) + ", " + @tr("{} %", item.percent) : item.spent;
+        clicked => {
+            if root.picks && item.id != "none" { MonthView.pick(item.id); } else { MonthView.open(item.id); }
+        }
+    }
+}
+
+export component MonthPage inherits VerticalLayout {
+    in property <bool> narrow;
+    // No room for the table's budget column.
+    in property <bool> stacked;
+    // Room for the payments along a line, and for every column.
+    in property <bool> wide;
+    // The side panel stands beside: a click picks a category for it.
+    in property <bool> picks;
+    spacing: Theme.space-l;
+    alignment: start;
+    if root.narrow: HorizontalLayout { alignment: center; CalendarMonth { } }
+    if root.narrow && MonthView.state == MonthState.ready: HorizontalLayout {
+        alignment: center;
+        AccountFilter {
+            items: MonthView.accounts;
+            leads: MonthView.account-leads;
+            current: MonthView.account;
+            picked(index) => { MonthView.pick-account(index); }
+        }
+    }
+    if MonthView.state == MonthState.loading: HorizontalLayout { alignment: center; Spinner { } }
+    if MonthView.state == MonthState.failed: LoadFailed { error: MonthView.error; retry => { MonthView.shown(); } }
+    if MonthView.state == MonthState.ready: Headline { narrow: root.narrow; stacked: root.stacked; }
+    if MonthView.state == MonthState.ready: IncomeChart {
+        income-name: @tr("Income");
+        income: MonthView.income;
+        note: MonthView.income-planned == "" || root.narrow ? "" : @tr("{0} recorded, {1} planned", MonthView.income-recorded, MonthView.income-planned);
+        spent: MonthView.spent-part;
+        coming: MonthView.coming-part;
+        over: MonthView.over-part;
+        spent-name: @tr("Spent");
+        spent-value: MonthView.spent;
+        coming-name: MonthView.past ? "" : @tr("Still to come");
+        coming-value: MonthView.coming;
+        left-name: MonthView.short ? @tr("Not covered") : MonthView.past ? @tr("Kept") : @tr("Left");
+        left-value: MonthView.left;
+    }
+    if MonthView.state == MonthState.ready && MonthView.usual-missing != "": Card {
+        Body {
+            text: @tr("Everyday spending since then is usually about {0}. That would leave about {1}.", MonthView.usual-missing, MonthView.usual-left);
+            min-width: 0;
+        }
+    }
+    // Without the side panel, what it would say stands in the page.
+    if MonthView.state == MonthState.ready && !root.picks && MonthView.behind.length > 0: HorizontalLayout {
+        alignment: start;
+        Button { icon: Icons.download; text: @tr("Import statement"); kind: secondary; clicked => { Main.go(Page.imports); Importer.pick-tab(0); } }
+    }
+    if MonthView.state == MonthState.ready && !root.picks: ShortAccounts { }
+    if MonthView.state == MonthState.ready && MonthView.upcoming.length > 0: VerticalLayout {
+        spacing: Theme.space-s;
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            Section { text: @tr("Still to come"); horizontal-stretch: 1; min-width: 0; overflow: elide; }
+            LinkButton { text: @tr("Open timeline"); clicked => { Main.go(Page.timeline); } }
+        }
+        if root.wide: DateLine {
+            points: MonthView.points;
+            start: MonthView.current ? @tr("Today") : "";
+            end: Dates.day-month(MonthView.end-day, MonthView.month);
+            clicked => { Main.go(Page.timeline); }
+        }
+        if !root.wide: Card {
+            for item in MonthView.upcoming: ActionLine {
+                narrow: root.narrow;
+                icon: Icons.repeat;
+                title: item.name;
+                meta: item.date;
+                tone: item.days < 0 ? 2 : 0;
+                amount: item.amount;
+                positive: item.positive;
+                quiet: @tr("Already recorded");
+                quiet-label: @tr("Already recorded: {}", item.name);
+                main: @tr("Record");
+                main-label: @tr("Record {}", item.name);
+                decline => { MonthView.tick(item.id); }
+                accept => { MonthView.record(item.id); }
+            }
+        }
+    }
+    if MonthView.state == MonthState.ready: VerticalLayout {
+        spacing: Theme.space-s + Theme.space-xs;
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            Section { text: MonthView.behind.length > 0 ? @tr("Recorded so far") : @tr("Where it went"); horizontal-stretch: 1; min-width: 0; overflow: elide; }
+            LinkButton { text: @tr("Show transactions"); clicked => { MonthView.open(""); } }
+        }
+        if MonthView.categories.length == 0: Caption { text: @tr("Nothing spent in this month."); min-width: 0; }
+        if MonthView.categories.length > 0: Categories { short: root.stacked ? 2 : root.wide ? 0 : 1; picks: root.picks; }
+    }
+}

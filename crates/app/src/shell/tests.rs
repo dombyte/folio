@@ -11,8 +11,8 @@ use folio_core::{AccountKind, Contract, Currency, EntryDraft, EntryKind, Interva
 use folio_ui::{
     AccountDialog, Accounts, AccountsState, Agenda, AmountHint, BackupsState, Budgets, BudgetsState, CalendarState, Categories,
     CategoriesState, CategoryDialog, ContractDialog, Contracts, ContractsState, DataCheck, Detail, Editor, FullCheckState, GoalDialog,
-    Goals, GoalsState, ImportFailure, ImportStep, Importer, ListState, Main, NoticeKind, Overview, OverviewState, Page, PlainExport,
-    ProfileEditor, Question, RangePick, Reports, ReportsState, RowKind, Settings, SettingsDialog, SplitHint, ToastKind, Transactions,
+    Goals, GoalsState, Home, HomeState, ImportFailure, ImportStep, Importer, ListState, Main, NoticeKind, Page, PlainExport, ProfileEditor,
+    Question, RangePick, Reports, ReportsState, RowKind, Search, Settings, SettingsDialog, SplitHint, ToastKind, Transactions,
 };
 use slint::platform::{Key, WindowEvent};
 use slint::{Model, SharedString};
@@ -27,8 +27,6 @@ thread_local! {
 }
 use crate::format;
 
-const SEARCH: &str = "Search payee, category, description";
-
 fn press(app: &App, label: &str) {
     // A heading may carry the same text as the button.
     let found = ElementHandle::find_by_accessible_label(app, label).find(|e| e.accessible_role() == Some(AccessibleRole::Button));
@@ -42,6 +40,30 @@ fn fill(app: &App, label: &str, value: &str) {
 
 fn shows(app: &App, label: &str) -> bool {
     ElementHandle::find_by_accessible_label(app, label).next().is_some()
+}
+
+/// Picks `entry` in the menu of the open workspace.
+fn menu(app: &App, entry: &str) {
+    press(app, &format!("Workspace {}", app.global::<Gate>().get_workspace_name()));
+    activate_last(app, entry);
+}
+
+/// Goes where `label` leads: to its tab first, then to the view or button there.
+fn nav(app: &App, label: &str) {
+    let tab = match label {
+        "Overview" => return press(app, "Home"),
+        "Calendar" => "Month",
+        "Accounts and assets" | "Reports" => "Wealth",
+        "Budgets" | "Goals" | "Regular payments" => "Plan",
+        "Settings" | "Close workspace" => return menu(app, label),
+        "Categories" => {
+            menu(app, "Settings");
+            return press(app, label);
+        }
+        _ => return press(app, label),
+    };
+    press(app, tab);
+    press(app, label);
 }
 
 /// Presses `keys` together, the last one while the others are held.
@@ -101,7 +123,7 @@ async fn first_start(shell: &Shell, app: &App) {
     for (button, ticked) in [("Cancel", true), ("Continue", false)] {
         {
             let mut state = lock(&shell.0);
-            (state.prefs.menu_asked, state.prefs.update_check) = (false, 0);
+            (state.prefs.app_menu, state.prefs.update_check) = (0, 0);
         }
         settings.set_menu_asking(true);
         update.set_asking(true);
@@ -114,7 +136,7 @@ async fn first_start(shell: &Shell, app: &App) {
         turn().await;
         assert!(!shows(app, "Before you start"), "{button}");
         let state = lock(&shell.0);
-        assert!(state.prefs.menu_asked && state.prefs.update_check == 2, "{button}: nothing turned on, not asked again");
+        assert!(state.prefs.app_menu == 2 && state.prefs.update_check == 2, "{button}: nothing turned on, not asked again");
     }
     let answer = std::rc::Rc::new(std::cell::Cell::new(None));
     let (given, weak) = (answer.clone(), app.as_weak());
@@ -154,9 +176,9 @@ async fn update_notice_and_question(shell: &Shell, app: &App) {
     assert!(!shows(app, "Folio 9.0.0 is available"), "put away until the next start");
     let settings = app.global::<folio_ui::Settings>();
     assert!(!settings.get_menu_asking(), "not an AppImage");
-    lock(&shell.0).prefs.menu_asked = false;
+    lock(&shell.0).prefs.app_menu = 0;
     settings.invoke_answer_menu(false);
-    assert!(lock(&shell.0).prefs.menu_asked, "asked once");
+    assert!(lock(&shell.0).prefs.app_menu != 0, "asked once");
     let file = std::env::temp_dir().join(format!("folio-test-update-{}", std::process::id()));
     std::fs::write(&file, "new").unwrap();
     let pending = || crate::update::Pending { install: crate::update::Install::Setup, file: file.clone() };
@@ -210,7 +232,7 @@ async fn update_notice_and_question(shell: &Shell, app: &App) {
     assert!(!update::note_unfinished(&shell.0, "9.0.0"));
 }
 
-/// The main window of an open workspace: notices, pages, the narrow drawer and restoring an export.
+/// The main window of an open workspace: notices, pages, the narrow window and restoring an export.
 async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     let screen = || app.global::<Gate>().get_screen();
     let main = app.global::<Main>();
@@ -226,64 +248,132 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     until("full check done", || main.get_full_check() == FullCheckState::Done).await;
     assert!(shows(app, "Workspace checked"));
     update_notice_and_question(shell, app).await;
-    press(app, "Show contract");
+    // Home names the deadline in its side panel.
+    let deadline = main.get_notices().row_data(0).expect("the reminder");
+    press(app, &format!("Cancel {} by {}", deadline.name, deadline.detail));
     assert!(main.get_page() == Page::Contracts);
+    turn().await;
     press(app, "Dismiss");
     assert_eq!(main.get_notices().row_count(), 0);
 
-    // At the size the window opens with, the toggle stays put and the last page stays in view above it.
-    app.window().set_size(slint::LogicalSize::new(1100., 760.));
-    let entry = |label| {
-        let mut found = ElementHandle::find_by_accessible_label(app, label);
-        found.find(|e| e.accessible_role() == Some(AccessibleRole::Button)).unwrap()
-    };
-    let toggle = entry("Collapse sidebar").absolute_position().y;
-    let in_view = || {
-        let last = entry("Regular payments");
-        // Between them: the gap, the divider and the gap.
-        assert!(last.absolute_position().y + last.size().height <= toggle - 9.);
-    };
-    in_view();
-    press(app, "Collapse sidebar");
-    assert_eq!(lock(&shell.0).prefs.sidebar, 2);
-    assert_eq!(entry("Expand sidebar").absolute_position().y, toggle);
-    in_view();
-    press(app, "Expand sidebar");
-    app.window().set_size(slint::LogicalSize::new(600., 900.));
-    assert!(!shows(app, "Accounts"), "a narrow window hides the sidebar");
-    press(app, "Menu");
-    press(app, "Accounts");
-    assert!(main.get_page() == Page::Accounts && !main.get_drawer());
+    // Narrow, the tabs get a row of their own and lead to the same views.
+    app.window().set_size(slint::LogicalSize::new(420., 900.));
+    press(app, "Wealth");
+    assert!(main.get_page() == Page::Accounts);
+    nav(app, "Reports");
+    assert!(main.get_page() == Page::Reports);
+    nav(app, "Accounts and assets");
+    assert!(main.get_page() == Page::Accounts);
+    // A focused tab is rebuilt where the bar changes its shape; the shortcuts must outlive that.
+    app.window().set_size(slint::LogicalSize::new(710., 900.));
+    settle().await;
+    chord(app, &[Key::Tab.into()]);
+    settle().await;
+    app.window().set_size(slint::LogicalSize::new(690., 900.));
+    settle().await;
+    chord(app, &[Key::Control.into(), "n".into()]);
+    until("the editor after the bar was rebuilt", || app.global::<Editor>().get_open()).await;
+    app.global::<Editor>().invoke_cancel();
+    turn().await;
     // Tall enough for every card: what is below the window cannot be pressed.
     app.window().set_size(slint::LogicalSize::new(1100., 2600.));
+
+    // An untouched form closes at once; one with typed text asks before it is dropped.
+    nav(app, "Accounts and assets");
+    let form = || app.global::<folio_ui::Accounts>().get_dialog();
+    press(app, "Add account or asset");
+    turn().await;
+    activate_last(app, "Add account");
+    settle().await;
+    chord(app, &[Key::Escape.into()]);
+    assert!(form() == folio_ui::AccountDialog::None);
+    press(app, "Add account or asset");
+    turn().await;
+    activate_last(app, "Add account");
+    settle().await;
+    ElementHandle::find_by_accessible_label(app, "Name").next().unwrap().invoke_accessible_default_action();
+    turn().await;
+    chord(app, &["a".into()]);
+    chord(app, &[Key::Escape.into()]);
+    turn().await;
+    assert!(form() == folio_ui::AccountDialog::Form);
+    press(app, "Keep editing");
+    turn().await;
+    press(app, "Cancel");
+    turn().await;
+    press(app, "Discard");
+    assert!(form() == folio_ui::AccountDialog::None);
+    settle().await;
+
+    // One click beside a form closes it and does what it would do without it; typed input is asked about first.
+    let click = |label: &str| {
+        let button = |e: &ElementHandle| e.accessible_role() == Some(AccessibleRole::Button);
+        let found = ElementHandle::find_by_accessible_label(app, label).find(button).unwrap();
+        let (at, size) = (found.absolute_position(), found.size());
+        let position = slint::LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.);
+        let button = slint::platform::PointerEventButton::Left;
+        app.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+        app.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+    };
+    press(app, "Add account or asset");
+    turn().await;
+    activate_last(app, "Add account");
+    settle().await;
+    click("Reports");
+    until("the other view", || main.get_page() == Page::Reports).await;
+    assert!(form() == folio_ui::AccountDialog::None);
+    nav(app, "Accounts and assets");
+    turn().await;
+    press(app, "Add account or asset");
+    turn().await;
+    activate_last(app, "Add account");
+    settle().await;
+    ElementHandle::find_by_accessible_label(app, "Name").next().unwrap().invoke_accessible_default_action();
+    turn().await;
+    chord(app, &["a".into()]);
+    click("Reports");
+    turn().await;
+    assert!(form() == folio_ui::AccountDialog::Form && main.get_page() == Page::Accounts);
+    press(app, "Discard");
+    until("the view that was clicked", || main.get_page() == Page::Reports).await;
+    settle().await;
+
+    // A click answered with "keep editing" is forgotten: a later discard goes nowhere.
+    nav(app, "Accounts and assets");
+    turn().await;
+    press(app, "Add account or asset");
+    turn().await;
+    activate_last(app, "Add account");
+    settle().await;
+    ElementHandle::find_by_accessible_label(app, "Name").next().unwrap().invoke_accessible_default_action();
+    turn().await;
+    chord(app, &["a".into()]);
+    click("Reports");
+    turn().await;
+    chord(app, &[Key::Escape.into()]);
+    turn().await;
+    chord(app, &[Key::Escape.into()]);
+    turn().await;
+    press(app, "Discard");
+    assert!(form() == folio_ui::AccountDialog::None);
+    settle().await;
+    settle().await;
+    assert!(main.get_page() == Page::Accounts, "the forgotten click stays forgotten");
 
     reopen(shell, app).await;
     assert!(main.get_page() == Page::Overview, "a new session starts on the overview");
     assert_eq!(main.get_notices().row_count(), 1, "the reminder returns");
 
-    // Without a transaction the steps stand above the cards, and hiding them changes no card.
-    let page = app.global::<Overview>();
-    until("an empty overview", || page.get_state() == OverviewState::Ready && page.get_empty()).await;
-    let cards = || page.get_places().iter().filter(|p| p.present).map(|p| p.card).collect::<Vec<_>>();
-    // All but "Plan": there is no budget and no goal.
-    assert_eq!(cards(), [0, 1, 2, 3, 4, 5, 6, 8]);
-    press(app, "Customize overview");
-    turn().await;
-    press(app, "Add card");
-    fill(app, "Name", "Pocket");
-    activate_last(app, "Add card");
-    until("a card of one's own", || cards().contains(&9)).await;
-    press(app, "Done");
-    page.invoke_dismiss_steps();
-    turn().await;
-    assert!(shows(app, "Customize overview") && cards().contains(&9));
-    page.invoke_show_steps();
-    turn().await;
+    lock(&shell.0).prefs.start_page = 3;
+    reopen(shell, app).await;
+    assert!(main.get_page() == Page::Budgets, "a new session starts on the chosen page");
+    lock(&shell.0).prefs.start_page = 0;
+    reopen(shell, app).await;
 
     // The shortcuts still work after the focused control is gone with its notice. On an empty page
     // the notice is the last thing the keyboard reaches.
-    // The keyboard reaches a notice where it is shown; the overview has controls after it.
-    press(app, "Regular payments");
+    // The keyboard reaches a notice where it is shown.
+    nav(app, "Regular payments");
     turn().await;
     chord(app, &[Key::Backtab.into()]);
     chord(app, &[Key::Return.into()]);
@@ -293,16 +383,16 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     until("the editor after a dismissed notice", || app.global::<Editor>().get_open()).await;
     chord(app, &[Key::Escape.into()]);
     turn().await;
-    press(app, "Close workspace");
+    nav(app, "Close workspace");
 
     // A restored export announces its contract at once.
     press(app, "Import a workspace");
     check_restore(&shell.0, app, zip);
     until("contract export checked", || app.global::<Gate>().get_restore_check() == Check::Ok).await;
-    fill(app, "Workspace name", "Vertrag neu");
+    fill(app, "Name", "Vertrag neu");
     press(app, "Import");
     until("reminder after restore", || screen() == Screen::Open && main.get_notices().row_count() == 1).await;
-    press(app, "Close workspace");
+    nav(app, "Close workspace");
 }
 
 /// A workspace with a transaction today, one last year and enough rows for several pages.
@@ -363,12 +453,12 @@ fn record(workspace: &mut wf::Workspace, draft: EntryDraft, file: Option<wf::New
 async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     let list = app.global::<Transactions>();
     let ready = || list.get_state() == ListState::Ready;
-    let count = || String::from(list.get_count());
+    let count = || list.get_total();
     open(&shell.0, app, workspace_with_history(dir));
     until("open", || app.global::<Gate>().get_screen() == Screen::Open).await;
     press(app, "Transactions");
-    until("this year", || ready() && count() == "250").await;
-    assert_eq!(list.get_rows().row_count(), 251, "one day head");
+    until("this year", || ready() && count() == 250).await;
+    assert_eq!(list.get_rows().row_count(), 250, "one row each");
     assert!(list.get_expenses().starts_with('−'));
 
     // A page further down is a placeholder until it arrives.
@@ -377,36 +467,33 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     until("third page", || far().kind == RowKind::Entry).await;
     assert!(far().title == "Bread");
 
-    let totals = || ElementHandle::find_by_accessible_label(app, "Income").next().map(|e| e.absolute_position().y);
+    let totals = || ElementHandle::find_by_accessible_label(app, "Payee").next().map(|e| e.absolute_position().y);
     turn().await;
     let unfiltered = totals();
-    press(app, "Period");
-    press(app, "Last year");
-    until("last year", || ready() && count() == "2").await;
+    list.invoke_pick_period(3);
+    until("this year", || ready() && list.get_period() == 3).await;
+    turn().await;
+    press(app, "Previous period");
+    until("last year", || ready() && count() == 2).await;
     turn().await;
     assert!(unfiltered.is_some() && totals() == unfiltered, "picking a filter moves nothing");
     app.global::<Gate>().invoke_pick_language(1);
     turn().await;
-    assert!(shows(app, "Einnahmen"), "the total");
+    assert!(shows(app, "Differenz"), "the sums in the panel");
     assert!(shows(app, "Einnahme, +9,00 €"), "one row of that kind");
     app.global::<Gate>().invoke_pick_language(2);
     press(app, "Clear");
-    until("cleared", || ready() && count() == "250").await;
-
-    // Text still waiting for its pause counts when a filter is picked.
-    fill(app, SEARCH, "Antique");
-    list.invoke_pick_period(5);
-    assert_eq!(list.get_search(), "Antique");
-    until("typed and picked", || ready() && count() == "1" && list.get_period() == 5).await;
-    press(app, "Clear");
-    until("cleared after typing", || ready() && count() == "250").await;
+    until("cleared", || ready() && count() == 250).await;
 
     // Plain files are confirmed first. Confirming would open the system's save dialog or viewer.
     turn().await;
     assert_eq!(list.get_total(), 250);
-    for (button, kind, title) in [("Export", PlainExport::Csv, "Export transactions as CSV"), ("Print", PlainExport::Print, "Print as PDF")]
+    for (entry, kind, title) in
+        [("As a CSV file", PlainExport::Csv, "Export transactions as CSV"), ("Print as PDF", PlainExport::Print, "Print as PDF")]
     {
-        press(app, button);
+        press(app, "Export list");
+        turn().await;
+        press(app, entry);
         turn().await;
         assert!(list.get_asked() == kind && shows(app, title));
         chord(app, &[Key::Escape.into()]);
@@ -430,7 +517,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     assert_eq!(range.get_from(), key, "the day that was pressed");
     press(app, "Apply");
     turn().await;
-    until("today only", || list.get_period() == 8 && !list.get_busy() && ready() && count() == "250").await;
+    until("today only", || list.get_period() == 6 && !list.get_busy() && ready() && count() == 250).await;
     assert!(list.get_custom_from() == key && list.get_custom_to() == key);
     turn().await;
     assert!(!shows(app, "Previous month"), "closed");
@@ -444,9 +531,9 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     assert!(range.get_months().row_data(1).unwrap() == shown);
     chord(app, &[Key::Escape.into()]);
     turn().await;
-    assert!(!shows(app, "Previous month") && list.get_period() == 8);
+    assert!(!shows(app, "Previous month") && list.get_period() == 6);
     press(app, "Clear");
-    until("the year again", || ready() && count() == "250" && list.get_period() == 4).await;
+    until("the year again", || ready() && count() == 250 && list.get_period() == 0).await;
 
     // A long menu is searched; what is picked is what was seen, not its place in the short list.
     turn().await;
@@ -473,23 +560,28 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     chord(app, &[Key::Escape.into()]);
     reopen(shell, app).await;
     press(app, "Transactions");
-    until("unfiltered again", || ready() && count() == "250").await;
-    assert!(list.get_category() == 0 && list.get_period() == 4, "closing forgets the filters");
+    until("unfiltered again", || ready() && count() == 250).await;
+    assert!(list.get_category() == 0 && list.get_period() == 0, "closing forgets the filters");
 
-    // A search covers the period; all history is one link away.
-    fill(app, SEARCH, "Antique");
-    until("not in this year", || list.get_state() == ListState::NothingFound).await;
-    press(app, "Search all history");
-    until("found", || ready() && count() == "1").await;
+    // The search in the top bar covers all history and forgives a typo; the list says what it shows.
+    let search = app.global::<Search>();
+    press(app, "Search everywhere");
+    turn().await;
+    fill(app, "Search", "Antiqe");
+    until("found", || search.get_hits().iter().any(|h| h.kind == 4)).await;
+    search.invoke_choose(search.get_hits().iter().find(|h| h.kind == 4).unwrap().at);
+    until("listed", || ready() && count() == 1).await;
+    assert!(!search.get_open() && list.get_search() != "");
     details(shell, app).await;
     until("deleted", || list.get_state() == ListState::NothingFound).await;
-    press(app, "Clear");
-    until("cleared again", || ready() && count() == "250").await;
-    assert!(list.get_search() == "" && !list.get_all_history());
+    press(app, "Remove search");
+    until("cleared again", || ready() && count() == 250).await;
+    assert_eq!(list.get_search(), "");
 
     // A new notice leaves the keyboard where someone is typing.
-    let field = ElementHandle::find_by_accessible_label(app, SEARCH).next().unwrap();
-    field.invoke_accessible_default_action();
+    chord(app, &[Key::Control.into(), "k".into()]);
+    until("search by keyboard", || app.global::<Search>().get_open()).await;
+    turn().await;
     main_window::add_notices(app, &[wf::Notice::DatabaseDamaged { reason: "x".into() }]);
     // A database changed under the app is said in the app's own words, on pages and after actions.
     assert_eq!(detail::error_text(app, &wf::Error::FileChanged), "");
@@ -498,13 +590,12 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     let changed = |n: &folio_ui::Notice| n.kind == folio_ui::NoticeKind::DatabaseChanged;
     assert_eq!(app.global::<Main>().get_notices().iter().filter(changed).count(), 1);
     turn().await;
-    let before = list.get_epoch();
     chord(app, &["b".into()]);
-    assert_eq!(list.get_search(), "b");
-
-    until("searched", || list.get_epoch() != before && !list.get_busy() && ready() && count() == "250").await;
+    assert_eq!(app.global::<Search>().get_text(), "b");
+    chord(app, &[Key::Escape.into()]);
+    until("search closed", || !app.global::<Search>().get_open()).await;
     turn().await;
-    let position = slint::LogicalPosition::new(700., 800.);
+    let position = slint::LogicalPosition::new(400., 800.);
     app.window().dispatch_event(WindowEvent::PointerMoved { position });
     turn().await;
 
@@ -519,8 +610,6 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     until("the editor", || app.global::<Editor>().get_open()).await;
     chord(app, &[Key::Escape.into()]);
     turn().await;
-    fill(app, SEARCH, "b");
-    until("searched again", || ready() && count() == "250").await;
 
     // Amounts follow the language.
     let before = list.get_expenses();
@@ -531,7 +620,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     assert_eq!(list.get_expenses(), before);
 
     editing(shell, app).await;
-    overview(shell, app).await;
+    home(app).await;
     accounts(app).await;
     categories(app).await;
     budgets(app).await;
@@ -554,7 +643,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
     imports(shell, app, dir).await;
 
     // The next session starts without the filters.
-    press(app, "Close workspace");
+    nav(app, "Close workspace");
     assert!(list.get_search() == "" && list.get_rows().row_count() == 0);
 }
 
@@ -562,7 +651,7 @@ async fn transactions(shell: &Shell, app: &App, dir: &Path) {
 async fn settings(shell: &Shell, app: &App, dir: &Path) {
     let ui = app.global::<Settings>();
     let dialog = || ui.get_dialog();
-    press(app, "Settings");
+    nav(app, "Settings");
     turn().await;
 
     ui.invoke_pick_date_style(1);
@@ -571,19 +660,10 @@ async fn settings(shell: &Shell, app: &App, dir: &Path) {
     assert_eq!(app.global::<folio_ui::Dates>().get_style(), 1, "the screens write dates that way too");
     ui.invoke_pick_date_style(0);
 
-    press(app, "Workspace");
+    app.global::<Settings>().invoke_show(folio_ui::SettingsSection::Workspace);
     turn().await;
     press(app, "Check now");
     until("checked", || ui.get_check() != DataCheck::Running).await;
-    // Hidden setup steps can be brought back.
-    assert!(!shows(app, "Show again"), "nothing to bring back");
-    app.global::<Overview>().invoke_dismiss_steps();
-    turn().await;
-    press(app, "Show again");
-    assert!(!app.global::<Overview>().get_steps_hidden() && !lock(&shell.0).prefs.overview_steps_hidden);
-    assert!(app.global::<Main>().get_page() == Page::Overview);
-    press(app, "Settings");
-    turn().await;
     app.global::<Settings>().invoke_show(folio_ui::SettingsSection::About);
     turn().await;
     press(app, "Show licenses");
@@ -608,9 +688,9 @@ async fn settings(shell: &Shell, app: &App, dir: &Path) {
     versions(shell, app, dir).await;
     exports(shell, app, dir).await;
 
-    press(app, "Workspace");
+    app.global::<Settings>().invoke_show(folio_ui::SettingsSection::Workspace);
     turn().await;
-    press(app, "Close workspace");
+    nav(app, "Close workspace");
     assert!(app.global::<Gate>().get_screen() == Screen::Start);
     let path = lock(&shell.0).prefs.recent[0].path.clone();
     open(&shell.0, app, path);
@@ -711,14 +791,14 @@ async fn versions(shell: &Shell, app: &App, dir: &Path) {
         std::fs::rename(dir.join(format!("aside-{i}")), blobs).unwrap();
     }
     // A backup that is missing is made up after the check on opening.
-    press(app, "Close workspace");
+    nav(app, "Close workspace");
     let snapshots = folder.join("snapshots");
     std::fs::remove_dir_all(&snapshots).unwrap();
     std::fs::create_dir(&snapshots).unwrap();
     open(&shell.0, app, root);
     until("backed up after the check", || gate.get_screen() == Screen::Open && std::fs::read_dir(&snapshots).unwrap().count() > 0).await;
     turn().await;
-    press(app, "Settings");
+    nav(app, "Settings");
     turn().await;
     ui.invoke_show(folio_ui::SettingsSection::Backups);
     until("the backups again", || ready() && ui.get_reachable()).await;
@@ -744,7 +824,7 @@ async fn versions(shell: &Shell, app: &App, dir: &Path) {
     until("the overview is up", || app.global::<Main>().get_toast().kind == ToastKind::VersionRestored).await;
     assert_eq!(accounts(), before);
     turn().await;
-    press(app, "Settings");
+    nav(app, "Settings");
     turn().await;
 }
 
@@ -965,13 +1045,19 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     until("file taken", || ui.get_file_name() == "statement.csv").await;
     until("its rows counted", || ui.get_file_rows() == 4).await;
     turn().await;
-    press(app, "Next");
-    assert!(ui.get_step() == ImportStep::Profile);
     // The profile saved above, wherever it sorts.
     let at = ui.get_profiles().iter().position(|p| p.name == "Testbank").unwrap();
     ui.invoke_pick_profile(i32::try_from(at).unwrap());
     turn().await;
-    press(app, "Next");
+    // Setting up a profile is part of the settings, and leads back with the file still picked.
+    press(app, "Set up a profile for this bank…");
+    turn().await;
+    ui.invoke_close_editor();
+    turn().await;
+    press(app, "Back to Transactions");
+    turn().await;
+    assert!(ui.get_tab() == 0 && ui.get_file_name() == "statement.csv");
+    press(app, "Check rows");
     until("review", || ui.get_step() == ImportStep::Review).await;
     turn().await;
     assert_eq!((ui.get_rows().row_count(), ui.get_selected(), ui.get_skipped().row_count()), (3, 3, 1));
@@ -1002,11 +1088,21 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     until("imported", || ui.get_step() == ImportStep::Done).await;
     assert_eq!(ui.get_imported(), 2);
 
+    // Today's balance, asked after a first statement; here offered whatever the account held.
+    ui.set_ask_balance(true);
+    ui.set_balance("abc".into());
+    ui.invoke_typed_balance();
+    assert!(!ui.get_balance_valid());
+    ui.set_balance("-12,50".into());
+    ui.invoke_typed_balance();
+    assert!(ui.get_balance_valid());
+    ui.invoke_save_balance();
+    until("balance set", || !ui.get_ask_balance()).await;
+
     turn().await;
     press(app, "Import another file");
     super::import::take_file(&shell.0, app, file);
     until("file taken again", || ui.get_file_name() == "statement.csv").await;
-    ui.invoke_to_profile();
     ui.invoke_review();
     until("refused", || ui.get_failure() == ImportFailure::AlreadyImported).await;
 
@@ -1021,7 +1117,7 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     // Its transactions, whatever their dates, and back.
     let list = app.global::<Transactions>();
     press(app, &format!("Show the transactions of {}", run.date));
-    until("the import listed", || list.get_state() == ListState::Ready && list.get_count() == "2").await;
+    until("the import listed", || list.get_state() == ListState::Ready && list.get_total() == 2).await;
     assert_eq!(list.get_import().as_str(), format!("{} · Testbank", run.date));
     turn().await;
     press(app, "Back to import history");
@@ -1066,7 +1162,7 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
     turn().await;
     press(app, "Save");
     until("saved", || ui.get_editor() == ProfileEditor::None).await;
-    assert!(ui.get_step() == ImportStep::Profile && ui.get_rows().row_count() == 0);
+    assert!(ui.get_step() == ImportStep::File && ui.get_rows().row_count() == 0);
     // The statement picked for the import is another bank's as far as a saved profile knows: it keeps its names.
     let saved = on_workspace(shell, app, wf::bank_profiles).await;
     let testbank = &saved.iter().find(|(p, _)| p.name == "Testbank").expect("the profile").0;
@@ -1082,7 +1178,7 @@ async fn imports(shell: &Shell, app: &App, dir: &Path) {
 async fn details(shell: &Shell, app: &App) {
     let list = app.global::<Transactions>();
     let detail = app.global::<Detail>();
-    let count = || String::from(list.get_count());
+    let count = || list.get_total();
     let pick = || {
         let rows = ElementHandle::find_by_accessible_label(app, "Antique, −7.00 €");
         let mut rows = rows.filter(|e| e.accessible_role() == Some(AccessibleRole::ListItem));
@@ -1108,18 +1204,18 @@ async fn details(shell: &Shell, app: &App) {
     press(app, "Reverse");
     turn().await;
     activate_last(app, "Reverse");
-    until("reversed", || reversed() && count() == "2").await;
+    until("reversed", || reversed() && count() == 2).await;
     turn().await;
     press(app, "Undo");
     assert_eq!(app.global::<Main>().get_toast().kind, ToastKind::None, "used up at once, a second click finds nothing");
-    until("undone", || !reversed() && count() == "1").await;
+    until("undone", || !reversed() && count() == 1).await;
     chord(app, &[Key::Control.into(), "y".into()]);
-    until("redone", || reversed() && count() == "2").await;
+    until("redone", || reversed() && count() == 2).await;
     turn().await;
     press(app, "Undo reversal");
     turn().await;
     activate_last(app, "Undo reversal");
-    until("taken back in the details", || !reversed() && count() == "1").await;
+    until("taken back in the details", || !reversed() && count() == 1).await;
 
     // Escape closes the top layer, and the keyboard stays with the window.
     turn().await;
@@ -1129,7 +1225,7 @@ async fn details(shell: &Shell, app: &App) {
     chord(app, &[Key::Control.into(), "n".into()]);
     chord(app, &[Key::Control.into(), "z".into()]);
     settle().await;
-    assert!(!app.global::<Editor>().get_open() && count() == "1");
+    assert!(!app.global::<Editor>().get_open() && count() == 1);
     chord(app, &[Key::Escape.into()]);
     assert!(detail.get_question() == Question::None && detail.get_loaded());
     turn().await;
@@ -1137,9 +1233,9 @@ async fn details(shell: &Shell, app: &App) {
     assert!(!detail.get_loaded() && detail.get_selected() == "");
     turn().await;
     chord(app, &[Key::Control.into(), "z".into()]);
-    until("undo with the dialog closed", || count() == "2").await;
+    until("undo with the dialog closed", || count() == 2).await;
     chord(app, &[Key::Control.into(), "y".into()]);
-    until("and redo", || count() == "1").await;
+    until("and redo", || count() == 1).await;
 
     // Deleting needs the box ticked, every time.
     turn().await;
@@ -1179,191 +1275,22 @@ fn activate(app: &App, label: &str) {
     found.unwrap_or_else(|| panic!("no element {label:?}")).invoke_accessible_default_action();
 }
 
-/// The overview's figures follow changes, and its cards lead to the list.
-async fn overview(shell: &Shell, app: &App) {
-    let page = app.global::<Overview>();
-    let list = app.global::<Transactions>();
-    let balance = || page.get_worth().row_data(0).map(|w| String::from(w.amount)).unwrap_or_default();
-    press(app, "Overview");
-    until("overview", || page.get_state() == OverviewState::Ready).await;
-    assert!(!page.get_empty() && page.get_recent().row_count() == 5 && page.get_places().iter().any(|c| c.present));
-    let before = balance();
+/// Home's figures follow changes.
+async fn home(app: &App) {
+    let page = app.global::<Home>();
+    nav(app, "Overview");
+    until("Home", || page.get_state() == HomeState::Ready && page.get_change() != "").await;
+    assert!(page.get_groups().row_count() > 0 && page.get_plot().points.row_count() > 1);
+    let before = page.get_worth();
     turn().await;
-    page.invoke_pick_period(0);
-    until("this month", || page.get_period() == 0 && page.get_flows().row_data(0).is_some_and(|f| f.columns.row_count() <= 5)).await;
     chord(app, &[Key::Control.into(), "n".into()]);
-    until("new from the overview", || app.global::<Editor>().get_open()).await;
+    until("new from Home", || app.global::<Editor>().get_open()).await;
     turn().await;
     fill(app, "Amount", "1000000");
     chord(app, &[Key::Return.into()]);
-    until("the overview is read again", || balance() != before).await;
+    until("Home is read again", || page.get_worth() != before).await;
     turn().await;
-    arranging(shell, app).await;
-    // A recent transaction is shown whatever was picked in the list before.
-    until("recent again", || page.get_state() == OverviewState::Ready).await;
-    let recent = page.get_recent().row_data(0).expect("a recent one").id;
     press(app, "Transactions");
-    turn().await;
-    list.invoke_pick_period(1);
-    list.set_search("no such text".into());
-    list.invoke_search_edited();
-    until("an empty list", || list.get_state() == ListState::NothingFound).await;
-    press(app, "Overview");
-    until("overview once more", || page.get_state() == OverviewState::Ready).await;
-    page.invoke_open_transaction(recent.clone());
-    until("it is listed", || list.get_state() == ListState::Ready).await;
-    assert_eq!((list.get_search().as_str(), app.global::<Detail>().get_selected()), ("", recent));
-    app.global::<Detail>().invoke_close();
-    turn().await;
-    press(app, "Overview");
-    until("overview again", || page.get_state() == OverviewState::Ready).await;
-    turn().await;
-    // A share leads to its category over the days the card counts.
-    let rows = page.get_spending().row_data(0).expect("expenses").rows;
-    let share = (0..rows.row_count()).filter_map(|i| rows.row_data(i)).find(|s| s.kind == 0).expect("a category");
-    activate(app, &share.name);
-    until("the category's transactions", || list.get_state() == ListState::Ready && list.get_category() >= 2).await;
-    assert_eq!(list.get_period(), 8, "a picked range");
-    turn().await;
-    press(app, "Overview");
-    until("overview again", || page.get_state() == OverviewState::Ready).await;
-    turn().await;
-    press(app, "Giro");
-    until("the account's transactions", || list.get_state() == ListState::Ready && list.get_account() == 1).await;
-    turn().await;
-}
-
-/// Moving, resizing and hiding cards, and a card's own period; the arrangement is kept.
-async fn arranging(shell: &Shell, app: &App) {
-    let page = app.global::<Overview>();
-    let cards = || {
-        let mut cards: Vec<_> = page.get_places().iter().filter(|c| c.present).collect();
-        cards.sort_by_key(|c| (c.row, c.index));
-        cards
-    };
-    let order = || cards().iter().map(|c| c.card).collect::<Vec<_>>();
-    let card = |number| cards().into_iter().find(|c| c.card == number);
-    let kept = || lock(&shell.0).overview.cards();
-    // Wide enough for cards side by side.
-    app.window().set_size(slint::LogicalSize::new(1400., 3000.));
-    turn().await;
-    // Every row stands below the one before, as tall as the cards told it to be.
-    let stacked = || {
-        let mut below = 0.;
-        cards().chunk_by(|a, b| a.row == b.row).all(|row| {
-            let fits = row.iter().all(|c| c.top == below && c.tall == row[0].tall && c.tall > 0.);
-            below += row[0].tall;
-            fits
-        }) && page.get_stacked() == below
-    };
-    until("stacked", stacked).await;
-    let before = order();
-    press(app, "Customize overview");
-    turn().await;
-    // The keyboard moves a card by its grip and stays on it.
-    let focus = |label: &str| {
-        let handle = ElementHandle::find_by_accessible_label(app, label).next().unwrap_or_else(|| panic!("no {label}"));
-        handle.invoke_accessible_increment_action();
-    };
-    focus("Move Net worth");
-    until("moved", || order()[..2] == [before[1], before[0]]).await;
-    settle().await;
-    // Dragging a grip onto another card takes its place.
-    let centre = |label: &str| {
-        let e = ElementHandle::find_by_accessible_label(app, label).next().unwrap_or_else(|| panic!("no {label}"));
-        let (at, size) = (e.absolute_position(), e.size());
-        slint::LogicalPosition::new(at.x + size.width / 2., at.y + size.height / 2.)
-    };
-    drag(app, centre("Move Net worth"), centre("Move Income")).await;
-    until("dragged back", || order() == before).await;
-    settle().await;
-    // The others make room while the card is still held, and nothing is kept before it is dropped.
-    let button = slint::platform::PointerEventButton::Left;
-    let (from, to) = (centre("Move Net worth"), centre("Move Income"));
-    let saved = kept();
-    app.window().dispatch_event(WindowEvent::PointerMoved { position: from });
-    app.window().dispatch_event(WindowEvent::PointerPressed { position: from, button });
-    turn().await;
-    app.window().dispatch_event(WindowEvent::PointerMoved { position: to });
-    until("making room", || order()[..2] == [before[1], before[0]]).await;
-    assert_eq!(kept(), saved);
-    settle().await;
-    let back = centre("Move Income");
-    app.window().dispatch_event(WindowEvent::PointerMoved { position: back });
-    until("and back again", || order() == before).await;
-    app.window().dispatch_event(WindowEvent::PointerReleased { position: back, button });
-    turn().await;
-    assert!(order() == before);
-    settle().await;
-    // The corner drags a card wider.
-    let from = centre("Width of Income");
-    drag(app, from, slint::LogicalPosition::new(from.x + 600., from.y)).await;
-    until("wider", || card(1).is_some_and(|c| c.set_span == 6)).await;
-    settle().await;
-    focus("Width of Net worth");
-    assert_eq!(card(0).map(|c| c.set_span), Some(6), "no wider than a row");
-    press(app, "Hide Recent");
-    until("hidden", || !order().contains(&6) && page.get_hidden().row_count() == 1).await;
-    turn().await;
-    // The settings dialog: "Cancel" keeps nothing, "Done" writes once.
-    let own_year = || {
-        press(app, "Customize card: Expenses");
-        press(app, "Period");
-        activate(app, "This year");
-    };
-    let saved = kept();
-    own_year();
-    turn().await;
-    activate_last(app, "Cancel");
-    turn().await;
-    assert_eq!((page.get_configuring(), kept()), (-1, saved));
-    own_year();
-    turn().await;
-    activate_last(app, "Done");
-    until("its own year", || card(2).is_some_and(|c| c.period == 4) && page.get_state() == OverviewState::Ready).await;
-    assert!(kept().iter().any(|c| c.card == 2 && c.period == 3) && kept().iter().any(|c| c.card == 6 && c.hidden));
-    turn().await;
-    press(app, "Show Recent");
-    until("back", || order().contains(&6)).await;
-    turn().await;
-    press(app, "Standard");
-    until("standard", || {
-        order() == before && card(1).is_some_and(|c| c.set_span == 2) && card(2).is_some_and(|c| c.period == page.get_period())
-    })
-    .await;
-    turn().await;
-    until("stacked again", stacked).await;
-    // A card of the user's own: added, changed and removed; its number is not given out again.
-    press(app, "Add card");
-    let settings = || page.get_settings();
-    // Without a name it cannot be added.
-    assert!(page.get_configuring() == 9 && settings().adding && !settings().valid);
-    fill(app, "Name", "Pocket");
-    assert!(settings().valid);
-    until("preview", || settings().preview.row_count() == 1).await;
-    // With ten columns of a balance in place of the expenses.
-    press(app, "Balance");
-    press(app, "Bars");
-    until("its preview", || settings().preview.row_data(0).is_some_and(|p| p.shows == 0 && p.flow.columns.row_count() > 0)).await;
-    activate_last(app, "Add card");
-    until("added", || card(9).is_some_and(|c| c.name == "Pocket") && page.get_customs().row_count() == 1).await;
-    // Looking for it creates the new card, as drawing a window would.
-    until("stacked with it", || shows(app, "Pocket") && stacked()).await;
-    press(app, "Customize card: Pocket");
-    turn().await;
-    assert!(!settings().adding);
-    activate_last(app, "Remove card");
-    until("removed", || card(9).is_none() && page.get_customs().row_count() == 0).await;
-    until("kept", || kept().iter().any(|c| c.card == 9 && c.removed)).await;
-    press(app, "Add card");
-    assert_eq!(page.get_configuring(), 10);
-    turn().await;
-    activate_last(app, "Cancel");
-    turn().await;
-    press(app, "Done");
-    assert!(!page.get_customizing());
-    // Tall enough for every card: what is below the window cannot be pressed.
-    app.window().set_size(slint::LogicalSize::new(1100., 2600.));
     turn().await;
 }
 
@@ -1388,7 +1315,6 @@ async fn editing(shell: &Shell, app: &App) {
     let detail = app.global::<Detail>();
     let total = || list.get_total();
     let ready = || list.get_state() == ListState::Ready;
-    press(app, "Clear");
     until("unfiltered", || ready() && list.get_search() == "").await;
     turn().await;
     let before = total();
@@ -1404,7 +1330,7 @@ async fn editing(shell: &Shell, app: &App) {
     fill(app, "Amount", "12+3");
     assert_eq!(hint(), (AmountHint::Unreadable, "12.50".into()));
     fill(app, "Amount", "12,34");
-    fill(app, "Payee", "Zebra");
+    fill(app, "Shop, company", "Zebra");
     assert!(editor.get_valid() && hint().0 == AmountHint::None, "two decimals need no reading");
     // Enter saves from a field.
     chord(app, &[Key::Return.into()]);
@@ -1464,6 +1390,15 @@ async fn editing(shell: &Shell, app: &App) {
     assert!(detail.get_selected() == shown && total() == before + 3);
     turn().await;
 
+    // A duplicate is a new transaction with the same figures; closing it untouched asks nothing.
+    press(app, "Duplicate");
+    until("duplicate", || editor.get_open()).await;
+    assert!(!editor.get_editing() && editor.get_amount() == "20.00" && editor.get_payee() == "Zebra");
+    turn().await;
+    chord(app, &[Key::Escape.into()]);
+    assert!(!editor.get_open() && !editor.get_discarding());
+    turn().await;
+
     // An edit cannot be undone, so "Undo" must not take back the step before it instead.
     press(app, "Reverse");
     turn().await;
@@ -1476,7 +1411,7 @@ async fn editing(shell: &Shell, app: &App) {
     press(app, "Edit");
     until("edit the other", || editor.get_open()).await;
     turn().await;
-    fill(app, "Description", "changed");
+    fill(app, "Description (optional)", "changed");
     press(app, "Save");
     until("saved the other", || !editor.get_open() && detail.get_data().description == "changed").await;
     turn().await;
@@ -1495,7 +1430,7 @@ async fn editing(shell: &Shell, app: &App) {
     press(app, "Edit");
     until("edit again", || editor.get_open()).await;
     turn().await;
-    activate(app, "Split into categories");
+    press(app, "Split into parts");
     turn().await;
     assert!(editor.get_split() && !editor.get_valid() && editor.get_split_hint() == SplitHint::None);
     fill(app, "Amount of part 1", "15");
@@ -1540,11 +1475,13 @@ async fn accounts(app: &App) {
     let names = |m: slint::ModelRc<folio_ui::AccountRow>| {
         (0..m.row_count()).filter_map(|i| m.row_data(i)).map(|r| format!("{} {}", r.name, r.balance)).collect::<Vec<_>>()
     };
-    press(app, "Accounts");
+    nav(app, "Accounts and assets");
     until("accounts", || page.get_state() == AccountsState::Ready).await;
     assert_eq!(names(page.get_cards()).len(), 1);
     turn().await;
-    press(app, "Add account");
+    press(app, "Add account or asset");
+    turn().await;
+    activate_last(app, "Add account");
     turn().await;
     assert!(!page.get_valid(), "a name is needed");
     assert!(shows(app, "Loan") && !shows(app, "Investment") && !shows(app, "Asset"), "only what belongs to this page");
@@ -1578,6 +1515,8 @@ async fn accounts(app: &App) {
         "delete" => page.invoke_ask_delete(page.get_savings().row_data(0).unwrap().id),
         _ => page.invoke_restore(page.get_archived().row_data(0).unwrap().id),
     };
+    page.set_picked(page.get_savings().row_data(0).unwrap().id);
+    turn().await;
     press(app, "More about Wallet");
     turn().await;
     activate_last(app, "Edit");
@@ -1616,7 +1555,9 @@ async fn accounts(app: &App) {
             assert_eq!(page.get_savings().row_count(), 1);
         }
     }
-    // Asked through the row's menu, whose closing must not hand the keyboard to the page.
+    // Asked through the panel's menu, whose closing must not hand the keyboard to the page.
+    page.set_picked(page.get_savings().row_data(0).unwrap().id);
+    turn().await;
     press(app, "More about Cash box");
     turn().await;
     activate_last(app, "Archive");
@@ -1640,6 +1581,15 @@ async fn accounts(app: &App) {
     until("asked", || page.get_dialog() == AccountDialog::Delete).await;
     turn().await;
     assert_eq!(page.get_doomed(), 0);
+    press(app, "Archive instead");
+    until("archived instead", || page.get_dialog() == AccountDialog::None && page.get_archived().row_count() == 1).await;
+    turn().await;
+    ask("restore");
+    until("restored again", || page.get_savings().row_count() == 1).await;
+    turn().await;
+    ask("delete");
+    until("asked again", || page.get_dialog() == AccountDialog::Delete).await;
+    turn().await;
     // Only the right name deletes.
     page.invoke_confirm();
     fill(app, "Type “Cash box” to confirm", "cash box");
@@ -1652,9 +1602,11 @@ async fn accounts(app: &App) {
     turn().await;
     // Investments and assets have a page of their own, and a new value is typed at the row's button.
     let main = app.global::<Main>();
-    main.invoke_go(Page::Assets);
+    main.invoke_go(Page::Accounts);
     turn().await;
-    press(app, "Add asset");
+    press(app, "Add account or asset");
+    turn().await;
+    activate_last(app, "Add asset");
     turn().await;
     assert_eq!(page.get_kind(), 4);
     assert!(shows(app, "Asset") && !shows(app, "Checking") && !shows(app, "Loan"), "only what belongs to this page");
@@ -1663,7 +1615,9 @@ async fn accounts(app: &App) {
     activate_last(app, "Add");
     until("asset", || page.get_dialog() == AccountDialog::None && page.get_investments().row_count() == 1).await;
     turn().await;
-    press(app, "Update value of Shares");
+    press(app, "Shares");
+    turn().await;
+    press(app, "Update value");
     turn().await;
     assert!(page.get_dialog() == AccountDialog::Update && !page.get_valid());
     fill(app, "Value", "130");
@@ -1671,9 +1625,13 @@ async fn accounts(app: &App) {
     chord(app, &[Key::Return.into()]);
     until("valued", || page.get_dialog() == AccountDialog::None && page.get_worth_now() == "130.00 €").await;
     // Typed on the day it opened, it corrects what was paid in: nothing was gained.
-    assert_eq!(page.get_paid_total(), "130.00 €");
+    assert_eq!(page.get_investments().row_data(0).unwrap().paid, "130.00 €");
     // Paying in from the value dialog is a transfer into it, listed in its history.
+    // Beside the list a click picks the account, and the panel leads on.
     press(app, "Shares");
+    assert!(page.get_picked() != "" && shows(app, "Show history"));
+    turn().await;
+    press(app, "Show history");
     until("history", || page.get_history().row_count() == 1).await;
     turn().await;
     assert!(!page.get_charted(), "one value makes no line");
@@ -1685,8 +1643,9 @@ async fn accounts(app: &App) {
     fill(app, "Amount", "5");
     turn().await;
     chord(app, &[Key::Return.into()]);
-    until("paid in", || !editor.get_open() && page.get_paid_total() == "135.00 €").await;
-    press(app, "Shares");
+    until("paid in", || !editor.get_open() && page.get_investments().row_data(0).is_some_and(|r| r.paid == "135.00 €")).await;
+    turn().await;
+    press(app, "Show history");
     until("listed", || page.get_history().iter().any(|r| r.moved == 1 && r.other == "Giro")).await;
     assert!(page.get_movable());
     // Editing the first value changes what was paid in, also when its date moves with it.
@@ -1706,7 +1665,7 @@ async fn accounts(app: &App) {
     turn().await;
     page.invoke_show_values(shares.clone());
     until("its history", || page.get_history().row_count() > 0).await;
-    assert!(!page.get_movable() && page.get_lacking().is_empty());
+    assert!(!page.get_movable() && !page.get_lacking());
     page.invoke_cancel();
     page.invoke_restore(shares);
     until("restored", || page.get_archived_assets().row_count() == 0).await;
@@ -1721,8 +1680,10 @@ async fn accounts(app: &App) {
     turn().await;
     main.invoke_go(Page::Accounts);
     turn().await;
-    // A row leads to its transactions.
+    // A row picks its account, and the panel leads to its transactions.
     press(app, "Giro");
+    turn().await;
+    press(app, "Show transactions");
     let list = app.global::<Transactions>();
     until("its transactions", || list.get_state() == ListState::Ready && list.get_account() == 1).await;
     turn().await;
@@ -1751,7 +1712,7 @@ async fn categories(app: &App) {
         .unwrap_or_else(|| panic!("no category {name}"))
         .1
     };
-    press(app, "Categories");
+    nav(app, "Categories");
     until("categories", || page.get_state() == CategoriesState::Ready).await;
     let before = shown();
     let food = (0..page.get_groups().row_count()).filter_map(|i| page.get_groups().row_data(i)).find(|g| g.count == 1);
@@ -1821,7 +1782,7 @@ async fn categories(app: &App) {
     until("its empty list", || list.get_state() == ListState::NothingFound || list.get_state() == ListState::NoTransactions).await;
     assert!(list.get_category() > 1, "the filter shows the archived category");
     turn().await;
-    press(app, "Categories");
+    nav(app, "Categories");
     until("categories again", || page.get_state() == CategoriesState::Ready).await;
     turn().await;
     page.invoke_restore(page.get_archived().row_data(0).unwrap().id);
@@ -1833,8 +1794,10 @@ async fn categories(app: &App) {
     activate_last(app, "Delete");
     until("deleted", || page.get_dialog() == CategoryDialog::None && shown() == before && page.get_archived().row_count() == 0).await;
     turn().await;
-    // A row leads to its transactions.
-    press(app, &food);
+    // A row's menu leads to its transactions.
+    press(app, &format!("More about {food}"));
+    turn().await;
+    activate_last(app, "Show transactions");
     let list = app.global::<Transactions>();
     until("its transactions", || list.get_state() == ListState::Ready && list.get_category() > 1).await;
     turn().await;
@@ -1843,7 +1806,7 @@ async fn categories(app: &App) {
 /// A budget is set in the popover at its category, with Escape and undo.
 /// A page that could not be read offers to read it again.
 async fn try_again(app: &App, page: &str, fail: impl Fn(), ready: impl Fn() -> bool) {
-    press(app, page);
+    nav(app, page);
     until("the page", &ready).await;
     // Entering the page reads it; that answer must be in before the failure is staged.
     settle().await;
@@ -1854,21 +1817,28 @@ async fn try_again(app: &App, page: &str, fail: impl Fn(), ready: impl Fn() -> b
     turn().await;
 }
 
+/// A row picks its category; the panel opens the budget.
+async fn budget_of(app: &App, name: &str) {
+    press(app, name);
+    turn().await;
+    let label = if shows(app, "Change budget") { "Change budget" } else { "Set budget" };
+    press(app, label);
+    turn().await;
+}
+
 async fn budgets(app: &App) {
     let page = app.global::<Budgets>();
-    press(app, "Budgets");
+    nav(app, "Budgets");
     until("budgets", || page.get_state() == BudgetsState::Ready && page.get_unbudgeted().row_count() > 0).await;
     assert_eq!(page.get_rows().row_count(), 0);
     let name = page.get_unbudgeted().row_data(0).unwrap().head.name;
     turn().await;
-    press(app, &name);
-    turn().await;
+    budget_of(app, &name).await;
     assert!(page.get_open() && !page.get_existing() && !page.get_valid());
     chord(app, &[Key::Escape.into()]);
     assert!(!page.get_open());
     turn().await;
-    press(app, &name);
-    turn().await;
+    budget_of(app, &name).await;
     fill(app, "Budget per month", "50");
     turn().await;
     activate_last(app, "Save");
@@ -1880,8 +1850,7 @@ async fn budgets(app: &App) {
     // Saving what already holds changes nothing, so there is nothing to undo.
     app.global::<Main>().set_toast(Default::default());
     turn().await;
-    press(app, &name);
-    turn().await;
+    budget_of(app, &name).await;
     activate_last(app, "Save");
     assert!(!page.get_open());
     settle().await;
@@ -1891,7 +1860,7 @@ async fn budgets(app: &App) {
     let month = page.get_month();
     page.invoke_step(-1);
     // Not loaded yet: the old month's row opens nothing.
-    page.invoke_edit(row.id.clone(), 0., 0.);
+    page.invoke_edit(row.id.clone());
     assert!(!page.get_open());
     until("the month before", || page.get_month() != month && page.get_rows().row_count() == 0).await;
     page.invoke_step(1);
@@ -1932,8 +1901,7 @@ async fn budgets(app: &App) {
     assert_eq!(open(), Some(true));
 
     turn().await;
-    press(app, &name);
-    turn().await;
+    budget_of(app, &name).await;
     assert!(page.get_existing() && page.get_amount() == "50.00");
     activate_last(app, "Remove budget");
     until("removed", || page.get_rows().row_count() == 0).await;
@@ -1946,8 +1914,7 @@ async fn budgets(app: &App) {
     page.invoke_step(-1);
     until("before it", || page.get_rows().row_count() == 0).await;
     turn().await;
-    press(app, &name);
-    turn().await;
+    budget_of(app, &name).await;
     assert_eq!((page.get_later_year(), page.get_later_month(), page.get_later_amount().as_str()), (year, month, "50.00 €"));
     chord(app, &[Key::Escape.into()]);
     page.invoke_step(1);
@@ -1957,11 +1924,11 @@ async fn budgets(app: &App) {
 /// A goal is created, edited with and without a target date, and deleted after a question.
 async fn goals(shell: &Shell, app: &App) {
     let page = app.global::<Goals>();
-    press(app, "Goals");
+    nav(app, "Goals");
     until("goals", || page.get_state() == GoalsState::Ready).await;
     assert_eq!(page.get_cards().row_count(), 0);
     turn().await;
-    activate_last(app, "New savings goal");
+    activate_last(app, "New goal");
     turn().await;
     assert!(!page.get_valid());
     fill(app, "Name", "Bike");
@@ -1995,7 +1962,7 @@ async fn goals(shell: &Shell, app: &App) {
     turn().await;
 
     // A category goal keeps the day it counts from.
-    activate_last(app, "New savings goal");
+    activate_last(app, "New goal");
     turn().await;
     fill(app, "Name", "Trip");
     fill(app, "Target amount", "100");
@@ -2026,9 +1993,9 @@ async fn goals(shell: &Shell, app: &App) {
         wf::set_account_archived(v, id, true)
     })
     .await;
-    press(app, "Overview");
+    nav(app, "Overview");
     turn().await;
-    press(app, "Goals");
+    nav(app, "Goals");
     until("the goal", || page.get_cards().row_count() == 1).await;
     page.invoke_edit(page.get_cards().row_data(0).unwrap().id);
     turn().await;
@@ -2055,7 +2022,7 @@ async fn contracts(app: &App) {
     assert_eq!((main.get_notices().row_count(), main.get_deadlines()), (0, 1), "a closed banner is still due");
     let stale = folio_ui::Notice { kind: NoticeKind::ContractDeadline, name: "Gone".into(), ..Default::default() };
     main.set_notices(slint::ModelRc::new(slint::VecModel::from(vec![stale])));
-    press(app, "Regular payments");
+    nav(app, "Regular payments");
     until("items", || page.get_state() == ContractsState::Ready).await;
     let before = page.get_item_count();
     assert_eq!((main.get_notices().row_count(), main.get_deadlines()), (0, 0));
@@ -2070,8 +2037,18 @@ async fn contracts(app: &App) {
     // The first due date is today unless another is picked.
     let today = super::dates::today();
     assert!(page.get_valid());
-    activate_last(app, "Add payment");
+    activate_last(app, "Save");
     until("created", || page.get_item_count() == before + 1 && page.get_dialog() == ContractDialog::None).await;
+    // The timeline's "Edit regular payment" arrives with the payment picked and its form open.
+    let gym = (0..page.get_items().row_count()).filter_map(|i| page.get_items().row_data(i)).find(|i| i.name == "Gym").unwrap();
+    main.invoke_go(Page::Timeline);
+    turn().await;
+    page.invoke_open_form(gym.id.clone());
+    until("its form", || page.get_dialog() == ContractDialog::Form).await;
+    turn().await;
+    assert!(page.get_picked() == gym.id && page.get_editing());
+    page.invoke_cancel();
+    turn().await;
     let due = || (0..page.get_upcoming().row_count()).filter_map(|i| page.get_upcoming().row_data(i)).find(|d| d.name == "Gym");
     assert_eq!(due().expect("due today").days, 0);
     turn().await;
@@ -2090,7 +2067,7 @@ async fn contracts(app: &App) {
     fill(app, "Name", "Water");
     fill(app, "Amount", "5");
     turn().await;
-    activate_last(app, "Add payment");
+    activate_last(app, "Save");
     let water = || (0..page.get_upcoming().row_count()).filter_map(|i| page.get_upcoming().row_data(i)).find(|d| d.name == "Water");
     until("due", || water().is_some()).await;
     turn().await;
@@ -2119,7 +2096,7 @@ async fn contracts(app: &App) {
     fill(app, "Amount", "90");
     page.invoke_pick_interval(1);
     turn().await;
-    activate_last(app, "Add payment");
+    activate_last(app, "Save");
     until("a reserve", || page.get_reserves().row_count() == 1).await;
     let pot = page.get_reserves().row_data(0).unwrap();
     assert_eq!((pot.account, pot.bills.row_count(), pot.monthly.as_str()), (0, 1, "30.00 €"));
@@ -2155,9 +2132,34 @@ async fn contracts(app: &App) {
 
 /// The calendar picks today, adds a transaction on a day and leads to it in the list; months turn.
 async fn calendar(app: &App) {
+    // The summary of the running month: it lists what was spent, and shares its month with the calendar.
+    let month = app.global::<folio_ui::MonthView>();
+    press(app, "Month");
+    until("the summary", || month.get_state() == folio_ui::MonthState::Ready).await;
+    assert!(month.get_current() && !month.get_left().is_empty());
+    press(app, "Previous month");
+    until("last month", || month.get_state() == folio_ui::MonthState::Ready && month.get_past() && !month.get_current()).await;
+    press(app, "Today");
+    until("this month again", || month.get_current()).await;
+    turn().await;
+    // The row without a category leads to exactly those.
+    // The timeline ends on the month's balance, and its rows lead to the transaction.
+    press(app, "Month");
+    until("the summary again", || month.get_state() == folio_ui::MonthState::Ready).await;
+    press(app, "Timeline");
+    turn().await;
+    assert!(!month.get_today_balance().is_empty() && !month.get_end_balance().is_empty());
+    assert!(month.get_rows().row_count() > 0 && month.get_rows().row_count() <= 7);
+    month.invoke_show_earlier();
+    until("more rows", || month.get_rows().row_count() > 7).await;
+    turn().await;
+    month.invoke_open("none".into());
+    let list = app.global::<Transactions>();
+    until("the uncategorised", || list.get_state() != ListState::Loading && list.get_category() == 1).await;
+    turn().await;
     let page = app.global::<Agenda>();
     let editor = app.global::<Editor>();
-    press(app, "Calendar");
+    nav(app, "Calendar");
     until("the month", || page.get_state() == CalendarState::Ready).await;
     assert!(page.get_today());
     let before = page.get_recorded().row_count();
@@ -2176,25 +2178,11 @@ async fn calendar(app: &App) {
     editor.invoke_pick_kind(0);
     turn().await;
     fill(app, "Amount", "7");
-    fill(app, "Description", "Kiosk");
+    fill(app, "Description (optional)", "Kiosk");
     turn().await;
     activate_last(app, "Save");
     until("on the day", || !editor.get_open() && page.get_recorded().row_count() == before + 1).await;
     assert!(page.get_net() != "");
-
-    // The filters limit the day and "Coming up": the new transaction has no category.
-    let due = page.get_due_count();
-    page.invoke_pick_category(1);
-    until("without category", || page.get_category() == 1 && page.get_recorded().row_count() >= 1).await;
-    assert!(page.get_due_count() <= due);
-    page.invoke_pick_category(2);
-    until("in a category", || page.get_category() == 2 && page.get_recorded().iter().all(|r| r.title != "Kiosk")).await;
-    page.invoke_pick_category(0);
-    until("all again", || page.get_category() == 0 && page.get_due_count() == due).await;
-    assert!(due > 0, "the bills before left something due");
-    let first = page.get_upcoming().row_data(0).unwrap();
-    page.invoke_tick(first.id.clone(), false);
-    until("ticked off", || page.get_upcoming().row_data(0).is_none_or(|d| d.id != first.id || d.date != first.date)).await;
 
     let month = page.get_month();
     turn().await;
@@ -2212,22 +2200,29 @@ async fn calendar(app: &App) {
 /// The reports add up this year, switch to years over five, and lead from a period without anything back.
 async fn reports(app: &App) {
     let page = app.global::<Reports>();
-    press(app, "Reports");
+    nav(app, "Reports");
     until("the report", || page.get_state() == ReportsState::Ready).await;
-    assert_eq!((page.get_period(), page.get_empty()), (4, 0));
-    assert!(page.get_rows().row_count() >= 1 && page.get_payees().row_count() >= 1 && page.get_worth().points.row_count() > 1);
+    assert_eq!((page.get_period(), page.get_empty()), (3, 0));
+    // The arrows step from this year to the one before, which the menu names, and back.
+    let year = page.get_period_at().year;
+    press(app, "Previous period");
+    until("last year", || page.get_period() == -1 && page.get_period_at().year == year - 1).await;
+    press(app, "Next period");
+    until("this year", || page.get_period() == 3 && page.get_state() == ReportsState::Ready).await;
     turn().await;
-    page.invoke_pick_period(7);
-    until("five years", || page.get_yearly()).await;
+    assert!(page.get_columns().row_count() >= 1 && page.get_payees().row_count() >= 1);
+    turn().await;
+    page.invoke_pick_period(5);
+    until("five years", || page.get_columns().row_data(0).is_some_and(|c| c.yearly)).await;
     let range = app.global::<RangePick>();
     range.invoke_open(true, page.get_custom_from(), page.get_custom_to());
     let old = range.get_today() - 20 * 512;
     range.invoke_pick_day(old);
     page.invoke_apply_range();
-    until("nothing then", || page.get_period() == 8 && page.get_empty() == 1).await;
+    until("nothing then", || page.get_period() == 6 && page.get_empty() == 1).await;
     turn().await;
     page.invoke_reset();
-    until("back", || page.get_period() == 4 && page.get_empty() == 0).await;
+    until("back", || page.get_period() == 3 && page.get_empty() == 0).await;
     turn().await;
     // Nothing leaves without a yes.
     press(app, "Export CSV");
@@ -2306,15 +2301,16 @@ async fn start_screens(dir: PathBuf) {
     // A recent workspace opens at once and closes.
     press(&app, "Haushalt");
     until("open", || screen() == Screen::Open).await;
-    press(&app, "Close workspace");
+    nav(&app, "Close workspace");
     assert!(screen() == Screen::Start);
 
     // So does a new one.
     app.global::<Gate>().set_folder(dir.display().to_string().into());
     lock(&shell.0).folder = dir.clone();
-    press(&app, "Create new workspace");
-    fill(&app, "Workspace name", "Neu");
-    press(&app, "Create");
+    press(&app, "Create workspace");
+    fill(&app, "Name", "Neu");
+    // Pinned under the form.
+    activate_last(&app, "Create workspace");
     until("new workspace open", || screen() == Screen::Open).await;
     // Without an account a new transaction asks for one first and follows it.
     let (accounts, editor) = (app.global::<Accounts>(), app.global::<Editor>());
@@ -2329,7 +2325,7 @@ async fn start_screens(dir: PathBuf) {
     editor.invoke_pick_kind(2);
     editor.invoke_cancel();
     assert!(!editor.get_open());
-    press(&app, "Close workspace");
+    nav(&app, "Close workspace");
 
     // A damaged database without a version says so.
     let broken = dir.join("Kaputt");
@@ -2353,7 +2349,7 @@ async fn start_screens(dir: PathBuf) {
     assert!(app.global::<Gate>().get_has_version());
     press(&app, "Restore the last version");
     until("open from version", || screen() == Screen::Open).await;
-    press(&app, "Close workspace");
+    nav(&app, "Close workspace");
 
     // Plural forms of the bundled German translation.
     let day =
@@ -2406,10 +2402,19 @@ async fn restoring(shell: &Shell, app: &App, dir: &Path, source: &Path) {
     check_restore(&shell.0, app, zip);
     until("export checked", || gate.get_restore_check() == Check::Ok).await;
     assert!(gate.get_restore_kind() == Source::Zip && gate.get_restore_name() == "Haushalt" && gate.get_restore_accounts() == 0);
-    fill(app, "Workspace name", "Aus Export");
+    // A name typed for one source does not stay for the next.
+    fill(app, "Name", "Verworfen");
+    press(app, "Remove file");
+    // Looking at the screen drops the field, as drawing it would.
+    assert!(shows(app, "Import a workspace"));
+    assert!(ElementHandle::find_by_accessible_label(app, "Name").next().is_none());
+    check_restore(&shell.0, app, dir.join("Haushalt - Export.zip"));
+    until("export checked again", || gate.get_restore_check() == Check::Ok).await;
+    assert!(!shows(app, &format!("Will be created as {}", dir.join("Verworfen").display())));
+    fill(app, "Name", "Aus Export");
     press(app, "Import");
     until("imported and open", || screen() == Screen::Open).await;
-    press(app, "Close workspace");
+    nav(app, "Close workspace");
     // The next workspace must not show this one's page.
     assert!(screen() == Screen::Start && app.global::<Main>().get_page() == Page::Overview);
 }
@@ -2429,8 +2434,8 @@ fn the_calendar_drops_a_filter_on_what_is_gone() {
     wf::create_account(&mut workspace, "Giro", AccountKind::Checking, Currency::EUR, 0, None).unwrap();
     let gone = Some(uuid::Uuid::now_v7());
     let first = super::dates::today().replace_day(1).unwrap();
-    let data = super::calendar::load(&mut workspace, first, gone, wf::CategoryFilter::Only(uuid::Uuid::now_v7())).unwrap();
-    assert_eq!((data.account, data.filter), (None, wf::CategoryFilter::Any));
+    let data = super::calendar::load(&mut workspace, first, gone).unwrap();
+    assert_eq!(data.account, None);
 }
 
 #[test]

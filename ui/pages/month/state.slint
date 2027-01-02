@@ -1,0 +1,124 @@
+import { Lead, DatePoint, MonthBar, ChartTick } from "../../design/index.slint";
+import { DueItem } from "../contracts/state.slint";
+
+// The month in one view. Its month and account are the calendar's; Rust passes values, never texts of its own.
+
+export enum MonthState { loading, ready, failed }
+
+// One category of the month. `state`: 0 within its budget, 1 close to it, 2 over. `left` is empty without one.
+export struct MonthCategory {
+    id: string,
+    name: string,
+    color: color,
+    coloured: bool,
+    spent: string,
+    limit: string,
+    left: string,
+    percent: int,
+    fraction: float,
+    state: int,
+    // What a month usually takes; empty without a full month before.
+    usual: string,
+}
+
+// A recorded transaction, `balance` being what was there after it. `entry-kind` as `TxRow`'s.
+export struct TimelineRow {
+    id: string,
+    weekday: int,
+    day: int,
+    coloured: bool,
+    colour: color,
+    entry-kind: int,
+    parts: int,
+    title: string,
+    date: string,
+    account: string,
+    other: string,
+    amount: string,
+    balance: string,
+}
+
+// A due date still open, with the balance expected after it; `next` is its item's first one.
+// `short` is what the payment takes its account below zero by, empty if it does not; `last` the last day settled.
+export struct TimelineDue {
+    id: string, name: string, days: int, date: string, amount: string, positive: bool, balance: string, next: bool,
+    weekday: int, day: int, month: int, account: string, other: string, account-id: string, category: string,
+    coloured: bool, colour: color, interval: int, short: string, last: string,
+}
+
+export struct BehindAccount { name: string, date: string }
+
+// A transaction in the side panel.
+export struct PanelEntry { id: string, date: string, title: string, amount: string }
+
+export global MonthView {
+    // The category the side panel shows, empty for none, with its months and newest transactions.
+    in property <MonthCategory> picked;
+    in property <[MonthBar]> picked-bars;
+    in property <[PanelEntry]> picked-latest;
+    in property <[PanelEntry]> latest;
+    callback pick(string);
+    // Everyday accounts with nothing recorded for over a week, and what usual spending would take since.
+    in property <[BehindAccount]> behind;
+    in property <string> usual-missing;
+    in property <string> usual-left;
+    in property <MonthState> state;
+    in property <string> error;
+    // The running month, or one that is over; neither is one ahead.
+    in property <bool> current;
+    in property <bool> past;
+    in property <int> days-left;
+    // The last recorded day, empty without any.
+    in property <string> recorded;
+    in property <string> left;
+    in property <bool> short;
+    // Per day of what is left, empty where there is nothing to divide.
+    in property <string> daily;
+    in property <string> income;
+    in property <string> spent;
+    in property <string> coming;
+    // The income so far and what is still planned of it; empty without anything planned.
+    in property <string> income-recorded;
+    in property <string> income-planned;
+    // The month on screen: 1 to 12, and its last day.
+    in property <int> month;
+    in property <int> end-day;
+    // Currencies the figures leave out for want of a rate.
+    in property <string> left-out;
+    // Parts of the income bar; `over` is what the income does not cover.
+    in property <float> spent-part;
+    in property <float> coming-part;
+    in property <float> over-part;
+    in property <[DueItem]> upcoming;
+    in property <[MonthCategory]> categories;
+    in property <[string]> accounts;
+    in property <[Lead]> account-leads;
+    in property <int> account;
+    // The upcoming payments along the month, close ones as one point.
+    in property <[DatePoint]> points;
+    // The timeline: everyday accounts, or the one picked.
+    in property <string> today-balance;
+    in property <string> end-balance;
+    in property <[TimelineRow]> rows;
+    in property <int> earlier;
+    in property <[TimelineDue]> planned;
+    // The planned payment in the side panel, empty for none.
+    in-out property <string> due-picked;
+    // Today's weekday and day; the day is 0 outside the running month.
+    in property <int> today-weekday;
+    in property <int> today-day;
+    // The balance's line: gridlines, the recorded part, the planned one, and today's height (below 0 for none).
+    in property <[ChartTick]> plot-ticks;
+    in property <string> plot-solid;
+    in property <string> plot-dashed;
+    in property <float> plot-now;
+
+    callback shown();
+    callback pick-account(int);
+    callback record(string);
+    callback tick(string);
+    // The category's transactions of the month; empty is all of the month.
+    callback open(string);
+    callback show-earlier();
+    callback open-entry(string);
+}

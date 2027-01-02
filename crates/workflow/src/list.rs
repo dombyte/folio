@@ -44,14 +44,8 @@ pub struct ListFilter {
     pub to: Option<Date>,
     pub account: Option<Uuid>,
     pub category: CategoryFilter,
-    /// Only these accounts; empty for all.
-    pub accounts: Vec<Uuid>,
     /// Only what this import made: the current version of edited ones, reversed ones marked.
     pub import_run: Option<Uuid>,
-    /// With [`CategoryFilter::Any`]: only these categories and the ones below them; empty for all.
-    pub only: Vec<Uuid>,
-    /// With [`CategoryFilter::Any`] and nothing in `only`: all but these and the ones below them.
-    pub without: Vec<Uuid>,
     /// Words that must all appear in the description, payee or IBAN, or in a category's name.
     pub search: String,
 }
@@ -269,11 +263,6 @@ pub fn goal_savings(workspace: &mut Workspace, to: Option<Date>) -> Result<HashM
     })
 }
 
-/// Income per category and currency over the filtered transactions.
-pub fn category_income(workspace: &mut Workspace, filter: &ListFilter) -> Result<Vec<CategorySum>> {
-    category_sums(workspace, filter, EntryKind::Income)
-}
-
 /// `take` rows of the filtered list, newest first, after skipping `skip` rows from the newest one
 /// dated `newest` or before.
 pub fn transaction_page(workspace: &mut Workspace, filter: &ListFilter, newest: Date, skip: usize, take: usize) -> Result<Vec<ListRow>> {
@@ -393,17 +382,11 @@ pub(crate) fn resolve(filter: &ListFilter, all: &[Category]) -> Selection {
         true => Vec::new(),
         false => all.iter().filter(|c| terms.iter().all(|t| name(c).contains(t.as_str()))).map(|c| c.id).collect(),
     };
-    let below = |ids: &[Uuid]| {
-        let within = |c: &&Category| ids.contains(&c.id) || c.parent_id.is_some_and(|p| ids.contains(&p));
-        all.iter().filter(within).map(|c| c.id).collect()
-    };
     let categories = match filter.category {
-        CategoryFilter::Any if !filter.only.is_empty() => Categories::In(below(&filter.only)),
-        CategoryFilter::Any if !filter.without.is_empty() => Categories::Without(below(&filter.without)),
         CategoryFilter::Any => Categories::Any,
         CategoryFilter::None => Categories::None,
         CategoryFilter::Only(id) => Categories::In(all.iter().filter(|c| c.id == id || c.parent_id == Some(id)).map(|c| c.id).collect()),
     };
-    let (from, to, account, accounts) = (filter.from, filter.to, filter.account, filter.accounts.clone());
-    Selection { from, to, account, accounts, import_run: filter.import_run, categories, terms, named }
+    let (from, to, account) = (filter.from, filter.to, filter.account);
+    Selection { from, to, account, import_run: filter.import_run, categories, terms, named }
 }

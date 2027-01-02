@@ -4,9 +4,8 @@ import { Press } from "press.slint";
 import { Theme } from "tokens.slint";
 import { Icons } from "icons.slint";
 import { Icon, IconTile } from "icon.slint";
-import { Body, Caption, Title } from "text.slint";
-import { Button, ButtonKind } from "button.slint";
-import { Chip } from "form.slint";
+import { Body, Caption } from "text.slint";
+import { Button } from "button.slint";
 import { CategoryIcons } from "category-icons.slint";
 
 /// A card holding rows edge to edge.
@@ -26,16 +25,8 @@ export component ListRow inherits Rectangle {
     in property <image> icon;
     in property <string> title;
     in property <string> meta;
-    // The second line asks for attention.
-    in property <bool> warn;
-    // A short state after the second line; `chip-warn` colours it.
-    in property <string> chip;
-    in property <bool> chip-warn;
     in property <string> value;
     in property <bool> negative;
-    // A second, small line under the value; `note-tone` 0 plain, 1 good, 2 bad, 3 asks for something.
-    in property <string> note;
-    in property <int> note-tone;
     in property <bool> dim;
     // The tile in a colour of its own.
     in property <bool> coloured;
@@ -77,7 +68,7 @@ export component ListRow inherits Rectangle {
             accessible-role: button;
             accessible-enabled: !root.inert;
             accessible-label: root.title;
-            accessible-description: root.meta + (root.chip == "" ? "" : ", " + root.chip) + ", " + root.value + (root.note == "" ? "" : ", " + root.note);
+            accessible-description: root.meta + ", " + root.value;
             accessible-action-default => {
                 if !root.inert { root.clicked(); }
             }
@@ -109,8 +100,7 @@ export component ListRow inherits Rectangle {
                     Body { text: root.title; font-weight: root.sub ? Theme.medium : Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
                     if root.meta != "": HorizontalLayout {
                         spacing: Theme.space-s;
-                        Caption { text: root.meta; color: root.warn ? Theme.warn : Theme.mut; vertical-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
-                        if root.chip != "": Chip { text: root.chip; ink: root.chip-warn ? Theme.warn : Theme.mut; }
+                        Caption { text: root.meta; color: Theme.mut; vertical-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
                         Rectangle { preferred-width: 0; horizontal-stretch: 1; }
                     }
                 }
@@ -120,13 +110,6 @@ export component ListRow inherits Rectangle {
                         text: root.value;
                         color: root.sub ? Theme.mut : root.negative ? Theme.neg : Theme.fg;
                         font-weight: root.sub ? Theme.regular : Theme.semibold;
-                        horizontal-alignment: right;
-                        wrap: no-wrap;
-                        accessible-role: none;
-                    }
-                    if root.note != "": Caption {
-                        text: root.note;
-                        color: root.note-tone == 1 ? Theme.pos : root.note-tone == 2 ? Theme.neg : root.note-tone == 3 ? Theme.accent : Theme.mut;
                         horizontal-alignment: right;
                         wrap: no-wrap;
                         accessible-role: none;

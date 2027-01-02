@@ -1,0 +1,153 @@
+import { ShortAccounts } from "../shared/cover.slint";
+import { Theme, Icons, Body, Caption, Figure, LeadText, Section, Button, EmptyState, Meter, Spinner, LoadFailed, TrendChart, DetailRow, LinkButton, Dates, SidePanel, PanelBody, PanelActions, PanelRow } from "../../design/index.slint";
+import { Accounts } from "../accounts/state.slint";
+import { Main, Page, NoticeKind } from "../shell/state.slint";
+import { Settings, SettingsSection } from "../settings/state.slint";
+import { Home, HomeState } from "state.slint";
+
+// Net worth with its twelve months.
+component Worth inherits VerticalLayout {
+    in property <bool> narrow;
+    spacing: Theme.space-xs;
+    LeadText { text: @tr("Net worth"); font-weight: Theme.medium; }
+    Figure { text: Home.worth; small: root.narrow; }
+    if Home.change != "": LeadText {
+        text: Home.tone == 0 ? @tr("Same as a year ago")
+            : Home.tone == 2 ? @tr("{} lower than a year ago", Home.change) : @tr("{} higher than a year ago", Home.change);
+        color: Theme.mut;
+        min-width: 0;
+    }
+    for currency in Home.missing: Caption { text: @tr("{} is not counted: there is no rate.", currency); color: Theme.warn; }
+    if Home.missing.length > 0: HorizontalLayout {
+        alignment: start;
+        LinkButton { text: @tr("Add rate"); clicked => { Settings.section = SettingsSection.currencies; Main.go(Page.settings); } }
+    }
+    for rate in Home.old-rates: Caption { text: @tr("The rate for {0} is from {1}.", rate.name, rate.date); }
+    for value in Home.old-values: Caption { text: @tr("The value of {0} is from {1}.", value.name, value.date); }
+    if Home.plot.points.length > 1: VerticalLayout {
+        padding-top: Theme.space-l;
+        TrendChart { name: @tr("Net worth"); plot: Home.plot; plain: true; tall: Theme.chart-home; }
+    }
+}
+
+// The head of a column, with the way to where it is kept.
+component Head inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> link;
+    callback clicked();
+    spacing: Theme.space-m;
+    padding-bottom: Theme.space-s;
+    Section { text: root.title; horizontal-stretch: 1; min-width: 0; overflow: elide; }
+    LinkButton { text: root.link; clicked => { root.clicked(); } }
+}
+
+component Where inherits VerticalLayout {
+    alignment: start;
+    Head { title: @tr("Where it is"); link: @tr("Accounts"); clicked => { Main.go(Page.accounts); } }
+    for group in Home.groups: DetailRow {
+        label: group.kind == 0 ? @tr("Everyday accounts") : group.kind == 1 ? @tr("Savings") : group.kind == 2 ? @tr("Investments")
+            : group.kind == 3 ? @tr("Assets") : @tr("Loans");
+        value: group.amount;
+    }
+}
+
+component Saving inherits VerticalLayout {
+    alignment: start;
+    Head { title: @tr("What you save for"); link: @tr("Goals"); clicked => { Main.go(Page.goals); } }
+    for goal in Home.goals: VerticalLayout {
+        padding-bottom: Theme.space-l;
+        spacing: Theme.space-s;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            Body { text: goal.name; horizontal-stretch: 1; min-width: 0; overflow: elide; wrap: no-wrap; }
+            Body { text: @tr("{0} of {1}", goal.saved, goal.target); color: Theme.mut; wrap: no-wrap; }
+        }
+        Meter { fraction: goal.fraction; }
+    }
+}
+
+// What asks for something, and what is left of the month.
+component Attention inherits VerticalLayout {
+    spacing: Theme.space-s;
+    Section { text: @tr("Needs your attention"); min-width: 0; overflow: elide; }
+    Body {
+        text: Home.behind ? @tr("Recorded up to {}", Home.recorded) : @tr("Records are up to date.");
+        color: Home.behind ? Theme.warn : Theme.mut;
+        min-width: 0;
+    }
+    VerticalLayout {
+        for notice in Main.notices: VerticalLayout {
+            if notice.kind == NoticeKind.contract-deadline: PanelRow {
+                title: @tr("Cancel {0} by {1}", notice.name, notice.detail);
+                meta: @tr("Or the contract renews.");
+                divided: true;
+                clickable: true;
+                clicked => { Main.go(Page.contracts); }
+            }
+        }
+        for item in Home.over: PanelRow {
+            title: @tr("{0} is {1} over budget", item.name, item.over);
+            meta: Dates.month(Home.month);
+            divided: true;
+            clickable: true;
+            clicked => { Main.go(Page.budgets); }
+        }
+    }
+    ShortAccounts { }
+    VerticalLayout {
+        padding-top: Theme.space-m;
+        spacing: Theme.space-xs;
+        Section { text: Dates.month(Home.month); }
+        Body { text: Home.left; font-size: Theme.text-title; font-weight: Theme.semibold; color: Home.short ? Theme.neg : Theme.fg; min-width: 0; }
+        Body { text: Home.short ? @tr("short, {n} day to go" | "short, {n} days to go" % Home.days-left)
+            : @tr("left to spend, {n} day to go" | "left to spend, {n} days to go" % Home.days-left); color: Theme.mut; min-width: 0; }
+    }
+}
+
+export component HomeSide inherits SidePanel {
+    PanelBody {
+        if Home.state == HomeState.ready && !Home.no-accounts: Attention { }
+    }
+    PanelActions {
+        Button { text: @tr("Open {}", Dates.month(Home.month)); kind: secondary; clicked => { Main.go(Page.month); } }
+    }
+}
+
+export component HomePage inherits VerticalLayout {
+    in property <bool> narrow;
+    // Room for two columns.
+    in property <bool> beside;
+    // The side panel says what needs attention.
+    in property <bool> panel;
+    // Before the first account there is nothing to sum up.
+    property <bool> figures: Home.state == HomeState.ready && !Home.no-accounts;
+    spacing: Theme.space-xl;
+    alignment: start;
+    if Home.state == HomeState.loading: HorizontalLayout {
+        alignment: center;
+        padding: Theme.space-xl;
+        Spinner { }
+    }
+    if Home.state == HomeState.failed: LoadFailed { error: Home.error; retry => { Home.shown(); } }
+    if Home.state == HomeState.ready && Home.no-accounts: EmptyState {
+        icon: Icons.bank;
+        title: @tr("No accounts yet");
+        text: @tr("Add a checking, card, savings or cash account to start.");
+        Button {
+            text: @tr("Add an account");
+            clicked => {
+                Main.go(Page.accounts);
+                Accounts.add();
+            }
+        }
+    }
+    if root.figures && !root.panel: Attention { }
+    if root.figures: Worth { narrow: root.narrow; }
+    if root.figures && root.beside: HorizontalLayout {
+        spacing: Theme.columns-gap;
+        Where { horizontal-stretch: 1; preferred-width: 0; }
+        if Home.goals.length > 0: Saving { horizontal-stretch: 1; preferred-width: 0; }
+    }
+    if root.figures && !root.beside: Where { }
+    if root.figures && !root.beside && Home.goals.length > 0: Saving { }
+}

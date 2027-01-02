@@ -1,4 +1,4 @@
-import { Disclosure, Theme, Icons, Body, Caption, Title, Button, ButtonKind, Card, Spinner, Callout, Tone, Totals, RowList, ListRow, EmptyState, MenuButton, ActionLine, Segmented, Meter, Eyebrow, ShowAll, LoadFailed } from "../../design/index.slint";
+import { Disclosure, Theme, Icons, Body, Caption, Title, Button, Card, Spinner, Callout, Tone, Totals, RowList, TableCard, TableHead, TableRow, Column, Tally, EmptyState, MenuButton, ActionLine, Segmented, Meter, Eyebrow, ShowAll, LoadFailed } from "../../design/index.slint";
 import { Contracts, ContractsState, DueItem, Hint, Item, Reserve, ReserveBill } from "state.slint";
 
 export global Terms {
@@ -20,17 +20,24 @@ export global Terms {
     }
 }
 
-component Row inherits ListRow {
+component Row inherits TableRow {
     in property <Item> item;
-    icon: root.item.contract == 0 ? Icons.repeat : Icons.doc;
-    title: root.item.name;
-    meta: Terms.meta(root.item);
-    chip: Terms.contract(root.item);
-    chip-warn: root.item.warn;
-    value: root.item.amount;
-    dim: root.item.ended;
-    clicked => { Contracts.edit(root.item.id); }
-    VerticalLayout {
+    in property <bool> picks;
+    name: item.name;
+    description: Terms.meta(item) + (Terms.contract(item) == "" ? "" : ", " + Terms.contract(item)) + ", " + item.amount;
+    current: root.picks && Contracts.picked == root.item.id;
+    cells: [
+        { text: item.name, strong: true, note: item.warn ? Terms.contract(item) : "" },
+        { text: item.transfer ? @tr("Transfer") : item.category == "" ? @tr("No category") : item.category, dot: !item.transfer, coloured: item.coloured, tint: item.colour, tone: 1 },
+        { text: item.account, tone: 1 },
+        { text: item.next == 1 ? item.date : item.next == 2 ? @tr("Ends {}", item.date) : item.next == 3 ? @tr("Ended {}", item.date) : "", tone: 1 },
+        { text: item.amount, strong: true, tone: item.ended ? 1 : item.positive ? 2 : 0 },
+    ];
+    clicked => {
+        if root.picks { Contracts.picked = root.item.id; } else { Contracts.edit(root.item.id); }
+    }
+    // Without the panel the row keeps its actions.
+    if !root.picks: VerticalLayout {
         alignment: center;
         MenuButton {
             icon: Icons.more;
@@ -139,6 +146,17 @@ export component ContractsPage inherits VerticalLayout {
     in property <bool> narrow;
     property <bool> empty: Contracts.item-count == 0 && Contracts.hint-count == 0 && Contracts.handled.length == 0;
     property <bool> handled-open;
+    in property <bool> picks;
+    property <[Column]> columns: [
+        { name: @tr("Payment"), grow: 3 },
+        { name: @tr("Category"), grow: 2, hidden: root.across < Theme.break-list },
+        // Without the panel a row also has its menu to fit.
+        { name: @tr("Account"), grow: 2, hidden: root.across < (root.picks ? Theme.break-setting-row : Theme.break-list) },
+        { name: @tr("Next"), width: Theme.col-money },
+        { name: @tr("Amount"), width: Theme.col-money, end: true },
+    ];
+    // The width the shell gives the page.
+    in property <length> across;
     spacing: Theme.space-m;
     if Contracts.state == ContractsState.loading: HorizontalLayout { alignment: center; Spinner { } }
     if Contracts.state == ContractsState.failed: LoadFailed { error: Contracts.error; retry => { Contracts.shown(); } }
@@ -152,20 +170,32 @@ export component ContractsPage inherits VerticalLayout {
     }
     if Contracts.state == ContractsState.ready && !root.empty: VerticalLayout {
         spacing: Theme.space-m;
-        Body { text: @tr("Regular payments and income, with contract terms and notice periods."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
         if Contracts.item-count > 0: VerticalLayout {
             spacing: Theme.space-m;
-            for cost[index] in Contracts.costs: Totals {
-                narrow: root.narrow;
-                items: index == 0 && Contracts.has-next ? [
-                    { label: @tr("Fixed costs a month"), value: cost.monthly, tone: 0 },
-                    { label: @tr("Fixed costs a year"), value: cost.yearly, tone: 0 },
-                    { label: Terms.due(Contracts.next.days), value: Contracts.next.name, tone: 0 },
-                ] : [
-                    { label: @tr("Fixed costs a month"), value: cost.monthly, tone: 0 },
-                    { label: @tr("Fixed costs a year"), value: cost.yearly, tone: 0 },
-                ];
+            for cost in Contracts.costs: HorizontalLayout {
+                alignment: start;
+                spacing: Theme.columns-gap / 2;
+                Tally { label: @tr("Fixed costs a month"); value: cost.monthly; note: root.narrow ? "" : @tr("yearly ones spread over 12 months"); }
+                Tally { label: @tr("Income a month"); value: cost.income; }
+                Tally { label: @tr("Put aside a month"); value: cost.aside; note: root.narrow ? "" : @tr("by regular transfer"); }
             }
+        }
+        // On its own the width limit would narrow the whole page.
+        if Contracts.item-count > 0: Rectangle {
+            height: filter.height;
+            filter := Segmented {
+                x: 0;
+                width: min(parent.width, Theme.page-tabs);
+                label: @tr("Filter");
+                options: [@tr("All"), @tr("Expenses"), @tr("Income"), @tr("Contracts")];
+                current: Contracts.filter;
+                picked(index) => { Contracts.pick-filter(index); }
+            }
+        }
+        if Contracts.item-count > 0: TableCard {
+            TableHead { columns: root.columns; }
+            if Contracts.items.length == 0: Body { text: @tr("No payments match this filter."); color: Theme.mut; horizontal-alignment: center; height: Theme.row; vertical-alignment: center; }
+            for item[index] in Contracts.items: Row { columns: root.columns; item: item; picks: root.picks; last: index == Contracts.items.length - 1; }
         }
         if Contracts.hint-count > 0: Card {
             VerticalLayout {
@@ -212,23 +242,6 @@ export component ContractsPage inherits VerticalLayout {
             }
         }
         for reserve in Contracts.reserves: Pot { reserve: reserve; narrow: root.narrow; }
-        if Contracts.item-count > 0: Eyebrow { name: @tr("All payments"); }
-        // On its own the width limit would narrow the whole page.
-        if Contracts.item-count > 0: Rectangle {
-            height: filter.height;
-            filter := Segmented {
-                x: 0;
-                width: min(parent.width, Theme.page-tabs);
-                label: @tr("Filter");
-                options: [@tr("All"), @tr("Expenses"), @tr("Income"), @tr("Contracts")];
-                current: Contracts.filter;
-                picked(index) => { Contracts.pick-filter(index); }
-            }
-        }
-        if Contracts.item-count > 0: RowList {
-            if Contracts.items.length == 0: Body { text: @tr("No payments match this filter."); color: Theme.mut; horizontal-alignment: center; height: Theme.row; vertical-alignment: center; }
-            for item in Contracts.items: Row { item: item; }
-        }
         if Contracts.handled.length > 0: Card {
             VerticalLayout {
                 spacing: Theme.space-xs;

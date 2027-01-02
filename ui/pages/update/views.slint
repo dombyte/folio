@@ -1,4 +1,4 @@
-import { Theme, Body, Caption, Title, Button, ButtonKind, LinkButton, Dialog, Meter, NoticeBar, Tone, Callout, SettingCard, SettingRow, Switch, Checkbox } from "../../design/index.slint";
+import { Theme, Body, Caption, Title, Button, LinkButton, Dialog, Meter, NoticeBar, Tone, Callout, SettingCard, SettingRow, Switch, Checkbox, SidePanel, PanelBody } from "../../design/index.slint";
 import { Update, UpdateDialog, UpdateStatus } from "state.slint";
 import { Settings } from "../settings/state.slint";
 
@@ -154,17 +154,6 @@ export component UpdateSettings inherits SettingCard {
     SettingRow {
         first: true;
         narrow: root.narrow;
-        title: @tr("Check for updates");
-        hint: @tr("Once a day. GitHub sees your IP address. Your data is not sent.");
-        Switch {
-            text: Update.automatic ? @tr("On") : @tr("Off");
-            accessible-label: @tr("Check for updates");
-            checked: Update.automatic;
-            toggled => { Update.pick-automatic(!Update.automatic); }
-        }
-    }
-    SettingRow {
-        narrow: root.narrow;
         title: Update.status == UpdateStatus.checking ? @tr("Checking…")
             : Update.status == UpdateStatus.newest ? @tr("You have the newest version")
             : Update.status == UpdateStatus.found ? (Update.ready ? @tr("Folio {} is ready to install", Update.version) : @tr("Folio {} is available", Update.version))
@@ -183,6 +172,28 @@ export component UpdateSettings inherits SettingCard {
             kind: secondary;
             enabled: Update.status != UpdateStatus.checking;
             clicked => { Update.check(); }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: @tr("Check for updates");
+        hint: @tr("Once a day. GitHub sees your IP address. Your data is not sent.");
+        Switch {
+            text: Update.automatic ? @tr("On") : @tr("Off");
+            accessible-label: @tr("Check for updates");
+            checked: Update.automatic;
+            toggled => { Update.pick-automatic(!Update.automatic); }
+        }
+    }
+}
+
+/// Beside the section: what the newer version brings.
+export component UpdateSide inherits SidePanel {
+    PanelBody {
+        VerticalLayout {
+            spacing: Theme.space-m;
+            Title { text: @tr("What’s new in {}", Update.version); font-size: Theme.text-brand; wrap: word-wrap; min-width: 0; }
+            Text { text: Update.notes; color: Theme.mut; }
         }
     }
 }

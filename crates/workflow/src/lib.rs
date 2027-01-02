@@ -259,7 +259,6 @@ mod goal;
 mod import;
 pub mod jobs;
 mod list;
-mod overview;
 mod profile;
 mod recurring;
 mod search;
@@ -277,7 +276,6 @@ pub use exchange::in_main;
 pub use export::{export_transactions_csv, export_workspace, transaction_lines, write_report_csv};
 pub use folio_core::worth::DayWorth;
 pub use folio_export::archive::{CsvStyle, ReportCell, ReportTable};
-pub use folio_export::cards::Card;
 pub use folio_export::profile::{AppProfile, Settings};
 pub use folio_storage::version::{Reason, Version as VersionInfo};
 pub use folio_storage::{CategoryCount, CategorySum, DaySum, ImportSummary, ListRow};
@@ -287,12 +285,11 @@ pub use import::{
     read_records, rule_matches, rule_test, sample_rows, save_bank_profile, save_global_rules,
 };
 pub use list::{
-    Behind, CategoryFilter, Detail, ListFilter, Payee, budget_suggestion, category_counts, category_expenses, category_income,
-    category_spending, goal_savings, import_history, largest_expenses, monthly_expenses, records_behind, same_payee, top_payees,
-    transaction_days, transaction_detail, transaction_page,
+    Behind, CategoryFilter, Detail, ListFilter, Payee, budget_suggestion, category_counts, category_expenses, category_spending,
+    goal_savings, import_history, largest_expenses, monthly_expenses, records_behind, same_payee, top_payees, transaction_days,
+    transaction_detail, transaction_page,
 };
-pub use overview::{overview_cards, set_overview_cards};
-pub use profile::{OWN_CARDS, Parts, export_app_profile, import_app_profile, read_app_profile, write_app_profile};
+pub use profile::{Parts, export_app_profile, import_app_profile, read_app_profile, write_app_profile};
 pub use recurring::{
     COVER_DAYS, Cover, Hints, Ticked, account_cover, contract_reminders, delete_recurring, due_draft, due_transaction, recurring,
     reserve_accounts, save_recurring, set_reserve_account, subscription_hints, ticked_off, today,

@@ -39,17 +39,18 @@ def contents(workspace):
 
 
 def create_workspace(app, name):
-    app.press("Create new workspace")
+    app.press("Create workspace")
     app.answer(app.dir)
     app.press("Folder")
     app.wait(str(app.dir))
-    app.fill("Workspace name", name)
-    app.press("Create")
+    app.fill("Name", name)
+    app.press("Create workspace", last=True)
     return app.dir / name
 
 
 def new_account(app, name, opening):
-    app.press("Accounts")
+    app.press("Wealth")
+    app.press("Add account or asset")
     app.press("Add account")
     app.fill("Name", name)
     app.fill("Opening balance", opening)
@@ -58,18 +59,26 @@ def new_account(app, name, opening):
     app.gone("Opening balance")
 
 
+def add_files(app):
+    # Below the fold of the form in a window of this height.
+    app.until("the attachment button", lambda: app.scroll_down(x=900) or app.shows("Attach a file"))
+    app.press("Attach a file")
+
+
 def new_transaction(app, amount, payee):
     app.key(CONTROL, "n")
     app.fill("Amount", amount)
-    app.fill("Payee", payee)
+    app.fill("Shop, company" if app.find("Shop, company") else "Employer, client", payee)
     app.key(RETURN)
-    app.gone("Amount")
+    # The list's column head is called "Amount" too; the form's buttons are not.
+    app.gone("Save and add another")
 
 
 def ledger(app, workspace):
     step("accounts, a category and transactions")
     new_account(app, "Giro", "100")
     new_account(app, "Savings", "0")
+    app.menu("Settings")
     app.press("Categories")
     app.press("New category")
     app.fill("Name", "Groceries")
@@ -89,7 +98,9 @@ def ledger(app, workspace):
     app.wait("Zebra, −20.00 €", "ListItem")
     app.gone("Zebra, −12.34 €")
     app.press("Edit")
-    app.switch("Split into categories")
+    app.until("the split link", lambda: app.scroll_down(x=900) or app.shows("Split into parts"))
+    app.press("Split into parts")
+    app.scroll_down(x=900)
     app.fill("Amount of part 1", "15")
     app.fill("Amount of part 2", "5")
     app.press("Save")
@@ -113,11 +124,12 @@ def ledger(app, workspace):
         app.press(f"{payee}, −{amount}.00 €", "ListItem")
         app.press("Edit")
         app.answer(bill)
-        app.press("Add files")
-        app.wait("bill.pdf")
+        add_files(app)
+        app.until("the file in the form", lambda: app.scroll_down(x=900) or app.shows("bill.pdf"))
         app.press("Save")
+        # The details column scrolls by itself, and starts at its top again once the saved entry is read.
+        app.until("the attachment", lambda: app.scroll_down(x=900) or app.shows("View attachment"))
         app.press("View attachment")
-        app.press("Close")
     assert len(blobs(workspace)) == 1, blobs(workspace)
     app.until("the viewer was asked", lambda: (app.dir / "opened").exists())
     viewed = Path((app.dir / "opened").read_text().splitlines()[0])
@@ -130,27 +142,24 @@ def statement(app):
     file.write_text(STATEMENT)
     app.press("Transactions")
     app.press("Import")
-    app.press("Bank profiles")
-    app.press("New bank profile")
+    app.press("Set up a profile for this bank…")
     app.answer(file)
     app.press("Choose CSV file …")
     app.wait("statement.csv")
     app.fill("Name", "Testbank")
     app.press("Save")
-    app.press("Import", last=True)  # the tab; the sidebar has an "Import" too
+    app.press("Back to Transactions")
     for again in (False, True):
         app.answer(file)
         app.press("Choose your CSV file")
         app.wait("statement.csv")
-        app.press("Next")
-        app.press("Testbank")
-        app.press("Next")
+        app.press("Check rows")
         if again:
             app.wait("This file was imported before.")
             break
         app.press("Import 2 transactions")
         app.press("Import another file")
-    app.press("History")
+    app.press("Import history")
     app.press(app.label_starting("Show the transactions of"))
     app.wait("Laden, +12.00 €", "ListItem")
     assert not app.shows("Market, −80.00 €")
@@ -164,23 +173,24 @@ def safety_copies(app, workspace):
     step("a version, a backup folder and going back")
     usb = app.dir / "usb"
     usb.mkdir()
-    app.press("Settings")
-    app.press("Versions and backups")
+    app.menu("Settings")
+    app.press("Backups")
     app.press("Save a version now")
     app.until("a version on disk", lambda: list((workspace / "versions").glob("*-manual.db")))
     new_account(app, "Temporary", "1")
-    app.press("Settings")
-    app.press("Versions and backups")
+    app.menu("Settings")
+    app.press("Backups")
     app.press(app.label_starting("Restore "))  # newest first: the one saved above
     app.wait("Go back to this version?")
     app.press("Restore", last=True)
     app.gone("Go back to this version?")
-    app.press("Accounts")
+    app.press("Wealth")
     app.wait("Giro")
     app.gone("Temporary")
-    app.press("Settings")
-    app.press("Versions and backups")
+    app.menu("Settings")
+    app.press("Backups")
     app.answer(usb)
+    app.until("the folder button", lambda: app.scroll_down() or app.shows("Choose folder"))
     app.press("Choose folder")
     app.press("Save a version now")  # each version is backed up
     app.until("a backup with the attachment", lambda: list(usb.glob("*/snapshots/*.db")) and blobs(next(usb.iterdir())))
@@ -194,7 +204,7 @@ def safety_copies(app, workspace):
     app.press("Market, −80.00 €", "ListItem")
     app.press("Edit")
     app.answer(receipt)
-    app.press("Add files")
+    add_files(app)
     app.press("Save")
     app.until("the receipt in the backup", lambda: len(blobs(folder)) == before + 1)
     app.press("Close")
@@ -204,7 +214,7 @@ def safety_copies(app, workspace):
 def exports(app):
     step("the plain ZIP export")
     zip_file = app.dir / "export.zip"
-    app.press("Settings")
+    app.menu("Settings")
     app.press("Export and app profile")
     app.press("Export everything as ZIP …")
     app.answer(zip_file)
@@ -218,24 +228,19 @@ def exports(app):
 
 
 def import_workspace(app, source, name, folder=False):
-    if not app.shows("Import a workspace"):  # below the fold once there are a few recent workspaces
-        app.scroll_down()
     app.press("Import a workspace")
     app.answer(source)
     app.press("Choose a backup folder" if folder else "Choose a file")
-    app.fill("Workspace name", name)
+    app.fill("Name", name)
     app.answer(app.dir)
     app.press("Folder")
     app.wait(f"Will be created as {app.dir / name}")
-    app.scroll_down()
     return app.dir / name
 
 
 def close(app):
-    app.press("Settings")
-    app.press("Workspace")
-    app.press("Close workspace")
-    app.wait("Create new workspace")
+    app.menu("Close workspace")
+    app.wait("Create workspace")
 
 
 def has_history(app):
@@ -247,7 +252,7 @@ def has_history(app):
 def journey(app):
     step("a new workspace: readable by its owner only, with a checksum on every page")
     plain = create_workspace(app, "Plain")
-    app.wait("Overview")
+    app.wait("No accounts yet", "Text")
     assert header(plain) == b"SQLite format 3"
     assert (plain / "folio.db").read_bytes()[20] == 8  # the bytes each page keeps for its checksum
     assert plain.stat().st_mode & 0o077 == 0 and (plain / "folio.db").stat().st_mode & 0o077 == 0
@@ -258,8 +263,7 @@ def journey(app):
     zip_file = exports(app)
 
     step("restart: the workspace opens at once, with everything in it")
-    app.press("Close workspace")  # in the sidebar
-    app.wait("Create new workspace")
+    close(app)
     app.stop()
     with sqlite3.connect(plain / "folio.db") as db:
         assert db.execute("PRAGMA integrity_check").fetchone() == ("ok",)

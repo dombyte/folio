@@ -1,35 +1,112 @@
 import { Shadowed } from "surface.slint";
 import { Theme } from "tokens.slint";
 import { Icons } from "icons.slint";
-import { Body, Caption, Title, Heading } from "text.slint";
-import { Button, ButtonKind } from "button.slint";
-import { Badge, Mark, Tone } from "status.slint";
+import { Body, Caption, Title } from "text.slint";
+import { Button } from "button.slint";
+import { Badge, Tone } from "status.slint";
+import { Press } from "press.slint";
 
-component Point inherits HorizontalLayout {
-    in property <image> icon;
-    in property <string> title;
-    in property <string> text;
-    spacing: Theme.space-m;
-    VerticalLayout {
-        alignment: start;
-        Badge { icon: root.icon; }
-    }
-    VerticalLayout {
-        horizontal-stretch: 1;
-        Body { text: root.title; font-weight: Theme.semibold; }
-        Caption { text: root.text; }
+/// The bar over the start screens: the name, then what applies before a workspace is open.
+export component GateBar inherits Rectangle {
+    height: Theme.topbar;
+    background: Theme.chrome;
+    HorizontalLayout {
+        padding-left: Theme.space-l;
+        padding-right: Theme.space-l;
+        spacing: Theme.space-s;
+        Title { text: "Folio"; vertical-alignment: center; horizontal-stretch: 1; }
+        VerticalLayout {
+            alignment: center;
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                @children
+            }
+        }
     }
 }
 
-component Brand inherits HorizontalLayout {
-    in property <string> tagline;
-    in property <bool> compact;
-    spacing: Theme.space-m;
-    Mark { intro: true; y: (parent.height - self.height) / 2; }
-    VerticalLayout {
-        alignment: center;
-        Heading { text: "Folio"; }
-        if !root.compact: Body { text: root.tagline; color: Theme.mut; }
+/// What stands beside the panel of a start screen, scrolling when the window is low.
+export component GateMain inherits Flickable {
+    mouse-drag-pan-enabled: false;
+    horizontal-stretch: 1;
+    content-width: self.width;
+    content-height: body.preferred-height;
+    body := VerticalLayout {
+        x: 0;
+        width: min(root.width, Theme.gate-main);
+        alignment: start;
+        padding: Theme.space-l;
+        padding-top: Theme.space-xl;
+        spacing: Theme.space-m;
+        @children
+    }
+}
+
+/// A title and what it means, as plain text.
+export component GatePoint inherits VerticalLayout {
+    in property <string> title;
+    in property <string> text;
+    spacing: Theme.space-xs;
+    Body { text: root.title; font-weight: Theme.semibold; min-width: 0; }
+    Caption { text: root.text; min-width: 0; }
+}
+
+/// The title of a form in the panel, with the way out of it.
+export component GateFormHead inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> close-label;
+    in property <bool> enabled: true;
+    callback close();
+    spacing: Theme.space-s;
+    Title { text: root.title; min-width: 0; vertical-alignment: center; horizontal-stretch: 1; }
+    Button { icon: Icons.x; label: root.close-label; kind: ghost; enabled: root.enabled; clicked => { root.close(); } }
+}
+
+/// A workspace used before: a click anywhere on it opens it; `@children` are its other actions.
+export component WorkspaceRow inherits Rectangle {
+    in property <string> name;
+    in property <string> path;
+    in property <string> used;
+    in property <string> open-text;
+    in property <string> open-label;
+    in property <bool> enabled: true;
+    // One under another in a card.
+    in property <bool> divided;
+    callback open();
+    height: layout.preferred-height;
+    min-width: 0;
+    background: root.enabled && (touch.has-hover || press.has-focus) ? Theme.track : transparent;
+    border-radius: Theme.radius-row;
+    accessible-role: AccessibleRole.button;
+    accessible-enabled: root.enabled;
+    accessible-label: root.name;
+    accessible-description: root.path + " " + root.used;
+    accessible-action-default => { if root.enabled { root.open(); } }
+    touch := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.open(); }
+    }
+    press := Press {
+        enabled: root.enabled;
+        press => { root.open(); }
+    }
+    if root.divided: Rectangle { y: 0; height: Theme.stroke; background: Theme.line; }
+    layout := HorizontalLayout {
+        padding: Theme.space-s;
+        spacing: Theme.space-s;
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            Body { text: root.name; font-weight: Theme.semibold; min-width: 0; overflow: elide; wrap: no-wrap; accessible-role: none; }
+            Caption { text: root.path; min-width: 0; overflow: elide; wrap: no-wrap; accessible-role: none; }
+        }
+        Caption { text: root.used; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+        VerticalLayout {
+            alignment: center;
+            Button { text: root.open-text; label: root.open-label; kind: secondary; enabled: root.enabled; clicked => { root.open(); } }
+        }
+        @children
     }
 }
 
@@ -54,50 +131,6 @@ export component GateCard inherits Flickable {
             spacing: Theme.space-m;
             @children
         }
-    }
-}
-
-/// Brand panel left, content right; stacked below `Theme.gate-break`.
-export component GateLayout inherits Rectangle {
-    in property <string> tagline;
-    in property <[{icon: image, title: string, text: string}]> points;
-    property <bool> narrow: self.width < Theme.gate-break;
-    property <length> side: self.narrow ? 0 : self.width * 5 / 11;
-    property <length> top: self.narrow ? Theme.mark + 2 * Theme.space-m : 0;
-    background: Theme.bg;
-
-    Rectangle {
-        x: 0;
-        y: 0;
-        width: root.narrow ? root.width : root.side;
-        height: root.narrow ? root.top : root.height;
-        background: @radial-gradient(circle, Theme.accent.with-alpha(0.12), Theme.bg);
-        Rectangle {
-            x: root.narrow ? 0 : parent.width - self.width;
-            y: root.narrow ? parent.height - self.height : 0;
-            width: root.narrow ? parent.width : Theme.stroke;
-            height: root.narrow ? Theme.stroke : parent.height;
-            background: Theme.line;
-        }
-        VerticalLayout {
-            padding-left: root.narrow ? Theme.space-l : Theme.space-xl * 2;
-            padding-right: Theme.space-xl;
-            alignment: center;
-            spacing: Theme.space-xl;
-            Brand { tagline: root.tagline; compact: root.narrow; }
-            if !root.narrow: VerticalLayout {
-                spacing: Theme.space-l;
-                max-width: Theme.gate-points;
-                for point in root.points: Point { icon: point.icon; title: point.title; text: point.text; }
-            }
-        }
-    }
-    Rectangle {
-        x: root.side;
-        y: root.top;
-        width: root.width - root.side;
-        height: root.height - root.top;
-        @children
     }
 }
 

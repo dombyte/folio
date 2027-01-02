@@ -1,17 +1,17 @@
-import {
-    Theme, Icons, Body, Caption, Title, Icon, Button, ButtonKind, Card, Callout, Tone, Spinner, SelectMenu, MenuButton, FilePick, FileRow,
-    RadioRow, Stepper, ReviewLine, Totals, Segmented, ListView, EmptyState, Disclosure, Labelled, RowList,
+import { AmountField,
+    Theme, Icons, Body, Caption, Title, Icon, Button, Card, Callout, Tone, Spinner, SelectMenu, MenuButton, FilePick, FileRow,
+    Stepper, ReviewLine, Totals, Segmented, ListView, LinkButton, EmptyState, Disclosure, Labelled, RowList,
 } from "../../design/index.slint";
 import { Words } from "../shared/words.slint";
 import { Main, Page } from "../shell/state.slint";
 import { Importer, ImportStep, ImportFailure, ReviewRow, ProfileEditor } from "state.slint";
-import { ProfileList, ProfileEditorPage, ProfileQuestion, Described } from "profiles.slint";
+import { ProfileList, ProfileEditorPage, ProfileQuestion } from "profiles.slint";
 import { HistoryList, RollBackQuestion } from "history.slint";
 export { ProfileQuestion, RollBackQuestion }
 
 component Steps inherits Stepper {
-    steps: [@tr("File"), @tr("Bank profile"), @tr("Review"), @tr("step" => "Done")];
-    current: Importer.step == ImportStep.file ? 0 : Importer.step == ImportStep.profile ? 1 : Importer.step == ImportStep.review ? 2 : 3;
+    steps: [@tr("File"), @tr("Check rows"), @tr("step" => "Done")];
+    current: Importer.step == ImportStep.file ? 0 : Importer.step == ImportStep.review ? 1 : 2;
 }
 
 component Problem inherits VerticalLayout {
@@ -92,55 +92,30 @@ component FileStep inherits VerticalLayout {
                 Caption { text: @tr("Account picked from the number in the file"); color: Theme.pos; wrap: word-wrap; min-width: 0; horizontal-stretch: 1; }
             }
         }
-        Problem { }
-        HorizontalLayout {
-            alignment: end;
-            spacing: Theme.space-s;
-            if Importer.busy: VerticalLayout { alignment: center; Spinner { } }
-            Button { text: @tr("Next"); enabled: Importer.file-name != "" && !Importer.busy; clicked => { Importer.to-profile(); } }
-        }
-    }
-}
-
-component ProfileStep inherits VerticalLayout {
-    in property <length> available;
-    Form {
-        available: root.available;
-        VerticalLayout {
-            spacing: Theme.space-xs;
-            Title { text: @tr("Bank profile"); }
-            Body {
-                text: @tr("A profile describes how your bank’s CSV file is laid out, and which category its rows get.");
-                color: Theme.mut;
-                wrap: word-wrap;
-                min-width: 0;
+        if Importer.accounts.length > 0 && Importer.profiles.length > 0: Labelled {
+            label: @tr("Bank profile");
+            SelectMenu {
+                label: @tr("Bank profile");
+                items: Importer.profile-names;
+                current: Importer.profile;
+                picked(index) => { Importer.pick-profile(index); }
             }
         }
-        if Importer.profiles.length == 0: Body { text: @tr("No bank profiles yet."); color: Theme.mut; }
-        VerticalLayout {
+        if Importer.accounts.length > 0 && Importer.profiles.length == 0: Body { text: @tr("No bank profiles yet."); color: Theme.mut; }
+        Problem { }
+        HorizontalLayout {
             spacing: Theme.space-s;
-            for choice[index] in Importer.profiles: RadioRow {
-                title: choice.name;
-                meta: Described.profile(choice);
-                on: index == Importer.profile;
-                clicked => { Importer.pick-profile(index); }
-                VerticalLayout {
-                    alignment: center;
-                    Button { width: Theme.control; icon: Icons.edit; label: @tr("Edit {}", choice.name); kind: ghost; clicked => { Importer.edit-profile(index); } }
+            VerticalLayout {
+                alignment: center;
+                LinkButton {
+                    text: @tr("Set up a profile for this bank…");
+                    // Profiles belong to the settings; "Back to Transactions" returns here.
+                    clicked => { Main.came-from = Page.imports; Importer.pick-tab(1); Importer.new-profile(); }
                 }
             }
-        }
-        HorizontalLayout {
-            alignment: start;
-            Button { icon: Icons.plus; text: @tr("New bank profile"); kind: ghost; clicked => { Importer.new-profile(); } }
-        }
-        Problem { }
-        HorizontalLayout {
-            spacing: Theme.space-s;
-            Button { text: @tr("Back"); kind: secondary; enabled: !Importer.busy; clicked => { Importer.back(); } }
             Rectangle { horizontal-stretch: 1; }
             if Importer.busy: VerticalLayout { alignment: center; Spinner { } }
-            Button { text: @tr("Next"); enabled: Importer.profiles.length > 0 && !Importer.busy; clicked => { Importer.review(); } }
+            Button { text: @tr("Check rows"); enabled: Importer.file-name != "" && Importer.profiles.length > 0 && !Importer.busy; clicked => { Importer.review(); } }
         }
     }
 }
@@ -155,19 +130,23 @@ component DoneStep inherits VerticalLayout {
             text: @tr("Imported into {}. You can undo the import from History at any time.", Importer.account-name);
             Button { text: @tr("Show transactions"); clicked => { Importer.show-imported(); } }
             Button { text: @tr("Import another file"); kind: secondary; clicked => { Importer.again(); } }
+            Button { text: @tr("Open history"); kind: ghost; clicked => { Importer.pick-tab(2); } }
         }
-    }
-}
-
-component Tabs inherits HorizontalLayout {
-    in property <length> available;
-    alignment: start;
-    Segmented {
-        width: min(root.available, Theme.page-tabs);
-        label: @tr("Import sections");
-        options: [@tr("Import"), @tr("Bank profiles"), @tr("History")];
-        current: Importer.tab;
-        picked(index) => { Importer.pick-tab(index); }
+        if Importer.ask-balance: Labelled {
+            label: @tr("Balance of {0} on {1}", Importer.account-name, Importer.balance-on);
+            AmountField {
+                label: @tr("Balance on that day");
+                text <=> Importer.balance;
+                edited => { Importer.typed-balance(); }
+                accepted => { if Importer.balance-valid { Importer.save-balance(); } }
+            }
+            if Importer.balance-read != "": Caption { text: @tr("Reads as {}", Importer.balance-read); wrap: word-wrap; }
+            Caption { text: @tr("Optional. Folio sets the opening balance from it, so what you imported is not counted twice. For debt, enter a minus sign."); wrap: word-wrap; }
+            HorizontalLayout {
+                alignment: end;
+                Button { text: @tr("Set balance"); kind: secondary; enabled: Importer.balance-valid; clicked => { Importer.save-balance(); } }
+            }
+        }
     }
 }
 
@@ -177,7 +156,6 @@ export component ImportPage inherits VerticalLayout {
     in property <bool> narrow;
     property <bool> wizard: Importer.editor == ProfileEditor.none && Importer.tab == 0;
     spacing: Theme.space-m;
-    if Importer.editor == ProfileEditor.none: Tabs { available: root.available; }
     if Importer.editor != ProfileEditor.none: ProfileEditorPage { narrow: root.narrow; }
     if Importer.editor == ProfileEditor.none && Importer.tab == 1: ProfileList { }
     if Importer.editor == ProfileEditor.none && Importer.tab == 2: HistoryList { }
@@ -186,7 +164,6 @@ export component ImportPage inherits VerticalLayout {
         Steps { width: min(root.available, Theme.wizard); narrow: root.narrow; }
     }
     if root.wizard && Importer.step == ImportStep.file: FileStep { available: root.available; }
-    if root.wizard && Importer.step == ImportStep.profile: ProfileStep { available: root.available; }
     if root.wizard && Importer.step == ImportStep.done: DoneStep { available: root.available; }
 }
 
@@ -206,6 +183,13 @@ component Category inherits HorizontalLayout {
     in property <ReviewRow> tx;
     in property <length> name-limit;
     spacing: Theme.space-s;
+    if tx.pays != "": Button {
+        kind: ghost;
+        icon: tx.keep-open ? Icons.x : Icons.check;
+        text: tx.keep-open ? @tr("“{}” stays open", tx.pays) : @tr("Pays “{}”", tx.pays);
+        label: tx.keep-open ? @tr("{1} doesn’t count as payment of “{0}”. Count it", tx.pays, tx.title) : @tr("Marks “{0}” as paid by {1}. Keep it open instead", tx.pays, tx.title);
+        clicked => { Importer.toggle-paid(tx.index); }
+    }
     if tx.transfer != "": Caption { text: @tr("Transfer with {}", tx.transfer); vertical-alignment: center; wrap: no-wrap; overflow: elide; min-width: 0; }
     if tx.transfer == "": MenuButton {
         kind: secondary;
@@ -256,7 +240,6 @@ export component ImportReview inherits VerticalLayout {
     padding-right: root.gutter;
     padding-bottom: Theme.space-m;
     spacing: Theme.space-s;
-    if !root.narrow: Tabs { available: root.available; }
     if !root.narrow: HorizontalLayout {
         alignment: start;
         Steps { width: min(root.available, Theme.wizard); }

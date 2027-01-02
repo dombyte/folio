@@ -1,12 +1,12 @@
-import { Theme, Icons, Body, Caption, Title, Mark, Button, ButtonKind, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll, LoadFailed } from "../../design/index.slint";
+import { Theme, Icons, Body, Caption, Title, BigAmount, SidePanel, PanelBody, PanelActions, PanelRow, Mark, Button, NavItem, Segmented, SelectMenu, SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, Spinner, StatusChip, RowList, ListRow, ShowAll, LoadFailed } from "../../design/index.slint";
 import { Words } from "../shared/words.slint";
 import { Update } from "../update/state.slint";
 import { UpdateSettings } from "../update/views.slint";
 import { Gate } from "../gate/state.slint";
 import { Main, Page } from "../shell/state.slint";
-import { Overview } from "../overview/state.slint";
+import { Importer } from "../import/state.slint";
 import { RatesSection } from "rates.slint";
-import { Settings, SettingsSection, SettingsDialog, DataCheck, BackupsState } from "state.slint";
+import { Settings, SettingsSection, DataCheck, BackupsState } from "state.slint";
 
 component SectionHead inherits Caption {
     font-weight: Theme.semibold;
@@ -18,30 +18,17 @@ component Appearance inherits SettingCard {
     SettingRow {
         first: true;
         narrow: root.narrow;
-        title: @tr("Theme");
+        title: @tr("Colours");
         hint: @tr("Follows your system unless you choose.");
         Segmented {
             width: Theme.setting-segments;
-            label: @tr("Theme");
+            label: @tr("Colours");
             options: [@tr("System"), @tr("Light"), @tr("Dark")];
             current: Gate.theme;
             picked(index) => {
                 Theme.set-scheme(index);
                 Gate.pick-theme(index);
             }
-        }
-    }
-    SettingRow {
-        narrow: root.narrow;
-        title: @tr("Language");
-        hint: @tr("Follows your system unless you choose.");
-        SelectMenu {
-            width: Theme.setting-control;
-            label: @tr("Language");
-            fixed: [@tr("System")];
-            items: ["Deutsch", "English"];
-            current: Gate.language;
-            picked(index) => { Gate.pick-language(index); }
         }
     }
     SettingRow {
@@ -79,6 +66,31 @@ component Appearance inherits SettingCard {
             options: [@tr("Small"), @tr("Normal"), @tr("Large")];
             current: Settings.text-size;
             picked(index) => { Settings.pick-text-size(index); }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: @tr("Start page");
+        hint: @tr("What you see after opening a workspace.");
+        SelectMenu {
+            width: Theme.setting-control;
+            label: @tr("Start page");
+            items: [@tr("tab" => "Home"), @tr("Month"), @tr("Transactions"), @tr("Plan"), @tr("Wealth")];
+            current: Settings.start-page;
+            picked(index) => { Settings.pick-start-page(index); }
+        }
+    }
+    SettingRow {
+        narrow: root.narrow;
+        title: @tr("Language");
+        hint: @tr("Follows your system unless you choose.");
+        SelectMenu {
+            width: Theme.setting-control;
+            label: @tr("Language");
+            fixed: [@tr("System")];
+            items: ["Deutsch", "English"];
+            current: Gate.language;
+            picked(index) => { Gate.pick-language(index); }
         }
     }
     SettingRow {
@@ -125,20 +137,6 @@ component WorkspaceSection inherits SettingCard {
             text: Settings.check == DataCheck.ok ? @tr("Check again") : @tr("Check now");
             kind: secondary;
             clicked => { Settings.check-data(); }
-        }
-    }
-    // Only while there is something to show: the steps go once all are done.
-    if Overview.steps-hidden && (Overview.empty || Overview.steps-done < 5): SettingRow {
-        narrow: root.narrow;
-        title: @tr("Setup steps");
-        hint: @tr("The guide through the first steps, on the overview.");
-        Button {
-            text: @tr("Show again");
-            kind: secondary;
-            clicked => {
-                Overview.show-steps();
-                Main.go(Page.overview);
-            }
         }
     }
     SettingRow {
@@ -266,7 +264,7 @@ component Export inherits VerticalLayout {
     }
     Rectangle { height: Theme.space-s; }
     SectionHead { text: @tr("App profile"); }
-    Hint { text: @tr("Share categories, bank profiles with rules, overview cards and settings as a file, or take them into another workspace. Accounts and transactions are never included."); }
+    Hint { text: @tr("Share categories, bank profiles with rules and settings as a file, or take them into another workspace. Accounts and transactions are never included."); }
     SettingCard {
         SettingRow {
             first: true;
@@ -287,6 +285,7 @@ component Export inherits VerticalLayout {
 component Shortcuts inherits SettingCard {
     property <string> ctrl: Settings.mac ? "⌘" : @tr("Ctrl");
     for shortcut[index] in [
+        { text: @tr("Search everywhere"), keys: [root.ctrl, "K"] },
         { text: @tr("New transaction"), keys: [root.ctrl, "N"] },
         { text: @tr("Undo (not a saved or deleted transaction)"), keys: [root.ctrl, "Z"] },
         { text: @tr("Redo"), keys: [root.ctrl, "Y"] },
@@ -310,10 +309,9 @@ component About inherits VerticalLayout {
         VerticalLayout {
             alignment: center;
             Title { text: "Folio"; min-width: 0; }
-            Caption { text: @tr("Version {} · Local, offline by default.", Main.version); min-width: 0; }
+            Caption { text: @tr("Version {} · Your data stays on your computer.", Main.version); min-width: 0; }
         }
     }
-    if Update.offered: UpdateSettings { narrow: root.narrow; }
     SettingCard {
         SettingRow {
             first: true;
@@ -338,21 +336,93 @@ component About inherits VerticalLayout {
     Caption { text: "Folio · Copyright © 2026 dombyte"; min-width: 0; }
 }
 
+// The list of sections: the settings' own, and the two that are pages of their own.
+struct Entry { page: Page, section: SettingsSection, text: string }
+
+component Section inherits VerticalLayout {
+    in property <Entry> entry;
+    NavItem {
+        text: root.entry.text;
+        current: Main.page == root.entry.page && (root.entry.page != Page.settings || Settings.section == root.entry.section);
+        clicked => {
+            Main.go(root.entry.page);
+            if root.entry.page == Page.settings { Settings.show(root.entry.section); }
+            if root.entry.page == Page.imports { Importer.pick-tab(1); }
+        }
+    }
+}
+
+global Sections {
+    out property <[Entry]> all: [
+        { page: Page.settings, section: SettingsSection.appearance, text: @tr("Appearance") },
+        { page: Page.categories, text: @tr("Categories") },
+        { page: Page.imports, text: @tr("Bank profiles and rules") },
+        { page: Page.settings, section: SettingsSection.currencies, text: @tr("Currencies and rates") },
+        { page: Page.settings, section: SettingsSection.backups, text: @tr("Backups") },
+        { page: Page.settings, section: SettingsSection.export, text: @tr("Export and app profile") },
+        { page: Page.settings, section: SettingsSection.updates, text: @tr("Updates") },
+        { page: Page.settings, section: SettingsSection.workspace, text: @tr("Workspace") },
+        { page: Page.settings, section: SettingsSection.shortcuts, text: @tr("Keyboard shortcuts") },
+        { page: Page.settings, section: SettingsSection.about, text: @tr("About Folio") },
+    ];
+}
+
+/// The list at the left edge, where there is room for it.
+export component SettingsRail inherits Rectangle {
+    width: Theme.settings-nav;
+    horizontal-stretch: 0;
+    Rectangle { x: parent.width - self.width; width: Theme.stroke; background: Theme.line; }
+    // A short window scrolls it.
+    Flickable {
+        content-height: max(self.height, list.preferred-height);
+        mouse-drag-pan-enabled: false;
+        list := VerticalLayout {
+            padding: Theme.space-m;
+            spacing: Theme.space-xs;
+            alignment: start;
+            for entry in Sections.all: Section { entry: entry; }
+        }
+    }
+}
+
+// What the choices look like, beside the choices.
+export component AppearanceSide inherits SidePanel {
+    PanelBody {
+        VerticalLayout {
+            spacing: Theme.space-xs;
+            Title { text: @tr("Preview"); font-size: Theme.text-brand; min-width: 0; }
+            Caption { text: @tr("How figures look with your choice"); font-size: Theme.text-body; min-width: 0; }
+        }
+        BigAmount { text: Settings.preview-total; }
+        VerticalLayout {
+            spacing: Theme.space-s;
+            PanelRow { lead: Settings.preview-days.length > 0 ? Settings.preview-days[0] : ""; title: @tr("Corner Market"); value: Settings.preview-spent; }
+            PanelRow { lead: Settings.preview-days.length > 1 ? Settings.preview-days[1] : ""; title: @tr("Salary"); value: Settings.preview-earned; }
+        }
+    }
+    PanelActions {
+        Button {
+            text: @tr("Reset appearance");
+            kind: secondary;
+            clicked => {
+                Theme.set-scheme(0);
+                Gate.pick-theme(0);
+                Settings.pick-font(0);
+                Settings.pick-pdf-font(0);
+                Settings.pick-text-size(1);
+                Settings.pick-date-style(0);
+            }
+        }
+    }
+}
+
 export component SettingsPage inherits VerticalLayout {
     // The page's width.
     in property <length> available;
-    property <bool> beside: root.available >= Theme.break-settings;
-    property <length> content: min(Theme.settings-width, root.beside ? root.available - Theme.settings-nav - Theme.space-xl : root.available);
+    // The list of sections stands at the left edge.
+    in property <bool> beside;
+    property <length> content: min(Theme.settings-width, root.available);
     property <bool> narrow: root.content < Theme.break-setting-row;
-    property <[{section: SettingsSection, icon: image, text: string}]> sections: [
-        { section: SettingsSection.appearance, icon: Icons.paint, text: @tr("Appearance") },
-        { section: SettingsSection.workspace, icon: Icons.workspace, text: @tr("Workspace") },
-        { section: SettingsSection.currencies, icon: Icons.globe, text: @tr("Currencies and rates") },
-        { section: SettingsSection.backups, icon: Icons.undo, text: @tr("Versions and backups") },
-        { section: SettingsSection.export, icon: Icons.upload, text: @tr("Export and app profile") },
-        { section: SettingsSection.shortcuts, icon: Icons.keyboard, text: @tr("Keyboard shortcuts") },
-        { section: SettingsSection.about, icon: Icons.info, text: @tr("About Folio") },
-    ];
     spacing: Theme.space-m;
     if !root.beside: row := Flickable {
         height: Theme.control;
@@ -371,43 +441,25 @@ export component SettingsPage inherits VerticalLayout {
             tabs := HorizontalLayout {
                 alignment: start;
                 spacing: Theme.space-xs;
-                for entry in root.sections: VerticalLayout {
-                    NavItem {
-                        icon: entry.icon;
-                        text: entry.text;
-                        current: Settings.section == entry.section;
-                        clicked => { Settings.show(entry.section); }
-                    }
-                }
+                for entry in Sections.all: Section { entry: entry; }
             }
         }
     }
     HorizontalLayout {
         alignment: start;
-        spacing: Theme.space-xl;
-        if root.beside: VerticalLayout {
-            width: Theme.settings-nav;
-            alignment: start;
-            spacing: Theme.space-xs / 2;
-            for entry in root.sections: VerticalLayout {
-                    NavItem {
-                    icon: entry.icon;
-                    text: entry.text;
-                    current: Settings.section == entry.section;
-                    clicked => { Settings.show(entry.section); }
-                }
-            }
-        }
         VerticalLayout {
             width: root.content;
             alignment: start;
             spacing: Theme.space-s;
-            SectionHead {
+            Title {
+                min-width: 0;
+                wrap: word-wrap;
                 text: Settings.section == SettingsSection.appearance ? @tr("Appearance")
                     : Settings.section == SettingsSection.workspace ? @tr("Workspace")
                     : Settings.section == SettingsSection.currencies ? @tr("Currencies and rates")
-                    : Settings.section == SettingsSection.backups ? @tr("Versions and backups")
+                    : Settings.section == SettingsSection.backups ? @tr("Backups")
                     : Settings.section == SettingsSection.export ? @tr("Export and app profile")
+                    : Settings.section == SettingsSection.updates ? @tr("Updates")
                     : Settings.section == SettingsSection.shortcuts ? @tr("Keyboard shortcuts")
                     : @tr("About Folio");
             }
@@ -416,6 +468,15 @@ export component SettingsPage inherits VerticalLayout {
             if Settings.section == SettingsSection.currencies: RatesSection { narrow: root.narrow; }
             if Settings.section == SettingsSection.backups: Backups { narrow: root.narrow; }
             if Settings.section == SettingsSection.export: Export { narrow: root.narrow; }
+            if Settings.section == SettingsSection.updates && Update.offered: UpdateSettings { narrow: root.narrow; }
+            if Settings.section == SettingsSection.updates && !Update.offered: SettingCard {
+                SettingRow {
+                    first: true;
+                    narrow: root.narrow;
+                    title: @tr("This is a development build");
+                    hint: @tr("It does not look for updates. Installed versions do.");
+                }
+            }
             if Settings.section == SettingsSection.shortcuts: Shortcuts { }
             if Settings.section == SettingsSection.about: About { narrow: root.narrow; }
         }

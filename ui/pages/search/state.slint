@@ -1,0 +1,15 @@
+// `kind`: 0 page or action, 1 category, 2 regular payment, 3 transaction, 4 every match as a list.
+export struct Hit { kind: int, at: int, title: string, meta: string, amount: string }
+
+export global Search {
+    in-out property <bool> open;
+    in-out property <string> text;
+    in property <[Hit]> hits;
+    in-out property <int> current;
+    // The word searched for, where it is not the one typed.
+    in property <string> corrected;
+    callback show();
+    // With the names of the pages and actions, which the shell matches; `at` counts into them.
+    callback typed([string]);
+    callback choose(int);
+}

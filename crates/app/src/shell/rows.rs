@@ -84,6 +84,7 @@ pub(super) fn category_leads<'a>(all: impl Iterator<Item = &'a Category> + Clone
             coloured: look.color.is_some(),
             color: look.color.map(rgb).unwrap_or_default(),
             under: if own.id == look.id { SharedString::new() } else { own.name.as_str().into() },
+            ..Lead::default()
         }
     };
     model(ids.map(lead).collect::<Vec<_>>())
@@ -93,6 +94,33 @@ pub(super) fn category_leads<'a>(all: impl Iterator<Item = &'a Category> + Clone
 pub(super) fn account_leads(kinds: impl Iterator<Item = AccountKind>) -> ModelRc<Lead> {
     let lead = |kind| Lead { account: super::accounts::kind_code(kind) + 1, ..Lead::default() };
     model(kinds.map(lead).collect::<Vec<_>>())
+}
+
+/// The order of the account filter: everyday accounts, then the others by what they are.
+fn group(kind: AccountKind) -> i32 {
+    match kind {
+        AccountKind::Checking | AccountKind::Cash | AccountKind::CreditCard => 1,
+        AccountKind::Savings => 2,
+        AccountKind::Investment => 3,
+        AccountKind::Asset => 4,
+        AccountKind::Loan => 5,
+    }
+}
+
+/// Puts the accounts of a group together, each group keeping its order.
+pub(super) fn by_group<T>(accounts: &mut [T], account: impl Fn(&T) -> &Account) {
+    accounts.sort_by_key(|a| group(account(a).kind));
+}
+
+/// The entries of the account filter: each with its balance, a heading where a group starts.
+pub(super) fn filter_leads<'a>(accounts: impl Iterator<Item = (&'a Account, i64)>, german: bool) -> ModelRc<Lead> {
+    let mut last = 0;
+    let lead = |(a, balance): (&Account, i64)| {
+        let head = group(a.kind);
+        let value = format::balance(balance, a.currency, german).into();
+        Lead { value, head: if std::mem::replace(&mut last, head) == head { 0 } else { head }, ..Lead::default() }
+    };
+    model(accounts.map(lead).collect::<Vec<_>>())
 }
 
 pub(super) fn rgb(c: folio_core::Color) -> slint::Color {
@@ -129,11 +157,11 @@ pub(super) fn entry_row(
             EntryKind::Transfer => 2,
         },
         title: title.into(),
+        date: format::date(e.date).into(),
         categorised: category.is_some(),
         category: category.unwrap_or_default(),
         coloured: colour.is_some(),
         category_color: colour.unwrap_or_default(),
-        icon: e.category_id.and_then(|id| top(categories.iter().map(|(c, _)| c), id)).map_or(0, |(_, c)| icon_number(c.icon.as_deref())),
         parts: i32::try_from(e.splits.len()).unwrap_or(i32::MAX),
         share: if share.is_empty() { SharedString::new() } else { format::money(share.iter().sum(), e.currency, german).into() },
         account: from,
@@ -146,7 +174,6 @@ pub(super) fn entry_row(
         edited: e.replaces.is_some(),
         amount: format::money(e.amount_cents, e.currency, german).into(),
         positive: !transfer && e.amount_cents > 0,
-        ..TxRow::default()
     }
 }
 

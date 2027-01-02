@@ -1,0 +1,253 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+// The month's summary: the figure on top, the income as a bar, and what was spent as a table.
+
+import { Body, Caption } from "text.slint";
+import { Theme } from "tokens.slint";
+import { Press } from "press.slint";
+import { Meter } from "chart.slint";
+
+/// The one figure a view is about.
+export component Figure inherits Body {
+    in property <bool> small;
+    font-size: root.small ? Theme.text-figure-small : Theme.text-figure;
+    font-weight: Theme.semibold;
+    wrap: no-wrap;
+}
+
+/// A sentence under the figure.
+export component Lead inherits Body {
+    font-size: Theme.text-brand;
+}
+
+/// The heading of a part of a view.
+export component Section inherits Body {
+    font-size: Theme.text-brand;
+    font-weight: Theme.semibold;
+    wrap: no-wrap;
+}
+
+component Part inherits VerticalLayout {
+    in property <string> name;
+    in property <string> value;
+    in property <color> ink;
+    spacing: Theme.space-xs;
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        alignment: start;
+        VerticalLayout {
+            alignment: center;
+            Rectangle { width: Theme.swatch-key; height: self.width; border-radius: Theme.space-xs; background: root.ink; }
+        }
+        Body { text: root.name; font-weight: Theme.medium; wrap: no-wrap; }
+    }
+    Body { text: root.value; font-size: Theme.text-brand; font-weight: Theme.semibold; wrap: no-wrap; }
+}
+
+/// The income as the whole bar: spent, still to come and what is left, each named under where it starts.
+/// `over` is what the income does not cover. Parts of the whole bar, each 0 to 1.
+export component IncomeChart inherits VerticalLayout {
+    in property <string> income-name;
+    in property <string> income;
+    in property <string> note;
+    in property <float> spent;
+    in property <float> coming;
+    in property <float> over;
+    in property <string> spent-name;
+    in property <string> spent-value;
+    in property <string> coming-name;
+    in property <string> coming-value;
+    in property <string> left-name;
+    in property <string> left-value;
+    property <float> left: max(0, 1 - root.spent - root.coming);
+    spacing: Theme.space-s;
+    min-width: 0;
+    HorizontalLayout {
+        spacing: Theme.space-s + Theme.space-xs;
+        alignment: start;
+        Body { text: root.income-name; font-weight: Theme.medium; vertical-alignment: bottom; wrap: no-wrap; }
+        Body { text: root.income; font-size: Theme.text-title; font-weight: Theme.semibold; wrap: no-wrap; }
+        if root.note != "": Caption { text: root.note; vertical-alignment: bottom; min-width: 0; overflow: elide; wrap: no-wrap; }
+    }
+    // The bracket: all of the bar is the income.
+    Rectangle {
+        height: Theme.space-s;
+        Rectangle { y: 0; height: Theme.stroke; background: Theme.mut; }
+        Rectangle { x: 0; width: Theme.stroke; background: Theme.mut; }
+        Rectangle { x: parent.width - self.width; width: Theme.stroke; background: Theme.mut; }
+    }
+    Rectangle {
+        height: Theme.income-bar;
+        border-radius: Theme.space-xs + Theme.space-xs / 2;
+        clip: true;
+        background: Theme.accent;
+        accessible-role: AccessibleRole.none;
+        Rectangle { x: 0; width: parent.width * root.spent; background: Theme.spent; }
+        Rectangle { x: parent.width * root.spent; width: parent.width * root.coming; background: Theme.coming; }
+        Rectangle { x: parent.width * (1 - root.over); width: parent.width * root.over; background: Theme.neg; }
+        // The gaps between the parts.
+        if root.spent > 0: Rectangle { x: parent.width * root.spent - self.width / 2; width: Theme.focus; background: Theme.bg; }
+        if root.coming > 0: Rectangle { x: parent.width * (root.spent + root.coming) - self.width / 2; width: Theme.focus; background: Theme.bg; }
+    }
+    Rectangle {
+        height: max(one.preferred-height, two.preferred-height);
+        min-width: 0;
+        one := Part {
+            x: 0;
+            width: self.preferred-width;
+            name: root.spent-name;
+            value: root.spent-value;
+            ink: Theme.spent;
+        }
+        two := Part {
+            // A finished month has nothing to come.
+            visible: root.coming-name != "";
+            // Under its part, but never over the one before or past the end.
+            x: min(max(one.width + Theme.space-m, parent.width * root.spent), parent.width - three.width - Theme.space-m - self.width);
+            width: self.preferred-width;
+            name: root.coming-name;
+            value: root.coming-value;
+            ink: Theme.coming;
+        }
+        three := Part {
+            x: min(max(root.coming-name == "" ? one.width + Theme.space-m : two.x + two.width + Theme.space-m, parent.width * (1 - max(root.left, root.over))), parent.width - self.width);
+            width: self.preferred-width;
+            name: root.left-name;
+            value: root.left-value;
+            ink: root.over > 0 ? Theme.neg : Theme.accent;
+        }
+    }
+}
+
+component Cell inherits Caption {
+    in property <bool> end;
+    horizontal-alignment: root.end ? right : left;
+    vertical-alignment: center;
+    wrap: no-wrap;
+    overflow: elide;
+}
+
+/// The head of the categories' table.
+export component CategoryHead inherits VerticalLayout {
+    // 0 all columns, 1 without the usual month, 2 also without the budget.
+    in property <int> short;
+    in property <string> category;
+    in property <string> spent;
+    in property <string> budget;
+    in property <string> usual;
+    in property <string> left;
+    HorizontalLayout {
+        padding-left: Theme.space-m - Theme.space-xs;
+        padding-right: Theme.space-m - Theme.space-xs;
+        height: Theme.row-sub;
+        spacing: Theme.space-l;
+        Cell { text: root.category; width: Theme.col-name; horizontal-stretch: 1; }
+        Cell { text: root.spent; width: Theme.col-money; end: true; }
+        if root.short < 2: Cell { text: root.budget; min-width: 0; preferred-width: 0; horizontal-stretch: 2; }
+        if root.short < 1: Cell { text: root.usual; width: Theme.col-money; end: true; }
+        Cell { text: root.left; width: Theme.col-money; end: true; }
+    }
+    Rectangle { height: Theme.stroke; background: Theme.line; }
+}
+
+/// One category of the table. `budget` is the words beside the bar, or what stands where there is none.
+export component CategoryRow inherits Rectangle {
+    in property <int> short;
+    in property <string> name;
+    in property <color> tint;
+    in property <bool> coloured;
+    in property <string> spent;
+    in property <bool> budgeted;
+    in property <string> budget;
+    in property <float> fraction;
+    in property <bool> over;
+    in property <string> usual;
+    in property <string> left;
+    in property <string> description;
+    in property <bool> current;
+    in property <bool> last;
+    callback clicked();
+    height: Theme.row-sub + Theme.space-xs;
+    background: root.current ? Theme.accent-soft : touch.has-hover || press.has-focus ? Theme.nav-hover : transparent;
+    border-width: press.has-focus ? Theme.focus : 0;
+    border-color: Theme.accent;
+    accessible-role: button;
+    accessible-label: root.name;
+    accessible-description: root.description;
+    accessible-checked: root.current;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: press;
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    press := Press { press => { root.clicked(); } }
+    if !root.last: Rectangle { y: parent.height - self.height; height: Theme.stroke; background: Theme.line; }
+    HorizontalLayout {
+        padding-left: Theme.space-m - Theme.space-xs;
+        padding-right: Theme.space-m - Theme.space-xs;
+        spacing: Theme.space-l;
+        HorizontalLayout {
+            width: Theme.col-name;
+            horizontal-stretch: 1;
+            spacing: Theme.space-s + Theme.space-xs;
+            VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: Theme.row-dot;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: root.coloured ? Theme.category(root.tint) : Theme.faint;
+                }
+            }
+            Body { text: root.name; font-weight: Theme.medium; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; wrap: no-wrap; overflow: elide; accessible-role: none; }
+        }
+        Body { text: root.spent; width: Theme.col-money; horizontal-alignment: right; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+        if root.short < 2: HorizontalLayout {
+            min-width: 0;
+            preferred-width: 0;
+            horizontal-stretch: 2;
+            spacing: Theme.space-s + Theme.space-xs;
+            if root.budgeted: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Meter { fraction: root.fraction; ink: root.over ? Theme.neg : Theme.accent; }
+            }
+            Cell { text: root.budget; horizontal-stretch: 0; accessible-role: none; }
+        }
+        if root.short < 1: Cell { text: root.usual; font-size: Theme.text-body; width: Theme.col-money; end: true; accessible-role: none; }
+        Body { text: root.left; width: Theme.col-money; color: root.over ? Theme.neg : Theme.fg; font-weight: root.over ? Theme.semibold : Theme.regular; horizontal-alignment: right; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+    }
+}
+
+/// The frame of a table: its head and rows, inset from the edge.
+export component TableCard inherits Rectangle {
+    background: Theme.card;
+    border-color: Theme.line;
+    border-width: Theme.stroke;
+    border-radius: Theme.radius-card;
+    VerticalLayout {
+        padding-left: Theme.space-m - Theme.space-xs / 2;
+        padding-right: Theme.space-m - Theme.space-xs / 2;
+        padding-top: Theme.stroke;
+        padding-bottom: Theme.stroke;
+        @children
+    }
+}
+
+/// One of the figures above a table: what it is, and how much.
+export component Tally inherits VerticalLayout {
+    in property <string> label;
+    in property <string> value;
+    in property <string> note;
+    in property <bool> bad;
+    horizontal-stretch: 0;
+    alignment: start;
+    accessible-role: text;
+    accessible-label: root.label;
+    accessible-description: root.value;
+    Body { text: root.label; font-weight: Theme.medium; accessible-role: none; }
+    Body { text: root.value; font-size: Theme.text-heading; font-weight: Theme.semibold; color: root.bad ? Theme.neg : Theme.fg; wrap: no-wrap; accessible-role: none; }
+    if root.note != "": Body { text: root.note; color: Theme.mut; wrap: no-wrap; accessible-role: none; }
+}

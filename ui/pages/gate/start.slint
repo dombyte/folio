@@ -1,59 +1,98 @@
-import { Theme, Icons, Body, Caption, Button, ActionRow, GateCard, GateHead, MenuButton } from "../../design/index.slint";
+import { Theme, Icons, Caption, Title, Button, LinkButton, Card, SidePanel, PanelBody, PanelActions, GateMain, GatePoint, WorkspaceRow, MenuButton } from "../../design/index.slint";
 import { Gate, Screen } from "state.slint";
 import { Problem } from "shared.slint";
+import { CreateForm } from "create.slint";
+import { RestoreForm } from "restore.slint";
 
-/// Recent workspaces and the ways to a new one.
-export component StartPage inherits GateCard {
+component CreateButton inherits Button {
+    icon: Icons.plus;
+    text: @tr("Create workspace");
+    enabled: !Gate.busy;
+    clicked => { Gate.go(Screen.create); }
+}
+
+component ImportButton inherits Button {
+    icon: Icons.download;
+    text: @tr("Import a workspace");
+    kind: secondary;
+    enabled: !Gate.busy;
+    clicked => { Gate.go(Screen.restore); }
+}
+
+/// Under one another in the panel, side by side in the page.
+component NewButtons inherits VerticalLayout {
+    spacing: Theme.space-s;
+    CreateButton { }
+    ImportButton { }
+}
+
+/// Recent workspaces, and the panel with the ways to a new one or its form.
+export component StartPage inherits HorizontalLayout {
     property <bool> first: Gate.recent.length == 0;
+    property <bool> form: Gate.screen != Screen.start;
+    property <bool> narrow: self.width < Theme.gate-break;
 
-    GateHead {
-        icon: Icons.workspace;
-        title: root.first ? @tr("Welcome to Folio") : @tr("Open a workspace");
-        text: root.first
-            ? @tr("A workspace is a folder on your computer. It holds your accounts, transactions and receipts.")
-            : @tr("Pick a workspace or create a new one.");
-    }
-    if !root.first: Caption { text: @tr("Recently used"); font-weight: Theme.semibold; }
-    for workspace[index] in Gate.recent: HorizontalLayout {
-        spacing: Theme.space-xs;
-        ActionRow {
-            enabled: !Gate.busy;
-            icon: Icons.workspace;
-            title: workspace.name;
-            text: workspace.path;
-            trailing: workspace.days == 0 ? @tr("Used today") : @tr("Used {n} day ago" | "Used {n} days ago" % workspace.days);
-            clicked => { Gate.open-recent(index); }
-        }
+    if !(root.narrow && root.form): GateMain {
         VerticalLayout {
-            alignment: center;
-            MenuButton {
-                icon: Icons.more;
-                label: @tr("Workspace options");
-                items: [@tr("Remove from list")];
-                picked => { Gate.forget(index); }
+            spacing: Theme.space-xs;
+            Title { text: root.first ? @tr("Welcome to Folio") : @tr("Open a workspace"); min-width: 0; wrap: word-wrap; }
+            Caption {
+                text: root.first ? @tr("Folio keeps your accounts, transactions and receipts in one folder that you choose.")
+                    : @tr("A workspace is a folder on your computer.");
+                min-width: 0;
             }
         }
+        if !root.first: Card {
+            pad: Theme.space-xs;
+            for workspace[index] in Gate.recent: WorkspaceRow {
+                divided: index > 0;
+                name: workspace.name;
+                path: workspace.path;
+                used: workspace.days == 0 ? @tr("Used today") : @tr("Used {n} day ago" | "Used {n} days ago" % workspace.days);
+                open-text: @tr("action" => "Open");
+                open-label: @tr("Open {}", workspace.name);
+                enabled: !Gate.busy;
+                open => { Gate.open-recent(index); }
+                VerticalLayout {
+                    alignment: center;
+                    MenuButton {
+                        icon: Icons.more;
+                        label: @tr("Workspace options");
+                        items: [@tr("Remove from list")];
+                        picked => { Gate.forget(index); }
+                    }
+                }
+            }
+        }
+        // Beside the panel the two buttons stand in it.
+        if !root.form && (root.first || root.narrow): HorizontalLayout {
+            alignment: start;
+            spacing: Theme.space-s;
+            CreateButton { }
+            ImportButton { }
+        }
+        HorizontalLayout {
+            alignment: start;
+            LinkButton {
+                text: root.first ? @tr("Open an existing folder…") : @tr("Open another folder…");
+                clicked => { if !Gate.busy { Gate.open-other(); } }
+            }
+        }
+        if !root.form: Problem { }
     }
-    ActionRow {
-        icon: Icons.folder;
-        title: @tr("Open another workspace …");
-        text: @tr("Pick its folder");
-        enabled: !Gate.busy;
-        clicked => { Gate.open-other(); }
+    if !root.narrow || root.form: SidePanel {
+        width: root.narrow ? root.width : Theme.detail;
+        form: root.form;
+        if !root.form: PanelBody {
+            VerticalLayout {
+                spacing: Theme.space-m;
+                GatePoint { title: @tr("Stays on your computer"); text: @tr("No account, no cloud. Offline unless you turn on rate downloads or update checks."); }
+                GatePoint { title: @tr("Bank import"); text: @tr("Import CSV statements from your bank."); }
+                GatePoint { title: @tr("Automatic versions and backups"); text: @tr("Earlier versions are saved and can be restored."); }
+            }
+        }
+        if !root.form && !root.first: PanelActions { NewButtons { } }
+        if Gate.screen == Screen.create: CreateForm { }
+        if Gate.screen == Screen.restore: RestoreForm { }
     }
-    ActionRow {
-        icon: Icons.plus;
-        title: @tr("Create new workspace");
-        text: @tr("Start empty");
-        enabled: !Gate.busy;
-        clicked => { Gate.go(Screen.create); }
-    }
-    ActionRow {
-        icon: Icons.download;
-        title: @tr("Import a workspace");
-        text: @tr("From a ZIP export or a backup folder");
-        enabled: !Gate.busy;
-        clicked => { Gate.go(Screen.restore); }
-    }
-    Problem { }
 }

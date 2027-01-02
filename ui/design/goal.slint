@@ -1,64 +1,14 @@
-// A savings goal: how far it is, as a ring, and what it still takes.
+// A savings goal as a card.
 import { Theme } from "tokens.slint";
 import { Icons } from "icons.slint";
-import { Icon } from "icon.slint";
+import { Meter } from "chart.slint";
 import { Body, Caption, Title } from "text.slint";
 import { MenuButton } from "menu.slint";
 
-/// `fraction` of a circle, from the top; a check once `done`, else the percentage.
-export component Ring inherits Rectangle {
-    in property <float> fraction;
-    in property <string> text;
-    in property <bool> done;
-    // A whole circle would end where it starts and draw nothing.
-    property <angle> sweep: 360deg * clamp(root.fraction, 0, 0.9999);
-    width: Theme.ring;
-    height: Theme.ring;
-    accessible-role: AccessibleRole.image;
-    accessible-label: root.text;
-    Rectangle {
-        border-radius: self.width / 2;
-        border-width: Theme.ring-stroke;
-        border-color: Theme.track;
-    }
-    if root.fraction > 0: Path {
-        width: 100%;
-        height: 100%;
-        viewbox-width: parent.width / 1px;
-        viewbox-height: parent.height / 1px;
-        stroke: root.done ? Theme.pos : Theme.accent;
-        stroke-width: Theme.ring-stroke;
-        stroke-line-cap: round;
-        fill: transparent;
-        property <float> middle: parent.width / 1px / 2;
-        property <float> radius: self.middle - Theme.ring-stroke / 1px / 2;
-        MoveTo { x: parent.middle; y: parent.middle - parent.radius; }
-        ArcTo {
-            radius-x: parent.radius;
-            radius-y: parent.radius;
-            x: parent.middle + parent.radius * sin(root.sweep);
-            y: parent.middle - parent.radius * cos(root.sweep);
-            sweep: true;
-            large-arc: root.sweep > 180deg;
-        }
-    }
-    if root.done: Icon { source: Icons.check; colorize: Theme.pos; }
-    if !root.done: Body {
-        width: 100%;
-        height: 100%;
-        text: root.text;
-        font-weight: Theme.bold;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-        accessible-role: none;
-    }
-}
-
-/// The card's menu and what a reached goal shows go in `title`'s row and below the figures.
+/// A savings goal: what is saved of the target, and what it still takes.
 export component GoalCard inherits Rectangle {
     in property <string> title;
     in property <string> source;
-    in property <image> source-icon;
     in property <string> saved;
     in property <string> of;
     in property <string> note;
@@ -69,46 +19,38 @@ export component GoalCard inherits Rectangle {
     in property <[string]> menu;
     in property <[image]> menu-icons;
     callback picked(int);
+    // A click picks the card for the side panel; `selected` marks it.
+    in property <bool> pickable;
+    in property <bool> selected;
+    callback clicked();
     min-width: 0;
     background: Theme.card;
-    border-width: Theme.stroke;
-    border-color: Theme.line;
+    border-width: root.selected ? 2 * Theme.stroke : Theme.stroke;
+    border-color: root.selected ? Theme.accent : Theme.line;
     border-radius: Theme.radius-card;
     accessible-role: AccessibleRole.groupbox;
     accessible-label: root.title;
+    accessible-action-default => { if root.pickable { root.clicked(); } }
+    TouchArea {
+        enabled: root.pickable;
+        mouse-cursor: root.pickable ? pointer : default;
+        clicked => { root.clicked(); }
+    }
     VerticalLayout {
-        padding: Theme.space-m;
+        padding: Theme.space-m + Theme.space-xs;
         spacing: Theme.space-m;
         // Cards side by side keep their heads level.
         alignment: start;
         HorizontalLayout {
-            spacing: Theme.space-s + Theme.space-xs;
+            spacing: Theme.space-s;
             VerticalLayout {
-                alignment: center;
-                Rectangle {
-                    width: Theme.control;
-                    height: self.width;
-                    border-radius: Theme.radius;
-                    background: Theme.track;
-                    Icon { source: Icons.goals; colorize: Theme.mut; }
-                }
-            }
-            VerticalLayout {
-                alignment: center;
                 horizontal-stretch: 1;
                 spacing: Theme.space-xs;
                 Body { text: root.title; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; }
-                HorizontalLayout {
-                    spacing: Theme.space-xs;
-                    alignment: start;
-                    VerticalLayout {
-                        alignment: center;
-                        Icon { source: root.source-icon; colorize: Theme.mut; width: Theme.icon-chip; height: self.width; }
-                    }
-                    Caption { text: root.source; wrap: no-wrap; overflow: elide; min-width: 0; }
-                }
+                Caption { text: root.source; font-size: Theme.text-body; wrap: no-wrap; overflow: elide; min-width: 0; }
             }
-            VerticalLayout {
+            // Beside the panel its actions are there.
+            if !root.pickable: VerticalLayout {
                 alignment: center;
                 MenuButton {
                     icon: Icons.more;
@@ -121,19 +63,20 @@ export component GoalCard inherits Rectangle {
             }
         }
         HorizontalLayout {
-            spacing: Theme.space-m;
-            VerticalLayout {
-                alignment: center;
-                Ring { fraction: root.fraction; text: root.percent; done: root.done; }
-            }
+            spacing: Theme.space-xs;
+            alignment: start;
+            Title { text: root.saved; font-size: Theme.text-total; wrap: no-wrap; vertical-alignment: bottom; }
+            Caption { text: root.of; font-size: Theme.text-body; vertical-alignment: bottom; wrap: no-wrap; overflow: elide; min-width: 0; }
+        }
+        HorizontalLayout {
+            spacing: Theme.space-s;
             VerticalLayout {
                 alignment: center;
                 horizontal-stretch: 1;
-                spacing: Theme.space-xs;
-                Title { text: root.saved; font-size: Theme.text-total; wrap: no-wrap; overflow: elide; min-width: 0; }
-                Caption { text: root.of; wrap: no-wrap; overflow: elide; min-width: 0; }
-                Caption { text: root.note; color: root.done ? Theme.pos : Theme.mut; font-weight: root.done ? Theme.semibold : Theme.regular; wrap: word-wrap; min-width: 0; }
+                Meter { fraction: root.fraction; ink: root.done ? Theme.pos : Theme.accent; }
             }
+            Body { text: root.percent; font-weight: Theme.semibold; wrap: no-wrap; }
         }
+        Caption { text: root.note; font-size: Theme.text-body; wrap: word-wrap; min-width: 0; }
     }
 }

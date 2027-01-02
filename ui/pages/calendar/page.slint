@@ -1,218 +1,155 @@
 import { Words } from "../shared/words.slint";
-import { AccountFilter, CategoryFilter } from "../shared/filters.slint";
-import { Theme, Icons, Body, Caption, Title, Button, ButtonKind, Card, Spinner, Callout, Tone, ListRow, LinkButton, ActionLine, DayCell, DayDot, MonthStepper, ScrollList, Dates, Dialog, RowList, Eyebrow, ShowAll, LoadFailed } from "../../design/index.slint";
+import { AccountFilter } from "../shared/filters.slint";
+import { Theme, Icons, Body, Caption, Title, BigAmount, Button, Spinner, Callout, Tone, LinkButton, ActionLine, DayCell, MonthStepper, Dates, Dialog, SidePanel, PanelBody, PanelActions, PanelRow, Section, LoadFailed } from "../../design/index.slint";
 import { Main, Page } from "../shell/state.slint";
-import { Terms, DueLine } from "../contracts/page.slint";
+import { Terms } from "../contracts/page.slint";
 import { Agenda, CalendarState } from "state.slint";
 
+export component TodayButton inherits Button {
+    text: @tr("Today");
+    kind: secondary;
+    clicked => { Agenda.go-today(); }
+}
+
 export component CalendarMonth inherits HorizontalLayout {
+    // Off where "Today" stands apart, so that the month keeps its place.
+    in property <bool> today: true;
     spacing: Theme.space-s;
     MonthStepper {
         month: Agenda.month;
         year: Agenda.year;
         step(by) => { Agenda.step(by); }
     }
-    Button { text: @tr("Today"); kind: secondary; clicked => { Agenda.go-today(); } }
+    if root.today && !Agenda.current: TodayButton { }
 }
 
-component Legend inherits HorizontalLayout {
-    in property <int> kind;
-    in property <string> text;
-    spacing: Theme.space-xs;
-    VerticalLayout { alignment: center; DayDot { kind: root.kind; } }
-    Caption { text: root.text; }
-}
-
-component Weekday inherits Caption {
+component Weekday inherits Body {
     text: "";
     horizontal-stretch: 1;
     preferred-width: 0;
     min-width: 0;
     wrap: no-wrap;
     overflow: clip;
-    font-weight: Theme.semibold;
+    color: Theme.mut;
+    font-weight: Theme.medium;
 }
 
-component Grid inherits Card {
+component Grid inherits VerticalLayout {
     // 0 narrow, 1 dots, 2 lines.
     in property <int> room;
     // Picking a day opens it over the month.
     in property <bool> opens;
-    VerticalLayout {
-        spacing: Theme.space-xs;
-        HorizontalLayout {
-            spacing: Theme.space-xs;
-            Weekday { text: @tr("Mon"); }
-            Weekday { text: @tr("Tue"); }
-            Weekday { text: @tr("Wed"); }
-            Weekday { text: @tr("Thu"); }
-            Weekday { text: @tr("Fri"); }
-            Weekday { text: @tr("Sat"); }
-            Weekday { text: @tr("Sun"); }
-        }
-        for week in Agenda.weeks: HorizontalLayout {
-            spacing: Theme.space-xs;
-            for cell in week.cells: DayCell {
-                day: cell.day;
-                today: cell.today;
-                selected: cell.selected;
-                outside: cell.outside;
-                room: root.room;
-                lines: cell.lines;
-                more: cell.more;
-                dots: cell.dots;
-                net: cell.net;
-                positive: cell.positive;
-                label: cell.count == 0 ? cell.date : @tr("{n} item on {0}" | "{n} items on {0}" % cell.count, cell.date);
-                clicked => {
-                    Agenda.pick(cell.key);
-                    Agenda.day-open = root.opens;
-                }
+    spacing: Theme.space-s;
+    HorizontalLayout {
+        spacing: Theme.space-s;
+        Weekday { text: @tr("Mon"); }
+        Weekday { text: @tr("Tue"); }
+        Weekday { text: @tr("Wed"); }
+        Weekday { text: @tr("Thu"); }
+        Weekday { text: @tr("Fri"); }
+        Weekday { text: @tr("Sat"); }
+        Weekday { text: @tr("Sun"); }
+    }
+    for week in Agenda.weeks: HorizontalLayout {
+        spacing: Theme.space-s;
+        for cell in week.cells: DayCell {
+            day: cell.day;
+            today: cell.today;
+            selected: cell.selected;
+            outside: cell.outside;
+            room: root.room;
+            lines: cell.lines;
+            more: cell.more;
+            dots: cell.dots;
+            label: cell.count == 0 ? cell.date : @tr("{n} item on {0}" | "{n} items on {0}" % cell.count, cell.date);
+            clicked => {
+                Agenda.pick(cell.key);
+                Agenda.day-open = root.opens;
             }
-        }
-        HorizontalLayout {
-            padding-top: Theme.space-s;
-            spacing: Theme.space-m;
-            alignment: start;
-            Legend { kind: 0; text: @tr("Recorded"); }
-            Legend { kind: 1; text: @tr("Planned"); }
-            Legend { kind: 2; text: @tr("Notice deadline"); }
         }
     }
 }
 
-component Day inherits Card {
-    // It lies over the page: a button closes it.
+// The picked day: what it adds up to, what happened, what is planned and what comes next.
+component Day inherits VerticalLayout {
+    // It lies over the page: a button closes it and it has the day's actions itself.
     in property <bool> closes;
-    // As tall as the month beside it: the list between the date and the day's net scrolls.
-    in property <bool> fixed;
-    property <string> weekday: Words.weekday(Agenda.weekday);
     property <bool> empty: Agenda.recorded.length == 0 && Agenda.planned.length == 0 && Agenda.deadlines.length == 0;
-    VerticalLayout {
+    spacing: Theme.space-s;
+    HorizontalLayout {
         spacing: Theme.space-s;
-        HorizontalLayout {
-            spacing: Theme.space-s;
-            VerticalLayout {
-                horizontal-stretch: 1;
-                Eyebrow { name: Agenda.today ? @tr("Today") : @tr("Selected day"); }
-                Title {
-                    text: @tr("{0}, {1}", root.weekday, Dates.day-month(Agenda.day, Agenda.day-month));
-                    font-size: Theme.text-brand;
-                    wrap: word-wrap;
-                    min-width: 0;
-                }
-            }
-            VerticalLayout {
-                alignment: center;
-                Button { width: Theme.control; icon: Icons.plus; label: @tr("New transaction on this day"); kind: secondary; clicked => { Agenda.add(); } }
-            }
-            if root.closes: VerticalLayout {
-                alignment: center;
-                Button { width: Theme.control; icon: Icons.x; label: @tr("Close"); kind: ghost; clicked => { Agenda.day-open = false; } }
-            }
+        Title {
+            text: @tr("{0}, {1}", Words.weekday(Agenda.weekday), Dates.day-month(Agenda.day, Agenda.day-month));
+            font-size: Theme.text-brand;
+            wrap: word-wrap;
+            min-width: 0;
+            horizontal-stretch: 1;
         }
-        ScrollList {
-            min-height: root.fixed ? 0 : self.needed;
-            bar: root.fixed;
-            top-text: @tr("Back to top");
-            shows: Agenda.day + "." + Agenda.day-month;
-            if root.empty: Body { text: @tr("No entries on this day."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
-            if Agenda.recorded.length > 0: Eyebrow { name: @tr("Recorded"); }
-            if Agenda.recorded.length > 0: VerticalLayout {
-                for tx in Agenda.recorded: ListRow {
-                    icon: Icons.entry(tx.entry-kind, tx.parts);
-                    title: tx.title != "" ? tx.title : tx.account;
-                    meta: (tx.entry-kind == 2 ? @tr("{0} → {1}", tx.account, tx.other) : tx.account)
-                        + (tx.reversed || tx.reversal ? " · " + Words.reversal-state(tx.reversed, tx.reversal) : "");
-                    value: tx.amount;
-                    dim: tx.reversed || tx.reversal;
-                    clicked => { Agenda.open(tx.id); }
-                }
-            }
-            if Agenda.planned.length > 0: Eyebrow { name: @tr("Planned"); }
-            if Agenda.planned.length > 0: VerticalLayout {
-                for item in Agenda.planned: ActionLine {
-                    narrow: true;
-                    icon: Icons.repeat;
-                    title: item.name;
-                    meta: Terms.interval(item.interval);
-                    amount: item.amount;
-                    positive: item.positive;
-                    quiet: item.next ? @tr("Already recorded") : "";
-                    quiet-label: @tr("Already recorded: {}", item.name);
-                    main: item.next ? @tr("Record") : "";
-                    main-label: @tr("Record {}", item.name);
-                    decline => { Agenda.tick(item.id, true); }
-                    accept => { Agenda.record(item.id, true); }
-                }
-            }
-            if Agenda.deadlines.length > 0: Eyebrow { name: @tr("Notice deadline"); }
-            for deadline in Agenda.deadlines: Callout {
-                tone: Tone.warn;
-                title: @tr("Last day to cancel");
-                text: deadline.name + ", " + deadline.amount + " · " + Terms.interval(deadline.interval);
-            }
-            if Agenda.deadlines.length > 0: HorizontalLayout {
-                alignment: start;
-                LinkButton { text: @tr("Show contract"); clicked => { Main.go(Page.contracts); } }
-            }
-        }
-        if Agenda.net != "": HorizontalLayout {
-            padding-top: Theme.space-s;
-            spacing: Theme.space-s;
-            Body { text: @tr("Net for the day"); color: Theme.mut; horizontal-stretch: 1; wrap: word-wrap; min-width: 0; }
-            Body { text: Agenda.net; color: Agenda.net-positive ? Theme.pos : Theme.fg; font-weight: Theme.semibold; }
-        }
-        if Agenda.recorded.length > 0: Button { text: @tr("Open in transactions"); kind: secondary; clicked => { Agenda.open(""); } }
+        if root.closes: Button { width: Theme.control; icon: Icons.x; label: @tr("Close"); kind: ghost; clicked => { Agenda.day-open = false; } }
     }
+    if Agenda.net != "": BigAmount { text: Agenda.net; }
+    Caption {
+        property <string> count: @tr("{n} transaction" | "{n} transactions" % Agenda.recorded.length);
+        text: root.empty ? @tr("No entries on this day.") : Agenda.today ? @tr("Today, {}", self.count) : self.count;
+        font-size: Theme.text-body;
+        wrap: word-wrap;
+        min-width: 0;
+    }
+    if Agenda.recorded.length > 0: VerticalLayout {
+        for tx in Agenda.recorded: PanelRow {
+            title: (tx.title != "" ? tx.title : tx.account) + (tx.reversed || tx.reversal ? " · " + Words.reversal-state(tx.reversed, tx.reversal) : "");
+            value: tx.amount;
+            divided: true;
+            clickable: true;
+            clicked => { Agenda.open(tx.id); }
+        }
+    }
+    if Agenda.planned.length > 0: Section { text: @tr("Planned"); font-size: Theme.text-body; }
+    if Agenda.planned.length > 0: VerticalLayout {
+        for item in Agenda.planned: ActionLine {
+            narrow: true;
+            icon: Icons.repeat;
+            title: item.name;
+            meta: Terms.interval(item.interval);
+            amount: item.amount;
+            positive: item.positive;
+            quiet: item.next ? @tr("Already recorded") : "";
+            quiet-label: @tr("Already recorded: {}", item.name);
+            main: item.next ? @tr("Record") : "";
+            main-label: @tr("Record {}", item.name);
+            decline => { Agenda.tick(item.id); }
+            accept => { Agenda.record(item.id); }
+        }
+    }
+    for deadline in Agenda.deadlines: Callout {
+        tone: Tone.warn;
+        title: @tr("Last day to cancel");
+        text: deadline.name + ", " + deadline.amount + " · " + Terms.interval(deadline.interval);
+    }
+    if Agenda.deadlines.length > 0: HorizontalLayout {
+        alignment: start;
+        LinkButton { text: @tr("Show contract"); clicked => { Main.go(Page.contracts); } }
+    }
+    if Agenda.upcoming.length > 0: Section { text: @tr("Next planned"); font-size: Theme.text-body; }
+    for due in Agenda.upcoming: PanelRow { lead: due.date; title: due.name; value: due.amount; }
+    if root.closes: Button { icon: Icons.plus; text: @tr("New transaction on this day"); clicked => { Agenda.add(); } }
+    if root.closes && Agenda.recorded.length > 0: Button { text: @tr("Show in list"); kind: secondary; clicked => { Agenda.open(""); } }
 }
 
 /// The picked day over the month.
 export component DayDialog inherits Dialog {
     dismissed => { Agenda.day-open = false; }
-    Day { closes: true; edge-width: 0; background: transparent; }
+    Day { closes: true; }
 }
 
-component Filters inherits HorizontalLayout {
-    alignment: start;
-    spacing: Theme.space-s;
-    AccountFilter {
-        text-limit: Theme.filter-text-max;
-        items: Agenda.accounts;
-        leads: Agenda.account-leads;
-        current: Agenda.account;
-        picked(index) => { Agenda.pick-account(index); }
+/// The picked day in the side column.
+export component DaySide inherits SidePanel {
+    PanelBody {
+        if Agenda.state == CalendarState.ready: Day { }
     }
-    CategoryFilter {
-        text-limit: Theme.filter-text-max;
-        items: Agenda.categories;
-        leads: Agenda.category-leads;
-        current: Agenda.category;
-        picked(index) => { Agenda.pick-category(index); }
-    }
-}
-
-component ComingUp inherits VerticalLayout {
-    in property <bool> narrow;
-    spacing: Theme.space-s;
-    Eyebrow { name: @tr("Coming up"); }
-    if Agenda.upcoming.length == 0: Card {
-        Body { text: @tr("Nothing due in the next 30 days."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
-    }
-    if Agenda.upcoming.length > 0: RowList {
-        for due in Agenda.upcoming: DueLine {
-            narrow: root.narrow;
-            due: due;
-            decline => { Agenda.tick(due.id, false); }
-            accept => { Agenda.record(due.id, false); }
-        }
-        if Agenda.due-count > Agenda.upcoming.length || Agenda.all-due: ShowAll {
-            count: Agenda.due-count;
-            all: Agenda.all-due;
-            more-label: @tr("Show all {} due items", Agenda.due-count);
-            fewer-label: @tr("Show fewer due items");
-            toggle => { Agenda.toggle-due(); }
-        }
+    PanelActions {
+        Button { icon: Icons.plus; text: @tr("New transaction on this day"); clicked => { Agenda.add(); } }
+        if Agenda.recorded.length > 0: Button { text: @tr("Show in list"); kind: secondary; clicked => { Agenda.open(""); } }
     }
 }
 
@@ -221,27 +158,26 @@ export component CalendarPage inherits VerticalLayout {
     in property <length> available;
     // The header has no room for the month.
     in property <bool> narrow;
-    property <bool> beside: root.available >= Theme.break-day-side;
-    property <length> grid: root.beside ? root.available - Theme.day-side - Theme.space-m : root.available;
-    property <int> room: root.grid >= Theme.break-day-lines ? 2 : root.grid >= Theme.break-day ? 1 : 0;
-    changed beside => {
-        if self.beside { Agenda.day-open = false; }
+    // The side column shows the picked day.
+    in property <bool> picks;
+    property <int> room: root.available >= Theme.break-day-lines ? 2 : root.available >= Theme.break-day ? 1 : 0;
+    changed picks => {
+        if self.picks { Agenda.day-open = false; }
     }
     spacing: Theme.space-m;
+    alignment: start;
     if root.narrow: HorizontalLayout { alignment: center; CalendarMonth { } }
     if Agenda.state == CalendarState.loading: HorizontalLayout { alignment: center; Spinner { } }
     if Agenda.state == CalendarState.failed: LoadFailed { error: Agenda.error; retry => { Agenda.shown(); } }
-    if Agenda.state == CalendarState.ready: Filters { }
-    if Agenda.state == CalendarState.ready && root.beside: HorizontalLayout {
-        spacing: Theme.space-m;
-        VerticalLayout { alignment: start; horizontal-stretch: 1; Grid { room: root.room; } }
-        Rectangle {
-            width: Theme.day-side;
-            // The month alone decides the row's height.
-            preferred-height: 0;
-            Day { x: 0; y: 0; width: parent.width; height: parent.height; fixed: true; }
+    // The strip holds the filter wherever it holds the month.
+    if root.narrow && Agenda.state == CalendarState.ready: HorizontalLayout {
+        alignment: end;
+        AccountFilter {
+            items: Agenda.accounts;
+            leads: Agenda.account-leads;
+            current: Agenda.account;
+            picked(index) => { Agenda.pick-account(index); }
         }
     }
-    if Agenda.state == CalendarState.ready && !root.beside: Grid { room: root.room; opens: true; }
-    if Agenda.state == CalendarState.ready: ComingUp { narrow: root.narrow || root.available < Theme.break-day; }
+    if Agenda.state == CalendarState.ready: Grid { room: root.room; opens: !root.picks; }
 }

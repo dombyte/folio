@@ -15,8 +15,10 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use folio_core::{Account, BankProfile, Category, ImportRow, ImportRule, RuleField, SkippedField};
-use folio_ui::{App, ImportFailure, ImportStep, Importer, Main, Page, ProfileChoice, ReviewRow, RunRow, SkippedLine, ToastKind};
+use folio_core::{Account, BankProfile, Category, ImportRow, ImportRule, RuleField, RuleOperator, SkippedField};
+use folio_ui::{
+    App, ImportFailure, ImportStep, Importer, Main, Page, PickedRule, ProfileChoice, ReviewRow, RunRow, SkippedLine, ToastKind,
+};
 use folio_workflow as wf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
 use uuid::Uuid;
@@ -60,6 +62,8 @@ pub struct Kept {
     pub(super) doomed: Option<Uuid>,
     /// Counts reads; the answer to an overtaken one is dropped.
     query: u64,
+    /// The day whose balance is asked for after a first import.
+    balance_on: Option<time::Date>,
 }
 
 impl Kept {
@@ -116,9 +120,19 @@ impl Kept {
     /// Takes the file; the account whose number it names is picked.
     fn take(&mut self, name: String, bytes: Vec<u8>, detected: Option<Uuid>) {
         self.detected = detected;
+        let before = self.account;
         self.account = self.detected.or(self.account);
+        // A profile picked by hand stays unless the file names another account.
+        if self.account != before {
+            self.usual_profile();
+        }
         self.file = Some((name, Arc::new(bytes)));
         self.files += 1;
+    }
+
+    /// The profile the picked account was imported with before.
+    fn usual_profile(&mut self) {
+        self.profile = self.account().and_then(|(a, _)| a.bank_profile_id).or(self.profile);
     }
 
     /// What a row count would belong to now.
@@ -133,6 +147,7 @@ impl Kept {
             let paid_from = self.open().find(|(a, _)| editor::spends(a.kind));
             let first = paid_from.or_else(|| self.open().next()).map(|(a, _)| a.id);
             self.account = first;
+            self.usual_profile();
         }
         if !self.profiles.iter().any(|(b, _)| Some(b.id) == self.profile) {
             self.profile = self.profiles.first().map(|(b, _)| b.id);
@@ -168,7 +183,11 @@ fn review_row(kept: &Kept, index: usize, r: &ImportRow, german: bool) -> ReviewR
         None => (r.description.as_str(), ""),
     };
     let category = r.category_id.and_then(|id| kept.offered.iter().position(|(c, _)| *c == id));
-    let transfer = r.transfer_account_id.and_then(|id| kept.accounts.iter().find(|(a, _)| a.id == id));
+    let item = r.pays.and_then(|(id, _)| kept.preview.as_ref()?.recurring.iter().find(|x| x.id == id));
+    // A regular transfer says where the money goes, also where the file does not.
+    let other =
+        item.filter(|_| !r.keep_open).and_then(|x| if x.to_account_id == kept.account { Some(x.account_id) } else { x.to_account_id });
+    let transfer = r.transfer_account_id.or(other).and_then(|id| kept.accounts.iter().find(|(a, _)| a.id == id));
     ReviewRow {
         index: number(index),
         date: format::date(r.date).into(),
@@ -180,6 +199,8 @@ fn review_row(kept: &Kept, index: usize, r: &ImportRow, german: bool) -> ReviewR
         duplicate: r.duplicate,
         category: category.map_or(0, |i| number(i + 1)),
         transfer: transfer.map(|(a, _)| a.name.as_str().into()).unwrap_or_default(),
+        pays: item.map(|r| r.description.as_str().into()).unwrap_or_default(),
+        keep_open: r.keep_open,
     }
 }
 
@@ -234,6 +255,24 @@ fn publish_review(kept: &Kept, app: &App) {
     publish_sums(kept, app);
 }
 
+/// The rules that decide the picked profile's rows, its own first.
+fn picked_rules(kept: &Kept) -> Vec<PickedRule> {
+    let Some((profile, own)) = kept.profiles.iter().find(|(b, _)| Some(b.id) == kept.profile) else { return Vec::new() };
+    let names = rows::category_names(&kept.categories);
+    let globals = kept.globals.iter().filter(|_| profile.global_rules);
+    let rule = |r: &ImportRule| PickedRule {
+        operator: match r.operator {
+            RuleOperator::Contains => 0,
+            RuleOperator::StartsWith => 1,
+            RuleOperator::Equals => 2,
+        },
+        pattern: r.pattern.as_str().into(),
+        category: names.iter().find(|(c, _)| Some(c.id) == r.category_id).map(|(_, n)| n.as_str().into()).unwrap_or_default(),
+        transfer: r.transfer_account_id.is_some(),
+    };
+    own.iter().chain(globals).map(rule).collect()
+}
+
 fn publish(state: &State, app: &App) {
     let kept = &state.import;
     let ui = app.global::<Importer>();
@@ -255,6 +294,8 @@ fn publish(state: &State, app: &App) {
         encoding: b.encoding.as_str().into(),
     });
     ui.set_profiles(model(choices.collect()));
+    ui.set_profile_names(model(kept.profiles.iter().map(|(b, _)| SharedString::from(b.name.as_str())).collect()));
+    ui.set_picked_rules(model(picked_rules(kept)));
     ui.set_profile(kept.profiles.iter().position(|(b, _)| Some(b.id) == kept.profile).map_or(0, number));
     ui.set_profile_name(kept.picked_profile().map(|b| b.name.into()).unwrap_or_default());
     ui.set_global_rules(number(kept.globals.len()));
@@ -437,22 +478,6 @@ fn choose_file(shared: &Shared, app: &App) {
     with_picked(shared, app, dialog, |shared, app, file| take_file(shared, app, file.path().to_owned()));
 }
 
-/// On to the bank profile, with the one the account was imported with before.
-fn to_profile(shared: &Shared, app: &App) {
-    let mut state = lock(shared);
-    let kept = &mut state.import;
-    let Some((account, _)) = kept.account() else { return };
-    if kept.file.is_none() {
-        return;
-    }
-    kept.profile = account.bank_profile_id.or(kept.profile);
-    kept.settle();
-    step(app, ImportStep::Profile);
-    publish(&state, app);
-    drop(state);
-    count_rows(shared, app);
-}
-
 fn review(shared: &Shared, app: &App) {
     let ui = app.global::<Importer>();
     let (account, profile, bytes) = {
@@ -476,11 +501,15 @@ fn review(shared: &Shared, app: &App) {
                 Ok(preview) => {
                     let mut state = lock(shared);
                     // Gone back meanwhile.
-                    if ui.get_step() != ImportStep::Profile || state.import.profile != Some(profile) {
+                    if ui.get_step() != ImportStep::File || state.import.profile != Some(profile) {
                         return;
                     }
                     state.import.preview = Some(preview);
                     state.import.settle();
+                    // What still needs a category comes first; `import` puts the file's order back.
+                    if let Some(preview) = &mut state.import.preview {
+                        preview.rows.sort_by_key(|r| !listed(3, r));
+                    }
                     ui.set_filter(0);
                     step(app, ImportStep::Review);
                     publish(&state, app);
@@ -499,13 +528,22 @@ fn change(shared: &Shared, app: &App, index: i32, edit: impl FnOnce(&Kept, &mut 
     let Ok(i) = usize::try_from(index) else { return };
     let Some(mut row) = kept.preview.as_ref().and_then(|p| p.rows.get(i)).cloned() else { return };
     edit(kept, &mut row);
-    let shown = review_row(kept, i, &row, german);
-    if let Some(preview) = &mut kept.preview {
+    let account = kept.account;
+    if let (Some(preview), Some(account)) = (&mut kept.preview, account) {
         preview.rows[i] = row;
+        // A row left out frees its due date for another one.
+        folio_core::recurring::mark_paid(&preview.recurring, account, &mut preview.rows);
     }
+    // In place, so the list stays where it is.
     let rows = app.global::<Importer>().get_rows();
-    if let Some(at) = rows.iter().position(|r| r.index == index) {
-        rows.set_row_data(at, shown);
+    for (at, shown) in rows.iter().enumerate() {
+        let Ok(i) = usize::try_from(shown.index) else { continue };
+        if let Some(row) = kept.preview.as_ref().and_then(|p| p.rows.get(i)) {
+            let now = review_row(kept, i, row, german);
+            if now != shown {
+                rows.set_row_data(at, now);
+            }
+        }
     }
     publish_sums(kept, app);
 }
@@ -611,7 +649,9 @@ fn import(shared: &Shared, app: &App) {
     let (account, profile, preview) = {
         let kept = &lock(shared).import;
         let (Some(account), Some(profile), Some(preview)) = (kept.account, kept.profile, &kept.preview) else { return };
-        (account, profile, preview.clone())
+        let mut preview = preview.clone();
+        preview.rows.sort_by_key(|r| r.line);
+        (account, profile, preview)
     };
     if ui.get_busy() || !preview.rows.iter().any(|r| r.include) {
         return;
@@ -621,12 +661,26 @@ fn import(shared: &Shared, app: &App) {
     detail::run(
         shared,
         app,
-        move |v| wf::import_statement(v, account, profile, &preview),
+        move |v| {
+            // The first history of an account that started at nothing: its balance is worth asking for.
+            let only = wf::ListFilter { account: Some(account), ..wf::ListFilter::default() };
+            let fresh = wf::transaction_days(v, &only)?.is_empty()
+                && wf::accounts(v)?.iter().any(|a| a.id == account && a.opening_balance_cents == 0);
+            let last = preview.rows.iter().filter(|r| r.include).map(|r| r.date).max();
+            let count = wf::import_statement(v, account, profile, &preview)?;
+            Ok((count, fresh, last))
+        },
         |shared, app, outcome| {
             let ui = app.global::<Importer>();
             ui.set_busy(false);
             match outcome {
-                Ok(count) => {
+                Ok((count, fresh, last)) => {
+                    ui.set_ask_balance(fresh);
+                    ui.set_balance_on(last.map(format::date).unwrap_or_default().into());
+                    lock(shared).import.balance_on = last;
+                    ui.set_balance(SharedString::default());
+                    ui.set_balance_read(SharedString::default());
+                    ui.set_balance_valid(false);
                     {
                         let kept = &mut lock(shared).import;
                         (kept.preview, kept.file, kept.detected) = (None, None, None);
@@ -642,19 +696,48 @@ fn import(shared: &Shared, app: &App) {
     );
 }
 
+/// Whether what is typed as today's balance can be saved, and how it was read.
+fn typed_balance(shared: &Shared, app: &App) {
+    let ui = app.global::<Importer>();
+    let text = ui.get_balance();
+    let cents = (!text.trim().is_empty()).then(|| format::parse_balance(&text)).flatten();
+    let currency = lock(shared).import.account().map_or(folio_core::Currency::EUR, |(a, _)| a.currency);
+    let read = cents.filter(|_| format::groups_thousands(&text)).map(|c| format::balance(c, currency, german(app)));
+    ui.set_balance_read(read.unwrap_or_default().into());
+    ui.set_balance_valid(cents.is_some());
+}
+
+fn save_balance(shared: &Shared, app: &App) {
+    let ui = app.global::<Importer>();
+    let (account, on) = {
+        let kept = &lock(shared).import;
+        (kept.account, kept.balance_on)
+    };
+    let (Some(account), Some(on), Some(cents)) = (account, on, format::parse_balance(&ui.get_balance())) else { return };
+    detail::run(
+        shared,
+        app,
+        move |v| wf::set_balance(v, account, cents, on),
+        |shared, app, outcome| match outcome {
+            Ok(_) => {
+                app.global::<Importer>().set_ask_balance(false);
+                main_window::changed(shared, app);
+            }
+            Err(e) => detail::failed(app, &e),
+        },
+    );
+}
+
 fn back(shared: &Shared, app: &App) {
     let ui = app.global::<Importer>();
     if ui.get_busy() {
         return;
     }
-    match ui.get_step() {
-        ImportStep::Review => {
-            lock(shared).import.preview = None;
-            ui.set_rows(ModelRc::default());
-            step(app, ImportStep::Profile);
-        }
-        _ => step(app, ImportStep::File),
+    if ui.get_step() == ImportStep::Review {
+        lock(shared).import.preview = None;
+        ui.set_rows(ModelRc::default());
     }
+    step(app, ImportStep::File);
 }
 
 fn ask_roll_back(shared: &Shared, app: &App, at: i32) {
@@ -703,7 +786,7 @@ pub(super) fn drop_review(shared: &Shared, app: &App) {
     if ui.get_step() == ImportStep::Review {
         lock(shared).import.preview = None;
         ui.set_rows(ModelRc::default());
-        step(app, ImportStep::Profile);
+        step(app, ImportStep::File);
     }
 }
 
@@ -738,7 +821,10 @@ pub fn wire(shared: &Shared, app: &App) {
         let mut state = lock(s);
         let picked = usize::try_from(index).ok().and_then(|i| state.import.open().nth(i)).map(|(a, _)| a.id);
         state.import.account = picked.or(state.import.account);
+        state.import.usual_profile();
         publish(&state, &app);
+        drop(state);
+        count_rows(s, &app);
     });
     on!(on_choose_file, |s, app| choose_file(s, &app));
     on!(on_remove_file, |s, app| {
@@ -747,7 +833,6 @@ pub fn wire(shared: &Shared, app: &App) {
         app.global::<Importer>().set_failure(ImportFailure::None);
         publish(&state, &app);
     });
-    on!(on_to_profile, |s, app| to_profile(s, &app));
     on!(on_back, |s, app| back(s, &app));
     on!(on_pick_profile, |s, app, index| {
         let mut state = lock(s);
@@ -763,12 +848,15 @@ pub fn wire(shared: &Shared, app: &App) {
         app.global::<Importer>().set_filter(filter);
         publish_review(&lock(s).import, &app);
     });
+    on!(on_toggle_paid, |s, app, index| change(s, &app, index, |_, row| row.keep_open = !row.keep_open));
     on!(on_toggle, |s, app, index| change(s, &app, index, |_, row| row.include = !row.include));
     on!(on_pick_category, |s, app, index, picked| change(s, &app, index, |kept, row| {
         row.category_id = usize::try_from(picked - 1).ok().and_then(|i| kept.offered.get(i)).map(|(id, _)| *id);
     }));
     on!(on_rule_from, |s, app, index| rule_from(s, &app, index));
     on!(on_run, |s, app| import(s, &app));
+    on!(on_typed_balance, |s, app| typed_balance(s, &app));
+    on!(on_save_balance, |s, app| save_balance(s, &app));
     on!(on_again, |s, app| {
         step(&app, ImportStep::File);
         publish(&lock(s), &app);
@@ -830,8 +918,8 @@ mod tests {
         let (giro, savings, mut old) = (account("Giro"), account("Savings"), account("Old"));
         old.0.archived = true;
         let row = |target| ImportRow {
-            keep_open: false,
             pays: None,
+            keep_open: false,
             line: 1,
             date: time::macros::date!(2026 - 01 - 02),
             amount_cents: -100,
