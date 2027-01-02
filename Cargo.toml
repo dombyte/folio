@@ -41,7 +41,7 @@ fontique = "=0.12.0"
 # PDFs of the printed pages. harfrust (already in the build through Slint) shapes and measures their text;
 # krilla's own shaping feature would bring in the unmaintained rustybuzz.
 krilla = { version = "0.8.2", default-features = false }
-harfrust = "0.12.0"
+harfrust = "0.16.2"
 rfd = "0.18.0"
 # Direct only for the header path of crates/storage/build.rs; the version rusqlite uses.
 libsqlite3-sys = { version = "0.41.0", features = ["bundled"] }
