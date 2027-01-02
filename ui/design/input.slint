@@ -1,13 +1,15 @@
 import { BaseInput } from "text.slint";
 import { Theme } from "tokens.slint";
 import { Layers } from "layers.slint";
-import { Body, Caption } from "text.slint";
+import { Body } from "text.slint";
 
 /// A labelled one-line field. `text` is the value; the label is its accessible name.
 export component Field inherits Rectangle {
     in property <string> label;
     in property <string> placeholder;
     in property <bool> autofocus;
+    // Without the label above it; screen readers still hear it.
+    in property <bool> bare;
     in-out property <string> text <=> input.text;
     callback accepted();
     callback edited(string);
@@ -43,9 +45,9 @@ export component Field inherits Rectangle {
 
     layout := VerticalLayout {
         spacing: Theme.space-xs;
-        Caption {
+        if !root.bare: Body {
             text: root.label;
-            font-weight: Theme.semibold;
+            font-weight: Theme.medium;
             accessible-role: none;
         }
         Rectangle {

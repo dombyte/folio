@@ -1,10 +1,12 @@
-import { TxRow, DateParts, PlainExport } from "../shared/types.slint";
+import { TxRow, DateParts, PeriodAt, PlainExport } from "../shared/types.slint";
 import { Lead } from "../../design/index.slint";
-import { PeriodNames } from "../shared/periods.slint";
 
 // The transaction list; `crates/app` fills it in. Rust passes values, codes and formatted numbers, never texts.
 
 export enum ListState { loading, ready, nothing-found, no-transactions, failed }
+
+// One of the largest expenses of what the list shows.
+export struct Expense { id: string, title: string, date: string, amount: string }
 
 export struct DetailPart { categorised: bool, category: string, coloured: bool, category-color: color, amount: string }
 
@@ -47,6 +49,16 @@ export global Detail {
     callback save-file(int);
     callback ask-delete-file(int);
     callback delete-file();
+
+    // After a corrected category: the same for the payee's others, and for new imports.
+    in property <string> offer-payee;
+    in property <string> offer-category;
+    // The earlier transactions it would move.
+    in property <int> offer-count;
+    in-out property <bool> offer-earlier;
+    in-out property <bool> offer-rule;
+    callback apply-offer();
+    callback dismiss-offer();
 }
 
 export global Transactions {
@@ -58,10 +70,7 @@ export global Transactions {
     in property <string> income;
     in property <string> expenses;
     in property <string> net;
-    in property <int> net-tone;
-    in property <string> count;
-    // How many lines the totals need: one per currency.
-    in property <int> currencies: 1;
+    in property <[Expense]> largest;
     // The list is being read again.
     in property <bool> busy;
     // Counts new filters: each starts at the top.
@@ -79,21 +88,24 @@ export global Transactions {
     in property <int> account;
     in property <int> category;
     // As `PeriodNames` numbers them, then a picked range.
-    in property <int> period: PeriodNames.standard;
+    in property <int> period: 0;
+    in property <PeriodAt> period-at;
     // Days as one number, year * 512 + month * 32 + day.
     in property <int> custom-from;
     in property <int> custom-to;
-    in-out property <string> search;
-    in property <bool> all-history;
+    // What the search in the top bar looks for; empty without one.
+    in property <string> search;
 
     callback shown();
     callback pick-account(int);
     callback pick-category(int);
     callback pick-period(int);
+    callback step-period(int);
     callback apply-range();
-    callback search-edited();
-    callback search-everywhere(bool);
+    callback clear-search();
     callback clear();
+    // The month shown, and the one before it with it.
+    callback include-earlier();
 
     // How many transactions match.
     in property <int> total;

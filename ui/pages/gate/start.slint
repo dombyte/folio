@@ -1,59 +1,112 @@
-import { Theme, Icons, Body, Caption, Button, ActionRow, GateCard, GateHead, MenuButton } from "../../design/index.slint";
+import { Theme, Icons, Caption, Body, Button, Card, Mark, Spinner, GateColumn, GateHeading, GateChoice, GateNote, WorkspaceRow, MenuButton } from "../../design/index.slint";
 import { Gate, Screen } from "state.slint";
 import { Problem } from "shared.slint";
 
-/// Recent workspaces and the ways to a new one.
-export component StartPage inherits GateCard {
-    property <bool> first: Gate.recent.length == 0;
+component CreateChoice inherits GateChoice {
+    icon: Icons.plus;
+    title: @tr("Create a workspace");
+    text: @tr("Start empty, in a folder you choose.");
+    enabled: !Gate.busy;
+    clicked => { Gate.go(Screen.create); }
+}
 
-    GateHead {
-        icon: Icons.workspace;
-        title: root.first ? @tr("Welcome to Folio") : @tr("Open a workspace");
-        text: root.first
-            ? @tr("A workspace is a folder on your computer. It holds your accounts, transactions and receipts.")
-            : @tr("Pick a workspace or create a new one.");
+component RestoreChoice inherits GateChoice {
+    icon: Icons.download;
+    title: @tr("Restore a workspace");
+    text: @tr("From a Folio export or a backup folder.");
+    enabled: !Gate.busy;
+    clicked => { Gate.go(Screen.restore); }
+}
+
+component NewButton inherits Button {
+    icon: Icons.plus;
+    text: @tr("New workspace");
+    horizontal-stretch: 1;
+    enabled: !Gate.busy;
+    clicked => { Gate.go(Screen.create); }
+}
+
+component RestoreButton inherits Button {
+    icon: Icons.download;
+    text: @tr("Restore");
+    kind: secondary;
+    horizontal-stretch: 1;
+    enabled: !Gate.busy;
+    clicked => { Gate.go(Screen.restore); }
+}
+
+component FolderButton inherits Button {
+    icon: Icons.folder;
+    text: @tr("Open folder…");
+    kind: secondary;
+    horizontal-stretch: 1;
+    enabled: !Gate.busy;
+    clicked => { Gate.open-other(); }
+}
+
+/// The first start, or the recent workspaces.
+export component StartPage inherits GateColumn {
+    property <bool> first: Gate.recent.length == 0;
+    property <bool> narrow: self.width < Theme.gate-column;
+
+    if root.first: HorizontalLayout { alignment: start; Mark { } }
+    if root.first: GateHeading { text: @tr("Welcome to Folio"); large: true; }
+    if root.first: Body { text: @tr("Your accounts, transactions and receipts, kept in one folder on your computer."); color: Theme.mut; min-width: 0; }
+    if root.first && !root.narrow: HorizontalLayout {
+        spacing: Theme.space-m;
+        CreateChoice { }
+        RestoreChoice { }
     }
-    if !root.first: Caption { text: @tr("Recently used"); font-weight: Theme.semibold; }
-    for workspace[index] in Gate.recent: HorizontalLayout {
-        spacing: Theme.space-xs;
-        ActionRow {
+    if root.first && root.narrow: VerticalLayout {
+        spacing: Theme.space-m;
+        CreateChoice { }
+        RestoreChoice { }
+    }
+    if root.first: HorizontalLayout {
+        alignment: start;
+        padding-left: -Theme.space-m;
+        Button { icon: Icons.folder; text: @tr("Open an existing folder…"); kind: ghost; enabled: !Gate.busy; clicked => { Gate.open-other(); } }
+    }
+    if root.first: GateNote { icon: Icons.lock; text: @tr("No account, no cloud. Offline unless you turn on rate downloads or update checks."); }
+
+    if !root.first: HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-m;
+        Mark { size: Theme.mark-medium; }
+        GateHeading { text: @tr("Your workspaces"); vertical-alignment: center; wrap: word-wrap; }
+    }
+    if !root.first: Card {
+        pad: Theme.space-xs;
+        for workspace[index] in Gate.recent: WorkspaceRow {
+            divided: index > 0;
+            name: workspace.name;
+            path: workspace.path;
+            used: workspace.days == 0 ? @tr("Used today") : @tr("Used {n} day ago" | "Used {n} days ago" % workspace.days);
             enabled: !Gate.busy;
-            icon: Icons.workspace;
-            title: workspace.name;
-            text: workspace.path;
-            trailing: workspace.days == 0 ? @tr("Used today") : @tr("Used {n} day ago" | "Used {n} days ago" % workspace.days);
-            clicked => { Gate.open-recent(index); }
-        }
-        VerticalLayout {
-            alignment: center;
-            MenuButton {
-                icon: Icons.more;
-                label: @tr("Workspace options");
-                items: [@tr("Remove from list")];
-                picked => { Gate.forget(index); }
+            open => { Gate.open-recent(index); }
+            VerticalLayout {
+                alignment: center;
+                MenuButton {
+                    icon: Icons.more;
+                    label: @tr("Workspace options");
+                    items: [@tr("Remove from list")];
+                    picked => { Gate.forget(index); }
+                }
             }
         }
     }
-    ActionRow {
-        icon: Icons.folder;
-        title: @tr("Open another workspace …");
-        text: @tr("Pick its folder");
-        enabled: !Gate.busy;
-        clicked => { Gate.open-other(); }
+    if !root.first && !root.narrow: HorizontalLayout {
+        spacing: Theme.space-s;
+        NewButton { }
+        RestoreButton { }
+        FolderButton { }
     }
-    ActionRow {
-        icon: Icons.plus;
-        title: @tr("Create new workspace");
-        text: @tr("Start empty");
-        enabled: !Gate.busy;
-        clicked => { Gate.go(Screen.create); }
-    }
-    ActionRow {
-        icon: Icons.download;
-        title: @tr("Import a workspace");
-        text: @tr("From a ZIP export or a backup folder");
-        enabled: !Gate.busy;
-        clicked => { Gate.go(Screen.restore); }
+    if !root.first && root.narrow: VerticalLayout {
+        spacing: Theme.space-s;
+        NewButton { }
+        RestoreButton { }
+        FolderButton { }
     }
     Problem { }
+    if Gate.busy: HorizontalLayout { alignment: center; Spinner { } }
 }

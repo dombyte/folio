@@ -14,7 +14,8 @@ use folio_core::recurring::{ContractStatus, contract_status};
 use folio_core::subscription::Candidate;
 use folio_core::{Account, Category, Contract, Currency, Interval, NoticeUnit, Recurring};
 use folio_ui::{
-    App, ContractDialog, Contracts, ContractsState, Cost, DueItem, Handled, Hint, Item, Page, PickedDate, Reserve, ReserveBill, ToastKind,
+    App, ContractDialog, Contracts, ContractsState, Cost, DueItem, Handled, Hint, Item, Main, Page, PickedDate, Reserve, ReserveBill,
+    ToastKind,
 };
 use folio_workflow as wf;
 use slint::{ComponentHandle, ModelRc, SharedString};
@@ -39,6 +40,8 @@ const UNITS: [NoticeUnit; 3] = [NoticeUnit::Day, NoticeUnit::Week, NoticeUnit::M
 
 #[derive(Debug, Default)]
 pub struct Kept {
+    /// The item whose form opens after the next read.
+    edit_next: Option<SharedString>,
     data: Data,
     filter: i32,
     all_hints: bool,
@@ -69,6 +72,9 @@ struct Draft {
     /// None for a new item.
     id: Option<Uuid>,
     income: bool,
+    /// A regular transfer, to `to`.
+    transfer: bool,
+    to: Option<Uuid>,
     accounts: Vec<(Uuid, String, Currency)>,
     account: usize,
     categories: Vec<(Uuid, String)>,
@@ -94,11 +100,23 @@ struct Typed {
 }
 
 impl Draft {
+    /// Where a transfer can go: the other accounts of the picked one's currency.
+    fn targets(&self) -> impl Iterator<Item = &(Uuid, String, Currency)> {
+        let from = self.accounts.get(self.account).map(|(id, _, c)| (*id, *c));
+        self.accounts.iter().filter(move |(id, _, c)| from.is_some_and(|(own, currency)| *id != own && *c == currency))
+    }
+
+    /// The picked target, else the first.
+    fn target(&self) -> Option<Uuid> {
+        let picked = self.targets().find(|(id, ..)| Some(*id) == self.to);
+        picked.or_else(|| self.targets().next()).map(|(id, ..)| *id)
+    }
+
     /// The item the form describes; `None` while a field is missing or unreadable.
     fn build(&self, typed: &Typed) -> Option<Recurring> {
         let number = |s: &str| if s.trim().is_empty() { Some(None) } else { s.trim().parse::<u32>().ok().map(Some) };
         let amount = format::parse_amount(&typed.amount)?;
-        let contract = if self.contract {
+        let contract = if self.contract && !self.transfer {
             Some(Contract {
                 term_until: self.dates[2]?,
                 notice: number(&typed.notice)?.filter(|n| *n > 0).map(|n| (n, self.unit)),
@@ -111,13 +129,14 @@ impl Draft {
         let item = Recurring {
             id: self.id.unwrap_or_else(Uuid::now_v7),
             account_id: self.accounts.get(self.account)?.0,
-            amount_cents: if self.income { amount } else { -amount },
+            to_account_id: if self.transfer { Some(self.target()?) } else { None },
+            amount_cents: if self.income && !self.transfer { amount } else { -amount },
             interval: self.interval,
             start: self.dates[0]?,
             end: self.dates[1],
-            category_id: self.category,
+            category_id: self.category.filter(|_| !self.transfer),
             description: typed.description.trim().to_owned(),
-            payee: Some(typed.payee.trim().to_owned()).filter(|p| !p.is_empty()),
+            payee: Some(typed.payee.trim().to_owned()).filter(|p| !p.is_empty() && !self.transfer),
             note: typed.note.trim().to_owned(),
             settled_until: None,
             contract,
@@ -168,18 +187,27 @@ pub(super) fn due_item(currency: Currency, date: Date, r: &Recurring, today: Dat
         name: r.description.as_str().into(),
         days: i32::try_from((date - today).whole_days()).unwrap_or(0),
         date: format::date(date).into(),
-        amount: format::money(r.amount_cents, currency, german).into(),
+        amount: planned_amount(r, currency, german).into(),
         positive: r.amount_cents > 0,
     }
 }
 
-/// Fixed costs a year by currency: the running expenses.
+/// What a planned payment moves; a transfer has no sign.
+pub(super) fn planned_amount(r: &Recurring, currency: Currency, german: bool) -> String {
+    match r.to_account_id {
+        Some(_) => format::balance(r.amount_cents.saturating_abs(), currency, german),
+        None => format::money(r.amount_cents, currency, german),
+    }
+}
+
+/// Fixed costs a year by currency of the running items: the expenses, 0 where there are only others.
 fn yearly(data: &Data, today: Date) -> Vec<(Currency, i64)> {
-    let running = data.items.iter().filter(|r| r.amount_cents < 0 && r.start <= today && r.end.is_none_or(|e| e >= today));
+    let running = data.items.iter().filter(|r| r.start <= today && r.end.is_none_or(|e| e >= today));
     let mut sums: Vec<(Currency, i64)> = Vec::new();
     for r in running {
         let currency = account(data, r.account_id).1;
-        let cents = r.per_year().saturating_neg();
+        let expense = r.amount_cents < 0 && r.to_account_id.is_none();
+        let cents = if expense { r.per_year().saturating_neg() } else { 0 };
         figures::add(&mut sums, currency, cents);
     }
     // The main currency first.
@@ -191,6 +219,12 @@ fn yearly(data: &Data, today: Date) -> Vec<(Currency, i64)> {
         sums.push((order.first().copied().unwrap_or(Currency::EUR), 0));
     }
     sums
+}
+
+/// What the running items `which` picks move in a year, in one currency.
+fn yearly_of(data: &Data, today: Date, currency: Currency, which: fn(&Recurring) -> bool) -> i64 {
+    let running = data.items.iter().filter(|r| which(r) && r.start <= today && r.end.is_none_or(|e| e >= today));
+    running.filter(|r| account(data, r.account_id).1 == currency).fold(0, |sum, r| sum.saturating_add(r.per_year()))
 }
 
 fn item(data: &Data, r: &Recurring, today: Date, german: bool) -> Item {
@@ -210,17 +244,25 @@ fn item(data: &Data, r: &Recurring, today: Date, german: bool) -> Item {
         None => (0, None, false),
     };
     let shown = |d: Option<Date>| d.map(|d| SharedString::from(format::date(d))).unwrap_or_default();
+    let names = rows::category_names(&data.categories);
+    let (category, colour) = rows::category(&names, r.category_id);
     Item {
+        category: category.unwrap_or_default(),
+        coloured: colour.is_some(),
+        colour: colour.unwrap_or_default(),
+        transfer: r.to_account_id.is_some(),
+        yearly: format::money(r.per_year(), currency, german).into(),
         id: r.id.to_string().into(),
         name: r.description.as_str().into(),
         interval: interval_code(r.interval),
         account: name,
+        other: r.to_account_id.map(|to| account(data, to).0).unwrap_or_default(),
         next,
         date: shown(date),
         contract,
         deadline: shown(deadline),
         warn,
-        amount: format::money(r.amount_cents, currency, german).into(),
+        amount: planned_amount(r, currency, german).into(),
         positive: r.amount_cents > 0,
         ended,
     }
@@ -355,13 +397,13 @@ fn publish(state: &State, app: &App) {
     let (today, german) = (dates::today(), german(app));
     let amount = |cents, currency| SharedString::from(format::balance(cents, currency, german));
     // From the year, so that the month's rounding does not add up.
-    let costs = yearly(data, today).into_iter().map(|(c, y)| Cost { monthly: amount(y / 12, c), yearly: amount(y, c) });
+    let costs = yearly(data, today).into_iter().map(|(c, y)| Cost {
+        monthly: amount(y / 12, c),
+        yearly: amount(y, c),
+        income: amount(yearly_of(data, today, c, |r| r.amount_cents > 0 && r.to_account_id.is_none()) / 12, c),
+        aside: amount(yearly_of(data, today, c, |r| r.to_account_id.is_some()).saturating_abs() / 12, c),
+    });
     ui.set_costs(model(costs.collect()));
-    let next = today
-        .checked_add(NEXT)
-        .and_then(|to| due(&data.items, to).first().map(|(d, r)| due_item(account(data, r.account_id).1, *d, r, today, german)));
-    ui.set_has_next(next.is_some());
-    ui.set_next(next.unwrap_or_default());
     let soon = today.checked_add(AHEAD).map(|to| due(&data.items, to)).unwrap_or_default();
     ui.set_due_count(number(soon.len()));
     ui.set_all_due(kept.all_due);
@@ -389,12 +431,17 @@ fn publish(state: &State, app: &App) {
     ui.set_handled(model(handled(data, german)));
     ui.set_filter(kept.filter);
     let listed = data.items.iter().filter(|r| match kept.filter {
-        1 => r.amount_cents < 0,
+        1 => r.amount_cents < 0 && r.to_account_id.is_none(),
         2 => r.amount_cents > 0,
         3 => r.contract.is_some(),
         _ => true,
     });
-    ui.set_items(model(listed.map(|r| item(data, r, today, german)).collect()));
+    let items: Vec<_> = listed.map(|r| item(data, r, today, german)).collect();
+    // A pick the list no longer holds would leave the side panel empty.
+    if !items.iter().any(|i| i.id == ui.get_picked()) {
+        ui.set_picked(SharedString::default());
+    }
+    ui.set_items(model(items));
     ui.set_item_count(number(data.items.len()));
     publish_form(state, app);
 }
@@ -415,7 +462,12 @@ fn publish_form(state: &State, app: &App) {
     let ui = app.global::<Contracts>();
     let Some(draft) = &state.contracts.draft else { return };
     let names = |list: Vec<&str>| model(list.into_iter().map(SharedString::from).collect());
-    ui.set_kind(i32::from(draft.income));
+    ui.set_kind(if draft.transfer { 2 } else { i32::from(draft.income) });
+    ui.set_to_accounts(names(draft.targets().map(|(_, n, _)| n.as_str()).collect()));
+    let kinds = draft.targets().filter_map(|(id, ..)| state.contracts.data.accounts.iter().find(|a| a.id == *id)).map(|a| a.kind);
+    ui.set_to_account_leads(rows::account_leads(kinds));
+    let target = draft.target();
+    ui.set_to_account(number(draft.targets().position(|(id, ..)| Some(*id) == target).unwrap_or(0)));
     ui.set_accounts(names(draft.accounts.iter().map(|(_, n, _)| n.as_str()).collect()));
     let data = &state.contracts.data;
     let kinds = draft.accounts.iter().filter_map(|(id, ..)| data.accounts.iter().find(|a| a.id == *id)).map(|a| a.kind);
@@ -452,12 +504,17 @@ pub fn reload(shared: &Shared, app: &App) {
         move |shared, app, outcome| {
             let mut state = lock(shared);
             let ui = app.global::<Contracts>();
+            // Taken whatever the read gave, so that a form never opens at some later one.
+            let edit = state.contracts.edit_next.take().filter(|_| showing(app, Page::Contracts));
             match outcome {
                 Ok(data) => {
                     main_window::keep_reminders(app, &data.reminders);
                     state.contracts.data = data;
                     publish(&state, app);
                     ui.set_state(ContractsState::Ready);
+                    if let Some(item) = edit.and_then(|id| state.contracts.item(&id).cloned()) {
+                        open(&mut state, app, Some(&item), None);
+                    }
                 }
                 Err(e) => {
                     drop(state);
@@ -469,13 +526,26 @@ pub fn reload(shared: &Shared, app: &App) {
     );
 }
 
+/// Goes to the page with `id` in the side panel, and with its form once the items are read again if `edit`.
+pub fn show(shared: &Shared, app: &App, id: SharedString, edit: bool) {
+    let listed = showing(app, Page::Contracts);
+    {
+        let mut state = lock(shared);
+        state.contracts.filter = 0;
+        state.contracts.edit_next = edit.then(|| id.clone());
+    }
+    app.global::<Contracts>().set_picked(id);
+    app.global::<Main>().invoke_go(Page::Contracts);
+    if listed {
+        publish(&lock(shared), app);
+    }
+}
+
 /// Forgets what the closed workspace showed.
 pub fn reset(app: &App) {
     let ui = app.global::<Contracts>();
     ui.set_state(ContractsState::Loading);
     ui.set_costs(ModelRc::default());
-    ui.set_has_next(false);
-    ui.set_next(DueItem::default());
     ui.set_upcoming(ModelRc::default());
     ui.set_hints(ModelRc::default());
     ui.set_hint_count(0);
@@ -507,6 +577,8 @@ fn close(app: &App) {
     ui.set_account_leads(ModelRc::default());
     ui.set_categories(ModelRc::default());
     ui.set_category_leads(ModelRc::default());
+    ui.set_to_accounts(ModelRc::default());
+    ui.set_to_account_leads(ModelRc::default());
 }
 
 /// The account the form starts on: the item's own, else one that is paid from.
@@ -520,8 +592,10 @@ fn open(state: &mut State, app: &App, from: Option<&Recurring>, hint: Option<&Ca
     let data = &state.contracts.data;
     let german = german(app);
     let own = from.map(|r| (r.account_id, r.category_id)).or_else(|| hint.map(|c| (c.account_id, c.category_id)));
+    let to = from.and_then(|r| r.to_account_id);
     // Open ones, and what the item already uses.
-    let open: Vec<&Account> = data.accounts.iter().filter(|a| !a.archived || own.is_some_and(|(id, _)| id == a.id)).collect();
+    let open: Vec<&Account> =
+        data.accounts.iter().filter(|a| !a.archived || own.is_some_and(|(id, _)| id == a.id) || to == Some(a.id)).collect();
     let picked = preselected(&open, own.map(|(id, _)| id));
     let accounts: Vec<_> = open.iter().map(|a| (a.id, a.name.clone(), a.currency)).collect();
     if accounts.is_empty() {
@@ -539,6 +613,8 @@ fn open(state: &mut State, app: &App, from: Option<&Recurring>, hint: Option<&Ca
     let draft = Draft {
         id: from.map(|r| r.id),
         income: amount.is_some_and(|a| a > 0),
+        transfer: to.is_some(),
+        to,
         account: picked,
         accounts,
         categories,
@@ -618,8 +694,7 @@ pub(super) fn tick(shared: &Shared, app: &App, id: Uuid, due: Date) {
 fn next_due(shared: &Shared, id: &str) -> Option<(Recurring, Date)> {
     let state = lock(shared);
     let r = state.contracts.item(id)?;
-    let to = dates::today().checked_add(AHEAD)?;
-    Some((r.clone(), *r.open_dates(to).first()?))
+    Some((r.clone(), r.next_open(dates::today())?))
 }
 
 fn pick_date(draft: &mut Draft, which: i32, date: Option<Date>) {
@@ -684,6 +759,7 @@ pub fn wire(shared: &Shared, app: &App) {
             open(&mut state, &app, Some(&item), None);
         }
     });
+    on!(on_open_form, |s, app, id| show(s, &app, id, true));
     on!(on_ask_delete, |s, app, id| {
         let kept = &mut lock(s).contracts;
         let Some((id, name)) = kept.item(&id).map(|r| (r.id, r.description.clone())) else { return };
@@ -694,7 +770,11 @@ pub fn wire(shared: &Shared, app: &App) {
         ui.set_dialog(ContractDialog::Delete);
     });
     on!(on_typed, |s, app| publish_valid(&lock(s), &app));
-    on!(on_pick_kind, |s, app, kind| change(s, &app, |d| d.income = kind == 1));
+    on!(on_pick_kind, |s, app, kind| change(s, &app, |d| (d.income, d.transfer) = (kind == 1, kind == 2)));
+    on!(on_pick_to, |s, app, at| change(s, &app, |d| {
+        let to = usize::try_from(at).ok().and_then(|i| d.targets().nth(i)).map(|(id, ..)| *id);
+        d.to = to;
+    }));
     on!(on_pick_account, |s, app, at| change(s, &app, |d| d.account = usize::try_from(at).unwrap_or(0)));
     on!(on_pick_category, |s, app, at| change(s, &app, |d| {
         d.category = usize::try_from(at - 1).ok().and_then(|i| d.categories.get(i)).map(|(id, _)| *id);
@@ -783,6 +863,8 @@ mod tests {
         let mut draft = Draft {
             id: None,
             income: false,
+            transfer: false,
+            to: None,
             accounts: vec![(giro.id, "Giro".into(), Currency::EUR)],
             account: 0,
             categories: Vec::new(),
@@ -797,6 +879,15 @@ mod tests {
         let item = draft.build(&typed).unwrap();
         let data = Data { items: vec![item], accounts: vec![giro], ..Data::default() };
         assert_eq!(yearly(&data, date!(2026 - 12 - 04)), [(Currency::EUR, 12_000)]);
+        // Income alone still gets a row, with no costs.
+        let salary = Recurring { amount_cents: 5_000, ..data.items[0].clone() };
+        let income_only = Data { items: vec![salary], accounts: data.accounts.clone(), ..Data::default() };
+        assert_eq!(yearly(&income_only, date!(2026 - 12 - 04)), [(Currency::EUR, 0)]);
+        let usd: Currency = "USD".parse().unwrap();
+        let abroad = Account { id: Uuid::now_v7(), currency: usd, ..data.accounts[0].clone() };
+        let paid = Recurring { account_id: abroad.id, amount_cents: 5_000, ..data.items[0].clone() };
+        let both = Data { items: vec![data.items[0].clone(), paid], accounts: vec![data.accounts[0].clone(), abroad], ..Data::default() };
+        assert_eq!(yearly(&both, date!(2026 - 12 - 04)), [(Currency::EUR, 12_000), (usd, 0)]);
         draft.contract = true;
         assert!(draft.build(&typed).is_none(), "a contract needs the end of its term");
         draft.dates[2] = Some(date!(2027 - 01 - 01));

@@ -1,0 +1,74 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+// Upcoming payments along a line of days, their labels above and below in turn.
+import { Theme } from "tokens.slint";
+import { Body, Caption } from "text.slint";
+
+// `fraction`: where on the line, 0 to 1. `count` payments from `date` on; `name` is the one's when alone.
+export struct DatePoint { fraction: float, date: string, name: string, amount: string, count: int }
+
+export component DateLine inherits Rectangle {
+    in property <[DatePoint]> points;
+    // Under the two ends of the line.
+    in property <string> start;
+    in property <string> end;
+    callback clicked();
+    property <length> middle: self.height / 2;
+    // The line starts at the first day and leaves a dot's room.
+    property <length> lead: Theme.chip / 2;
+    height: Theme.date-line;
+    min-width: 0;
+    preferred-width: 0;
+    Rectangle { x: root.lead; width: parent.width - 2 * root.lead; y: root.middle - self.height / 2; height: Theme.focus; background: Theme.line; }
+    Rectangle {
+        x: root.lead - self.width / 2;
+        y: root.middle - self.height / 2;
+        width: Theme.space-m - Theme.space-xs / 2;
+        height: self.width;
+        border-radius: self.width / 2;
+        background: Theme.accent;
+    }
+    Body { x: 0; y: root.middle + Theme.space-m; width: self.preferred-width; text: root.start; color: Theme.accent; font-weight: Theme.semibold; }
+    Caption { x: parent.width - self.width; y: root.middle + Theme.space-s; width: self.preferred-width; text: root.end; }
+    for point[index] in root.points: spot := Rectangle {
+        property <string> title: point.count > 1 ? @tr("{n} payment" | "{n} payments" % point.count) : point.name;
+        property <bool> above: mod(index, 2) == 0;
+        property <length> at: root.lead + point.fraction * (root.width - 2 * root.lead);
+        // Beside today's words, never on them.
+        x: max(Theme.date-lead, min(root.width - self.width, self.at - Theme.space-s));
+        width: Theme.date-label;
+        height: parent.height;
+        accessible-role: AccessibleRole.button;
+        accessible-label: self.title + ", " + point.date + ", " + point.amount;
+        accessible-action-default => { root.clicked(); }
+        Rectangle {
+            x: spot.at - spot.x - self.width / 2;
+            y: spot.above ? root.middle - Theme.space-m : root.middle;
+            width: Theme.stroke;
+            height: Theme.space-m;
+            background: Theme.coming;
+        }
+        Rectangle {
+            x: spot.at - spot.x - self.width / 2;
+            y: root.middle - self.height / 2;
+            width: Theme.space-m - Theme.space-xs;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.bg;
+            border-width: Theme.focus;
+            border-color: Theme.coming;
+        }
+        VerticalLayout {
+            y: spot.above ? root.middle - Theme.space-m - self.preferred-height : root.middle + Theme.space-m;
+            height: self.preferred-height;
+            Caption { text: point.date; }
+            Body { text: spot.title; font-weight: Theme.medium; wrap: no-wrap; overflow: elide; min-width: 0; }
+            Body { text: point.amount; font-weight: Theme.medium; }
+        }
+        TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.clicked(); }
+        }
+    }
+}

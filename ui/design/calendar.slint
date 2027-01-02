@@ -8,12 +8,12 @@ import { Body, Caption } from "text.slint";
 export component DayDot inherits Dot {
     in property <int> kind;
     width: Theme.day-dot;
-    background: root.kind == 0 ? Theme.mut : root.kind == 2 ? Theme.warn : transparent;
+    background: root.kind == 0 ? Theme.accent : root.kind == 2 ? Theme.warn : transparent;
     border-width: root.kind == 1 ? Theme.focus : 0;
-    border-color: Theme.accent;
+    border-color: Theme.warn;
 }
 
-export struct DayLine { kind: int, text: string }
+export struct DayLine { kind: int, text: string, amount: string, positive: bool }
 
 /// `lines`: the first things of the day, `more` how many are left out; `dots` stands in where lines
 /// do not fit. `label` names the day for screen readers.
@@ -28,8 +28,6 @@ export component DayCell inherits Rectangle {
     in property <[DayLine]> lines;
     in property <int> more;
     in property <[int]> dots;
-    in property <string> net;
-    in property <bool> positive;
     in property <string> label;
     callback clicked();
     min-width: 0;
@@ -40,7 +38,9 @@ export component DayCell inherits Rectangle {
     border-radius: Theme.radius;
     border-width: focus.has-focus ? Theme.focus : root.selected ? Theme.focus : Theme.stroke;
     border-color: focus.has-focus || root.selected ? Theme.accent : touch.has-hover ? Theme.faint : Theme.line;
-    background: root.selected ? Theme.card : Theme.bg;
+    background: Theme.card;
+    // A day of the month before or after keeps its place and shows nothing.
+    visible: !root.outside;
     forward-focus: focus;
     accessible-role: button;
     accessible-label: root.label;
@@ -53,14 +53,12 @@ export component DayCell inherits Rectangle {
         padding: root.room == 0 ? Theme.space-xs : Theme.space-s;
         spacing: Theme.space-xs;
         alignment: start;
-        opacity: root.outside ? 0.45 : 1;
-        HorizontalLayout {
-            alignment: start;
-            Dot {
-                width: Theme.chip;
-                background: root.today ? Theme.accent : transparent;
-                Body { text: root.day; color: root.today ? Theme.on-accent : Theme.fg; font-weight: Theme.semibold; horizontal-alignment: center; vertical-alignment: center; accessible-role: none; }
-            }
+        Body {
+            text: root.today && root.room == 2 ? @tr("{} Today", root.day) : root.day;
+            color: root.today ? Theme.accent : Theme.fg;
+            font-weight: root.today ? Theme.semibold : Theme.medium;
+            wrap: no-wrap;
+            accessible-role: none;
         }
         if root.room < 2: HorizontalLayout {
             alignment: start;
@@ -69,22 +67,21 @@ export component DayCell inherits Rectangle {
             for kind in root.dots: DayDot { kind: kind; }
         }
         if root.room == 2: VerticalLayout {
+            spacing: Theme.space-xs;
             for line in root.lines: HorizontalLayout {
-                height: Theme.day-line;
                 spacing: Theme.space-xs;
-                VerticalLayout { alignment: center; DayDot { kind: line.kind; } }
-                Caption { text: line.kind == 2 ? @tr("Cancel {}", line.text) : line.text; color: Theme.fg; wrap: no-wrap; overflow: elide; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; accessible-role: none; }
+                VerticalLayout {
+                    padding-top: Theme.space-xs;
+                    alignment: start;
+                    DayDot { kind: line.kind; }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    Caption { text: line.kind == 2 ? @tr("Cancel {}", line.text) : line.text; color: Theme.fg; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                    if line.amount != "": Caption { text: line.amount; color: line.positive ? Theme.pos : Theme.mut; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
+                }
             }
             if root.more > 0: Caption { text: @tr("+{} more", root.more); wrap: no-wrap; accessible-role: none; }
-        }
-        if root.room > 0 && root.net != "": Caption {
-            text: root.net;
-            color: root.positive ? Theme.pos : Theme.mut;
-            font-weight: Theme.semibold;
-            wrap: no-wrap;
-            overflow: elide;
-            min-width: 0;
-            accessible-role: none;
         }
     }
 }

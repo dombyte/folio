@@ -9,7 +9,7 @@ export enum ContractsState { loading, ready, failed }
 export enum ContractDialog { none, form, delete }
 
 // The fixed costs in one currency.
-export struct Cost { monthly: string, yearly: string }
+export struct Cost { monthly: string, yearly: string, income: string, aside: string }
 
 // A due date to handle; `days` from today, negative once late.
 export struct DueItem { id: string, name: string, days: int, date: string, amount: string, positive: bool }
@@ -44,6 +44,14 @@ export struct Item {
     name: string,
     interval: int,
     account: string,
+    // Where a regular transfer goes; empty for a payment.
+    other: string,
+    category: string,
+    coloured: bool,
+    colour: color,
+    transfer: bool,
+    // The amount over a year.
+    yearly: string,
     next: int,
     date: string,
     contract: int,
@@ -58,12 +66,11 @@ export struct Item {
 export struct PickedDate { text: string, month: Month, selected: int }
 
 export global Contracts {
+    // What the side panel shows, empty for the page's summary.
+    in-out property <string> picked;
     in property <ContractsState> state;
     in property <string> error;
     in property <[Cost]> costs;
-    // The next open due date of any item.
-    in property <bool> has-next;
-    in property <DueItem> next;
     in property <[DueItem]> upcoming;
     in property <[Hint]> hints;
     // How many there are, shown or not.
@@ -92,6 +99,10 @@ export global Contracts {
     in property <[string]> accounts;
     in property <[Lead]> account-leads;
     in property <int> account;
+    // A regular transfer: where the money goes.
+    in property <[string]> to-accounts;
+    in property <[Lead]> to-account-leads;
+    in property <int> to-account;
     // 0 is no category.
     in property <[string]> categories;
     in property <[Lead]> category-leads;
@@ -122,10 +133,13 @@ export global Contracts {
     callback pick-filter(int);
     callback add();
     callback edit(string);
+    // From another page: goes to the payments and opens the item's form there.
+    callback open-form(string);
     callback ask-delete(string);
     callback typed();
     callback pick-kind(int);
     callback pick-account(int);
+    callback pick-to(int);
     callback pick-category(int);
     callback pick-interval(int);
     callback pick-unit(int);

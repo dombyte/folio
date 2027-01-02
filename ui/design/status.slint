@@ -16,16 +16,15 @@ export global Tones {
 export component Badge inherits Rectangle {
     in property <image> icon;
     in property <Tone> tone;
-    in property <length> size: Theme.mark-small;
     property <color> ink: Tones.colour(root.tone);
-    width: self.size;
-    height: self.size;
+    width: Theme.mark-small;
+    height: self.width;
     border-radius: Theme.radius;
     background: ink.with-alpha(0.14);
     Icon {
         source: root.icon;
         colorize: root.ink;
-        width: root.size > Theme.mark-small ? Theme.icon-large : Theme.icon;
+        width: Theme.icon;
         height: self.width;
     }
 }

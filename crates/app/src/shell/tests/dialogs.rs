@@ -171,7 +171,6 @@ async fn lists(shell: &Shell, app: &App, dir: &Path) {
         reports.invoke_pick_period(period);
         settle().await;
     }
-    reports.invoke_pick_currency(0);
     reports.invoke_apply_range();
     reports.invoke_reset();
     until("report again", || reports.get_state() == folio_ui::ReportsState::Ready).await;
@@ -379,7 +378,6 @@ async fn vanished(app: &App, workspace: &Path) {
         Page::Overview,
         Page::Transactions,
         Page::Accounts,
-        Page::Assets,
         Page::Categories,
         Page::Budgets,
         Page::Goals,
@@ -395,7 +393,7 @@ async fn vanished(app: &App, workspace: &Path) {
     app.global::<folio_ui::Categories>().invoke_shown();
     app.global::<folio_ui::Categories>().invoke_add_starters();
     app.global::<folio_ui::Reports>().invoke_shown();
-    app.global::<Overview>().invoke_shown();
+    app.global::<folio_ui::Home>().invoke_shown();
     app.global::<Settings>().invoke_show_backups();
     app.global::<Settings>().invoke_check_data();
     app.global::<Editor>().invoke_new_transaction();

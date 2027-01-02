@@ -32,19 +32,22 @@ mod calendar;
 mod categories;
 mod chart;
 mod contracts;
+mod cover;
 mod dates;
 mod detail;
 mod editor;
 mod export;
 mod figures;
 mod goals;
+mod home;
 mod import;
 mod main_window;
-mod overview;
+mod month;
 mod profiles;
 mod rates;
 mod reports;
 mod rows;
+mod search;
 mod settings;
 mod transactions;
 mod update;
@@ -55,6 +58,7 @@ use folio_workflow::jobs::{FullCheckRun, JobRunner, Priority};
 use slint::{ComponentHandle, SharedString, Weak};
 
 use crate::files;
+use crate::fonts;
 use crate::format;
 use crate::prefs::{self, Prefs};
 use chart::model;
@@ -98,14 +102,16 @@ struct State {
     budgets: budgets::Kept,
     contracts: contracts::Kept,
     calendar: calendar::Kept,
+    month: month::Kept,
     reports: reports::Kept,
     goals: goals::Kept,
     /// Said once the next session is up.
     announce: Option<ToastKind>,
     settings: settings::Kept,
+    search: search::Kept,
     import: import::Kept,
     /// What the overview shows.
-    overview: overview::Kept,
+    home: home::Kept,
     update: update::Kept,
 }
 
@@ -530,9 +536,12 @@ fn enter(shared: &Shared, app: &App, from: Screen, load: impl FnOnce(&mut wf::Wo
                     Ok((Ok(notices), _, check)) => {
                         main_window::opened(shared, app, &notices, check);
                         // The window changes once the overview it starts on is filled.
-                        overview::read(shared, app, |shared, app| {
+                        home::read(shared, app, |shared, app| {
                             app.global::<Gate>().set_step(4);
                             main_window::show(app);
+                            // The lock must be gone first: the page that comes up takes it again.
+                            let page = lock(shared).prefs.start_page;
+                            main_window::start_on(app, page);
                             rates::update(shared, app, false);
                             let announce = lock(shared).announce.take();
                             if let Some(kind) = announce {
@@ -578,11 +587,12 @@ fn forget_shown(state: &mut State) {
     state.budgets = Default::default();
     state.contracts = Default::default();
     state.calendar = Default::default();
+    state.month = Default::default();
     state.reports = Default::default();
     state.goals = Default::default();
     state.settings = Default::default();
+    state.search = Default::default();
     state.import = Default::default();
-    state.overview.forget();
 }
 
 /// Takes the open workspace back to a version, or to a backup (`copy`): nothing of the old state stays, and the workspace
@@ -647,6 +657,7 @@ impl Shell {
             format::count(usize::try_from(n).unwrap_or(0), german).into()
         });
         app.invoke_set_scheme(prefs.theme);
+        app.invoke_set_font(fonts::usable(&prefs.font).into(), prefs.text_scale());
         if prefs.language != 0 {
             select_language(prefs.language);
         }
@@ -735,6 +746,7 @@ fn wire(shared: &Shared, app: &App) {
         app.global::<Gate>().set_language(choice);
         // The list model is held in memory; the pages read again, this one now and the others when shown.
         transactions::retranslate(&app);
+        settings::publish_preview(&app);
         main_window::changed(shared, &app);
         let mut state = lock(shared);
         state.prefs.language = choice;

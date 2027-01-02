@@ -33,7 +33,7 @@ pub fn edit_transfer<U: UnitOfWork>(uow: &mut U, id: Uuid, draft: TransferDraft)
 }
 
 pub fn settle_due<U: UnitOfWork>(uow: &mut U, id: Uuid, due: Date, draft: Option<EntryDraft>) -> Result<Option<Uuid>> {
-    uow.transaction(|tx| Ok(settle(tx, id, due, draft)?.0))
+    uow.transaction(|tx| Ok(settle(tx, id, due, draft.map(crate::entry::TransactionDraft::Entry))?.0))
 }
 
 /// Records `draft` with one file on it.

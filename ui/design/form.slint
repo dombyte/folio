@@ -69,11 +69,10 @@ export component Segmented inherits Rectangle {
     }
 }
 
-/// The large amount of a form. `sign`: 0 none, 1 money coming in, 2 going out.
+/// The amount of a form, its currency at the end.
 export component AmountField inherits Rectangle {
     in property <string> label;
     in property <string> currency;
-    in property <int> sign;
     in-out property <string> text <=> input.text;
     callback edited();
     callback accepted();
@@ -93,8 +92,8 @@ export component AmountField inherits Rectangle {
             input.focus();
         }
     }
-    height: Theme.mark;
-    border-radius: Theme.radius-row;
+    height: Theme.control;
+    border-radius: Theme.radius;
     background: Theme.card;
     border-width: input.has-focus ? Theme.focus : Theme.stroke;
     border-color: input.has-focus ? Theme.accent : Theme.line;
@@ -110,14 +109,6 @@ export component AmountField inherits Rectangle {
         padding-left: Theme.space-m;
         padding-right: Theme.space-m;
         spacing: Theme.space-s;
-        if root.sign != 0: Body {
-            text: root.sign == 1 ? "+" : "−";
-            color: root.sign == 1 ? Theme.pos : Theme.neg;
-            font-size: Theme.text-total;
-            font-weight: Theme.bold;
-            vertical-alignment: center;
-            accessible-role: none;
-        }
         Rectangle {
             horizontal-stretch: 1;
             if input.text == "": Body {
@@ -125,18 +116,15 @@ export component AmountField inherits Rectangle {
                 height: 100%;
                 text: "0";
                 color: Theme.faint;
-                font-size: Theme.text-total;
-                horizontal-alignment: right;
+                horizontal-alignment: left;
                 vertical-alignment: center;
                 accessible-role: none;
             }
             input := BaseInput {
                 width: 100%;
                 height: 100%;
-                font-size: Theme.text-total;
-                font-weight: Theme.bold;
+                font-size: Theme.text-body;
                 single-line: true;
-                horizontal-alignment: right;
                 vertical-alignment: center;
                 input-type: InputType.text;
                 accessible-role: none;
@@ -144,7 +132,7 @@ export component AmountField inherits Rectangle {
                 accepted => { root.accepted(); }
             }
         }
-        Body { text: root.currency; color: Theme.mut; font-weight: Theme.semibold; vertical-alignment: center; accessible-role: none; }
+        Body { text: root.currency; color: Theme.mut; vertical-alignment: center; accessible-role: none; }
     }
 }
 
@@ -210,7 +198,7 @@ export component Labelled inherits VerticalLayout {
     horizontal-stretch: 1;
     // Equal columns, whatever is chosen.
     preferred-width: 0;
-    Caption { text: root.label; font-weight: Theme.semibold; accessible-role: none; }
+    Body { text: root.label; font-weight: Theme.medium; accessible-role: none; }
     @children
 }
 
@@ -221,14 +209,9 @@ export component Checkbox inherits Rectangle {
     in-out property <bool> checked;
     // Only the box, `text` is its name; it asks through `toggled` and its owner sets `checked`.
     in property <bool> bare;
-    // With the text, but asking the same way.
-    in property <bool> asks;
-    // Stays as it is.
-    in property <bool> fixed;
     callback toggled();
     function flip() {
-        if root.fixed { return; }
-        if root.bare || root.asks { root.toggled(); } else { root.checked = !root.checked; }
+        if root.bare { root.toggled(); } else { root.checked = !root.checked; }
     }
     height: layout.preferred-height;
     forward-focus: focus;
@@ -237,7 +220,6 @@ export component Checkbox inherits Rectangle {
     accessible-description: root.hint;
     accessible-checkable: true;
     accessible-checked: root.checked;
-    accessible-enabled: !root.fixed;
     accessible-action-default => { root.flip(); }
     layout := VerticalLayout {
         spacing: Theme.space-xs;
@@ -255,7 +237,7 @@ export component Checkbox inherits Rectangle {
                     if root.checked: Icon { source: Icons.check; colorize: Theme.on-accent; width: parent.width - Theme.space-xs; height: self.width; }
                 }
             }
-            if !root.bare: Body { text: root.text; color: root.fixed ? Theme.mut : Theme.fg; horizontal-stretch: 1; vertical-alignment: center; accessible-role: none; }
+            if !root.bare: Body { text: root.text; color: Theme.fg; horizontal-stretch: 1; vertical-alignment: center; accessible-role: none; }
         }
         if root.hint != "": HorizontalLayout {
             // Under the text, not the box.

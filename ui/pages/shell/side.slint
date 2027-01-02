@@ -1,0 +1,52 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+import { Theme, Body, Title, Button, SidePanel, PanelBody, PanelActions } from "../../design/index.slint";
+import { Main, Page } from "state.slint";
+import { Importer } from "../import/state.slint";
+
+// The column of a view that picks nothing: what the view is for, so that it is never empty.
+export component ViewSide inherits SidePanel {
+    property <bool> rules: Main.page == Page.imports && Importer.tab == 0 && Importer.picked-rules.length > 0;
+    if root.rules: PanelBody {
+        VerticalLayout {
+            spacing: Theme.space-s;
+            Title { text: @tr("Rules in “{}”", Importer.profile-name); font-size: Theme.text-brand; min-width: 0; wrap: word-wrap; }
+            Body { text: @tr("The first matching rule sets a row’s category. Change rules in the settings."); color: Theme.mut; min-width: 0; wrap: word-wrap; }
+            for rule in Importer.picked-rules: HorizontalLayout {
+                spacing: Theme.space-s;
+                Body {
+                    text: rule.operator == 1 ? @tr("starts with “{}”", rule.pattern) : rule.operator == 2 ? @tr("is “{}”", rule.pattern) : @tr("contains “{}”", rule.pattern);
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                    min-width: 0;
+                }
+                Body { text: rule.transfer ? @tr("type" => "Transfer") : rule.category; font-weight: Theme.semibold; }
+            }
+        }
+    }
+    if root.rules: PanelActions {
+        Button { text: @tr("Edit in Settings"); kind: secondary; clicked => { Main.came-from = Page.imports; Importer.pick-tab(1); Importer.edit-profile(Importer.profile); } }
+    }
+    if !root.rules: PanelBody {
+        VerticalLayout {
+            spacing: Theme.space-s;
+            Title {
+                text: Main.page == Page.imports ? @tr("Imports") : Main.page == Page.categories ? @tr("Categories") : @tr("Settings");
+                font-size: Theme.text-brand;
+                min-width: 0;
+                wrap: word-wrap;
+            }
+            Body {
+                text: Main.page == Page.imports ? @tr("Import the CSV file your bank offers. You check every row before it is saved, and an import can be undone.")
+                    : Main.page == Page.categories ? @tr("Categories sort what you spend. Budgets and reports are built from them.")
+                    : @tr("Changes apply right away. Appearance and language stay on this computer.");
+                color: Theme.mut;
+                min-width: 0;
+            }
+        }
+    }
+    if Main.page == Page.categories: PanelActions {
+        Button { text: @tr("Open budgets"); kind: secondary; clicked => { Main.go(Page.budgets); } }
+    }
+}

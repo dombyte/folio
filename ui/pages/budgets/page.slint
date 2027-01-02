@@ -1,4 +1,4 @@
-import { Theme, Icons, Body, Caption, Button, ButtonKind, Spinner, Totals, RowList, BudgetRow, EmptyState, FormDialog, AmountField, MonthStepper, Dates, LoadFailed, CategoryIcons } from "../../design/index.slint";
+import { Theme, Icons, Caption, Button, Spinner, RowList, EmptyState, FormDialog, AmountField, MonthStepper, Dates, LoadFailed, TableCard, TableHead, TableRow, Column, Tally } from "../../design/index.slint";
 import { Main, Page } from "../shell/state.slint";
 import { Categories } from "../categories/state.slint";
 import { Budgets, BudgetsState, BudgetItem, BudgetGroup } from "state.slint";
@@ -9,62 +9,81 @@ export component BudgetMonth inherits MonthStepper {
     step(by) => { Budgets.step(by); }
 }
 
-component Row inherits BudgetRow {
+component Row inherits TableRow {
     in property <BudgetItem> item;
-    in property <string> subs;
+    // Under its parent's row.
+    in property <bool> under;
+    in property <bool> picks;
+    property <string> shown: root.under && item.sub != "" ? item.sub : item.name;
+    property <string> over: item.overs > 0 ? @tr("{} over", item.overs) : "";
     property <string> note: item.note == 1 ? @tr("{} not assigned", item.note-amount)
         : item.note == 2 ? @tr("raised from {}", item.note-amount)
         : item.note == 3 ? @tr("sum of their budgets") : "";
-    // The note says more than the count of the rows below, and there is room for one of them.
-    meta: root.note == "" ? root.subs : root.note;
-    title: item.name;
-    sub: item.sub;
-    icon: item.icon > 0 ? CategoryIcons.all[item.icon - 1] : Icons.tag;
-    coloured: item.coloured;
-    tint: item.colour;
-    warning: item.overs > 0 ? @tr("{} over", item.overs) : "";
-    budgeted: item.budgeted;
-    value: !item.budgeted ? @tr("Set budget") : item.state == 2 ? @tr("{} over", item.rest) : @tr("{} left", item.rest);
-    state: item.state;
-    fraction: item.fraction;
-    detail: item.budgeted ? @tr("{0} of {1}", item.spent, item.limit) : @tr("{} spent", item.spent);
-    percent: item.budgeted ? @tr("{} %", item.percent) : "";
-    folding: Budgets.folding;
-    clicked(x, y) => { Budgets.edit(item.id, x, y); }
+    property <string> left: !item.budgeted ? "" : item.state == 2 ? @tr("{} over", item.rest) : item.rest;
+    name: item.name;
+    description: !item.budgeted ? @tr("{} spent", item.spent) + ", " + @tr("No budget yet")
+        : @tr("{0} of {1}", item.spent, item.limit) + ", " + (item.state == 2 ? @tr("{} over", item.rest) : @tr("{} left", item.rest))
+            + (root.note == "" ? "" : ", " + root.note) + (root.over == "" ? "" : ", " + root.over);
+    current: root.picks && Budgets.picked == item.id;
+    cells: [
+        { text: root.shown, strong: !root.under, indent: root.under, dot: !root.under, coloured: item.coloured, tint: item.colour, note: root.over },
+        { bars: item.history },
+        { text: item.spent },
+        { text: item.budgeted ? @tr("{} %", item.percent) : @tr("No budget yet"), meter: item.budgeted, fraction: item.fraction, tone: item.state == 2 ? 3 : 1 },
+        { text: item.budgeted ? item.limit : "" },
+        { text: root.left, tone: item.state == 2 ? 3 : 0, strong: item.state == 2 },
+    ];
+    clicked => {
+        if root.picks { Budgets.picked = item.id; } else { Budgets.edit(item.id); }
+    }
 }
 
 component Group inherits VerticalLayout {
-    in property <length> bar-column;
     in property <BudgetGroup> group;
-    in property <int> index;
-    in property <bool> narrow;
-    if root.index > 0: Rectangle { height: Theme.stroke; background: Theme.line; }
+    in property <[Column]> columns;
+    in property <bool> picks;
+    // No line under the table's last row.
+    in property <bool> end;
     Row {
+        columns: root.columns;
         item: root.group.head;
-        narrow: root.narrow;
-        bar-column: root.bar-column;
-        subs: root.group.subs.length == 0 ? "" : @tr("{n} sub-category" | "{n} sub-categories" % root.group.subs.length);
-        foldable: root.group.subs.length > 0;
-        open: root.group.open;
+        picks: root.picks;
+        last: root.end && !(root.group.open && root.group.subs.length > 0);
+        fold: root.group.subs.length == 0 ? 0 : root.group.open ? 1 : 2;
         fold-label: root.group.open ? @tr("Collapse {}", root.group.head.name) : @tr("Expand {}", root.group.head.name);
-        fold => { Budgets.toggle(root.group.head.id); }
+        folded => { Budgets.toggle(root.group.head.id); }
     }
     if root.group.open && root.group.subs.length > 0: VerticalLayout {
-        for sub in root.group.subs: Row { item: sub; narrow: root.narrow; bar-column: root.bar-column; }
+        for sub[index] in root.group.subs: Row {
+            columns: root.columns;
+            item: sub;
+            under: true;
+            picks: root.picks;
+            last: root.end && index == root.group.subs.length - 1;
+        }
     }
 }
 
 export component BudgetsPage inherits VerticalLayout {
-    // Too little room for a row's name, bar and amounts side by side.
-    in property <bool> stacked;
     // The width the shell gives the page; taken from there, as the page's own depends on its rows.
     in property <length> across;
     in property <bool> narrow;
+    in property <bool> picks;
     property <bool> empty: Budgets.rows.length == 0 && Budgets.unbudgeted.length == 0;
+    // A narrow page leaves out the months first, then the budget, then the bar.
+    property <[Column]> columns: [
+        { name: @tr("Category"), grow: 2 },
+        { name: @tr("6 months"), width: Theme.col-spark, hidden: root.across < Theme.break-cards },
+        { name: @tr("Spent"), width: Theme.col-money, end: true },
+        { name: @tr("Used"), grow: 2, hidden: root.across < Theme.break-setting-row },
+        { name: @tr("Budget"), width: Theme.col-money, end: true, hidden: root.across < Theme.break-list },
+        { name: @tr("Left"), width: Theme.col-left, end: true },
+    ];
     spacing: Theme.space-m;
     if Budgets.state == BudgetsState.loading: HorizontalLayout { alignment: center; Spinner { } }
     if Budgets.state == BudgetsState.failed: LoadFailed { error: Budgets.error; retry => { Budgets.shown(); } }
     if root.narrow && Budgets.state == BudgetsState.ready && !root.empty: HorizontalLayout { alignment: start; BudgetMonth { } }
+    if Budgets.state == BudgetsState.ready && Budgets.left-out != "": Caption { text: @tr("{} is left out: there is no exchange rate.", Budgets.left-out); color: Theme.warn; wrap: word-wrap; }
     if Budgets.state == BudgetsState.ready && root.empty: RowList {
         EmptyState {
             icon: Icons.budgets;
@@ -73,34 +92,35 @@ export component BudgetsPage inherits VerticalLayout {
             Button { icon: Icons.plus; text: @tr("New category"); clicked => { Main.go(Page.categories); Categories.add(); } }
         }
     }
-    if Budgets.state == BudgetsState.ready && !root.empty: VerticalLayout {
-        spacing: Theme.space-m;
-        Body { text: @tr("Monthly limits per category. Click a category to set or change its budget."); color: Theme.mut; wrap: word-wrap; min-width: 0; }
-        if Budgets.rows.length > 0: Totals {
-            narrow: root.narrow;
-            items: [
-                { label: @tr("Budgeted"), value: Budgets.total, tone: 0 },
-                { label: @tr("Spent"), value: Budgets.spent, tone: 0 },
-                { label: Budgets.over ? @tr("Over") : @tr("Left"), value: Budgets.rest, tone: Budgets.over ? 2 : 1 },
-            ];
+    // With the panel open they stand there.
+    if Budgets.state == BudgetsState.ready && Budgets.rows.length > 0 && (!root.picks || Budgets.picked != ""): HorizontalLayout {
+        alignment: start;
+        spacing: Theme.columns-gap / 2;
+        Tally { label: Budgets.over ? @tr("Over your budgets") : @tr("Left of your budgets"); value: Budgets.rest; bad: Budgets.over; }
+        Tally { label: @tr("Budgeted"); value: Budgets.total; }
+        Tally { label: @tr("Spent"); value: Budgets.spent; }
+    }
+    if Budgets.state == BudgetsState.ready && !root.empty: TableCard {
+        TableHead { columns: root.columns; }
+        for group[index] in Budgets.rows: Group {
+            group: group;
+            columns: root.columns;
+            picks: root.picks;
+            end: index == Budgets.rows.length - 1 && Budgets.unbudgeted.length == 0;
         }
-        if Budgets.rows.length > 0: RowList {
-            for group[index] in Budgets.rows: Group { group: group; index: index; narrow: root.stacked; bar-column: root.across * Theme.bar-share; }
-        }
-        if Budgets.unbudgeted.length > 0: Caption { text: @tr("No budget").to-uppercase(); font-weight: Theme.semibold; }
-        if Budgets.unbudgeted.length > 0: RowList {
-            for group[index] in Budgets.unbudgeted: Group { group: group; index: index; narrow: root.stacked; bar-column: root.across * Theme.bar-share; }
+        for group[index] in Budgets.unbudgeted: Group {
+            group: group;
+            columns: root.columns;
+            picks: root.picks;
+            end: index == Budgets.unbudgeted.length - 1;
         }
     }
 }
 
 export component BudgetForm inherits FormDialog {
+    panel: true;
     title: Budgets.target;
     hint: @tr("Monthly budget, applies from {} on", Dates.month-year(Budgets.month, Budgets.year));
-    across: Theme.popover;
-    anchored: true;
-    anchor-x: Budgets.anchor-x;
-    anchor-y: Budgets.anchor-y;
     save-enabled: Budgets.valid;
     extra-text: Budgets.existing ? @tr("Remove budget") : "";
     dismissed => { Budgets.cancel(); }

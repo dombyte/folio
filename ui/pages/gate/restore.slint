@@ -1,98 +1,125 @@
-import { Theme, Icons, Caption, Button, ButtonKind, ActionRow, Callout, Field, GateCard, GateHead, Spinner, Stat } from "../../design/index.slint";
-import { Gate, Screen, Check, Source } from "state.slint";
+import { Theme, Icons, Body, Caption, Button, Callout, Field, Spinner, GateColumn, GateHeading, GateChoice, GateNote, GateLocation, GateStat, GateFile } from "../../design/index.slint";
+import { Gate, Check, Source } from "state.slint";
 import { Back, Problem } from "shared.slint";
 
-component ImportForm inherits VerticalLayout {
-    property <bool> ready: Gate.target(Gate.folder, name.text) != "" && !Gate.busy;
-    function submit() {
-        if root.ready {
-            Gate.restore(name.text);
-        }
-    }
-
-    spacing: Theme.space-m;
-    if Gate.restore-kind == Source.zip: HorizontalLayout {
-        spacing: Theme.space-xs;
-        Stat { value: Gate.number(Gate.restore-accounts, Gate.language); label: @tr("Accounts"); }
-        Stat { value: Gate.number(Gate.restore-entries, Gate.language); label: @tr("Transactions"); }
-        Stat { value: Gate.number(Gate.restore-categories, Gate.language); label: @tr("Categories"); }
-        Stat { value: Gate.number(Gate.restore-attachments, Gate.language); label: @tr("Attachments"); }
-    }
-    if Gate.restore-kind == Source.zip && Gate.restore-missing > 0: Callout {
-        tone: warn;
-        title: @tr("{n} attachment is missing." | "{n} attachments are missing." % Gate.restore-missing);
-        text: @tr("They are listed in the export’s manifest. Everything else is imported.");
-    }
-    if Gate.restore-kind == Source.backup: Callout {
-        title: @tr("Backup of {}", Gate.restore-date);
-    }
-    ActionRow {
-        icon: Icons.folder;
-        title: @tr("Folder");
-        text: Gate.folder;
-        enabled: !Gate.busy;
-        clicked => { Gate.choose-folder(); }
-    }
-    name := Field { label: @tr("Workspace name"); text: Gate.restore-name; accepted => { root.submit(); } }
-    if Gate.target(Gate.folder, name.text) != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); }
-    if Gate.busy: HorizontalLayout {
-        alignment: center;
-        spacing: Theme.space-s;
-        Spinner { }
-        Caption { text: @tr("Importing …"); vertical-alignment: center; }
-    }
-    Button { text: @tr("Import"); enabled: root.ready; clicked => { root.submit(); } }
+component ExportChoice inherits GateChoice {
+    icon: Icons.doc;
+    title: @tr("Choose an export");
+    text: @tr("A ZIP file you exported from Folio.");
+    enabled: !Gate.busy;
+    clicked => { Gate.pick-restore(); }
 }
 
+component BackupChoice inherits GateChoice {
+    icon: Icons.folder;
+    title: @tr("Choose a backup folder");
+    text: @tr("The folder of one workspace at your backup location");
+    enabled: !Gate.busy;
+    clicked => { Gate.pick-backup(); }
+}
+
+component AccountStat inherits GateStat {
+    label: @tr("Accounts");
+    value: Gate.number(Gate.restore-accounts, Gate.language);
+}
+
+component TransactionStat inherits GateStat {
+    label: @tr("Transactions");
+    value: Gate.number(Gate.restore-entries, Gate.language);
+}
+
+component CategoryStat inherits GateStat {
+    label: @tr("Categories");
+    value: Gate.number(Gate.restore-categories, Gate.language);
+}
+
+component AttachmentStat inherits GateStat {
+    label: @tr("Attachments");
+    value: Gate.number(Gate.restore-attachments, Gate.language);
+}
 
 /// A new workspace from a ZIP export or a backup folder.
-export component RestorePage inherits GateCard {
+export component RestorePage inherits GateColumn {
+    column-width: Theme.gate-form;
+    property <bool> narrow: self.width < Theme.gate-form;
     property <bool> ok: Gate.restore-check == Check.ok;
+    // Follows the name the source suggests.
+    property <string> name: Gate.restore-name;
+    property <bool> ready: root.ok && Gate.target(Gate.folder, root.name) != "" && !Gate.busy;
+    function submit() {
+        if root.ready {
+            Gate.restore(root.name);
+        }
+    }
 
-    Back { text: @tr("Back"); clicked => { Gate.go(Screen.start); } }
-    GateHead {
-        icon: Icons.download;
-        title: @tr("Import a workspace");
-        text: @tr("A new workspace is created from it. The source is not changed.");
+    Back { }
+    GateHeading { text: @tr("Restore a workspace"); wrap: word-wrap; }
+    if Gate.restore-check == Check.idle: Body { text: @tr("A new workspace is created from it. The source is not changed."); color: Theme.mut; min-width: 0; }
+    if Gate.restore-check == Check.idle && !root.narrow: HorizontalLayout {
+        spacing: Theme.space-m;
+        ExportChoice { }
+        BackupChoice { }
     }
-    if Gate.restore-check == Check.idle: ActionRow {
-        icon: Icons.download;
-        title: @tr("Choose a file");
-        text: @tr("ZIP export");
-        enabled: !Gate.busy;
-        clicked => { Gate.pick-restore(); }
+    if Gate.restore-check == Check.idle && root.narrow: VerticalLayout {
+        spacing: Theme.space-m;
+        ExportChoice { }
+        BackupChoice { }
     }
-    if Gate.restore-check == Check.idle: ActionRow {
-        icon: Icons.folder;
-        title: @tr("Choose a backup folder");
-        text: @tr("The folder of one workspace at your backup location");
-        enabled: !Gate.busy;
-        clicked => { Gate.pick-backup(); }
-    }
-    if Gate.restore-check != Check.idle: ActionRow {
-        enabled: false;
-        wrap-text: true;
-        icon: Icons.doc;
-        title: Gate.restore-file;
-        text: Gate.restore-check == Check.checking ? @tr("Checking …")
+    if Gate.restore-check == Check.idle: Caption { text: @tr("Bank statements are imported inside a workspace, under Transactions."); min-width: 0; }
+    if Gate.restore-check != Check.idle: GateFile {
+        icon: root.ok ? Icons.check : Icons.doc;
+        checked: root.ok;
+        name: Gate.restore-file;
+        state: Gate.restore-check == Check.checking ? @tr("Checking …")
             : !root.ok ? ""
-            : @tr("File verified. Items that can’t be imported are listed afterwards.");
-        VerticalLayout {
-            alignment: center;
-            if Gate.restore-check == Check.checking: Spinner { }
-            if root.ok: Caption { text: @tr("Valid"); color: Theme.pos; font-weight: Theme.semibold; }
+            : @tr("File verified. Items that can’t be restored are listed afterwards.");
+        remove-label: @tr("Remove file");
+        enabled: !Gate.busy;
+        remove => { Gate.clear-restore(); }
+        if Gate.restore-check == Check.checking: HorizontalLayout { alignment: start; Spinner { } }
+        if root.ok && Gate.restore-kind == Source.zip && !root.narrow: HorizontalLayout {
+            spacing: Theme.space-m;
+            AccountStat { }
+            TransactionStat { }
+            CategoryStat { }
+            AttachmentStat { }
         }
-        VerticalLayout {
-            alignment: center;
-            Button {
-                icon: Icons.x;
-                label: @tr("Remove file");
-                kind: ghost;
-                enabled: !Gate.busy;
-                clicked => { Gate.clear-restore(); }
-            }
+        if root.ok && Gate.restore-kind == Source.zip && root.narrow: HorizontalLayout {
+            spacing: Theme.space-m;
+            AccountStat { }
+            TransactionStat { }
+        }
+        if root.ok && Gate.restore-kind == Source.zip && root.narrow: HorizontalLayout {
+            spacing: Theme.space-m;
+            CategoryStat { }
+            AttachmentStat { }
         }
     }
+    if root.ok && Gate.restore-kind == Source.zip && Gate.restore-missing > 0: GateNote {
+        icon: Icons.alert;
+        warn: true;
+        text: @tr("{n} attachment is missing from the export. Everything else is restored." | "{n} attachments are missing from the export. Everything else is restored." % Gate.restore-missing);
+    }
+    if root.ok && Gate.restore-kind == Source.backup: Callout {
+        title: @tr("Backup of {}", Gate.restore-date);
+    }
+    // `init`: another source brings a new field, and its own name with it.
+    if root.ok: Field { label: @tr("Name"); text: Gate.restore-name; init => { root.name = self.text; } edited(text) => { root.name = text; } accepted => { root.submit(); } }
+    if root.ok: GateLocation {
+        label: @tr("Location");
+        path: Gate.folder;
+        change-text: @tr("action" => "Change");
+        change-label: @tr("Change location");
+        enabled: !Gate.busy;
+        change => { Gate.choose-folder(); }
+    }
+    if root.ok && Gate.target(Gate.folder, root.name) != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, root.name)); min-width: 0; }
     Problem { }
-    if root.ok: ImportForm { }
+    if root.ok: HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-s;
+        Button { text: @tr("Restore workspace"); enabled: root.ready; clicked => { root.submit(); } }
+        if Gate.busy: VerticalLayout { alignment: center; Spinner { } }
+        if Gate.busy: Caption { text: @tr("Restoring …"); vertical-alignment: center; }
+    }
 }

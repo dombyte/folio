@@ -45,7 +45,9 @@ export component Dialog inherits Rectangle {
     // Where it lies among the layers, see `Layers`.
     in property <int> layer: 1;
     callback dismissed();
-    background: Theme.scrim;
+    // Dropped from the search box instead of centred over a dimmed window.
+    in property <bool> drop;
+    background: root.drop ? transparent : Theme.scrim;
     // Takes the keyboard from the page; a field with `autofocus` takes it from here.
     first := Edge {
         layer: root.layer;
@@ -57,10 +59,13 @@ export component Dialog inherits Rectangle {
         scroll-event => { accept }
     }
     Shadowed {
-        width: min(Theme.dialog, root.width - 2 * Theme.space-m);
-        height: min(content.preferred-height, root.height - 2 * Theme.space-m);
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
+        property <length> top: Layers.find-foot + Theme.space-xs;
+        width: min(root.drop ? Theme.search : Theme.dialog, root.width - 2 * Theme.space-m);
+        height: min(content.preferred-height, root.height - (root.drop ? self.top : Theme.space-m) - Theme.space-m);
+        // Without a search box it drops at the right end.
+        property <length> end: Layers.find-end > 0px ? min(Layers.find-end, root.width - Theme.space-m) : root.width - Theme.space-m;
+        x: root.drop ? max(Theme.space-m, self.end - self.width) : (root.width - self.width) / 2;
+        y: root.drop ? self.top : (root.height - self.height) / 2;
         background: Theme.pop;
         border-width: Theme.stroke;
         border-color: Theme.line;
@@ -73,8 +78,8 @@ export component Dialog inherits Rectangle {
             content-height: content.preferred-height;
             content := VerticalLayout {
                 width: parent.width;
-                padding: Theme.space-l;
-                spacing: Theme.space-m;
+                padding: root.drop ? Theme.space-s : Theme.space-l;
+                spacing: root.drop ? Theme.space-xs : Theme.space-m;
                 @children
             }
         }
@@ -93,14 +98,19 @@ export component ConfirmDialog inherits Dialog {
     in property <string> cancel-text: @tr("Cancel");
     in property <bool> danger;
     in property <bool> confirm-enabled: true;
+    // A gentler way to the same end, offered beside the answer.
+    in property <string> other-text;
     callback confirmed();
+    callback other();
     Title { font-size: Theme.text-brand; text: root.title; wrap: word-wrap; min-width: 0; }
     Body { text: root.text; wrap: word-wrap; min-width: 0; }
     @children
     HorizontalLayout {
         alignment: end;
         spacing: Theme.space-s;
-        Button { text: root.cancel-text; kind: secondary; clicked => { root.dismissed(); } }
+        // Before something that cannot be undone, staying is the marked answer.
+        Button { text: root.cancel-text; kind: root.danger ? ButtonKind.primary : ButtonKind.secondary; clicked => { root.dismissed(); } }
+        if root.other-text != "": Button { text: root.other-text; kind: secondary; clicked => { root.other(); } }
         Button {
             text: root.confirm-text;
             kind: root.danger ? ButtonKind.danger : ButtonKind.primary;
@@ -110,16 +120,15 @@ export component ConfirmDialog inherits Dialog {
     }
 }
 
-/// A card with a title, a close button and a footer, for input.
+/// A card with a title, a close button and a footer, for input. As a `panel` it is the column at the right
+/// edge beside the page, and a sheet over it where there is no room for both.
 export component FormDialog inherits Rectangle {
     in property <int> layer: 1;
     in property <string> title;
     in property <string> hint;
-    in property <length> across: Theme.dialog;
-    // A popover: no shade, and its right upper corner at this point of the window, where there is room.
-    in property <bool> anchored;
-    in property <length> anchor-x;
-    in property <length> anchor-y;
+    in property <bool> panel;
+    // Asks before what was typed is dropped. Off for a form that does that itself.
+    in property <bool> guard: true;
     in property <string> save-text: @tr("Save");
     in property <bool> save-enabled: true;
     in property <bool> danger;
@@ -133,41 +142,95 @@ export component FormDialog inherits Rectangle {
     public function submit() {
         if root.save-enabled { root.save(); }
     }
+    // Where the click beside the panel went, until the form is gone or stays.
+    property <bool> again;
+    property <length> at-x;
+    property <length> at-y;
+    // Answered with "keep editing", by button or Escape: the click is forgotten.
+    property <bool> asking: Layers.leaving;
+    changed asking => {
+        if !self.asking { root.again = false; }
+    }
+    function close() {
+        root.dismissed();
+        if root.again {
+            root.again = false;
+            Layers.replay(root.at-x, root.at-y);
+        }
+    }
+    function leave() {
+        if root.guard && Layers.typed {
+            Layers.leaving = true;
+        } else {
+            root.close();
+        }
+    }
+    init => {
+        Layers.typed = false;
+        Layers.leaving = false;
+    }
     // Too little room for the footer in one row.
-    out property <bool> slim: root.width < root.across + 2 * Theme.space-m;
-    property <bool> floating: root.anchored && !root.slim;
-    background: root.floating ? transparent : Theme.scrim;
+    out property <bool> slim: root.panel || root.width < Theme.dialog + 2 * Theme.space-m;
+    property <bool> docked: root.panel && root.width >= Theme.break-detail;
+    property <bool> stacked: root.panel && root.height >= Theme.tall;
+    background: root.docked ? transparent : Theme.scrim;
     first := Edge {
         layer: root.layer;
         wrap => { last.focus(); }
     }
     TouchArea {
-        // Only a popover closes this way: a stray click must not discard what a form holds.
-        clicked => { if root.anchored { root.dismissed(); } }
+        // The panel closes this way, asking first; a card does not: a stray click must not discard it.
+        // Beside the page a click also does what it would without the form: picks another row, opens a tab.
+        clicked => {
+            if root.panel {
+                root.again = root.docked;
+                root.at-x = self.absolute-position.x + self.mouse-x;
+                root.at-y = self.absolute-position.y + self.mouse-y;
+                root.leave();
+            }
+        }
         scroll-event => { accept }
     }
-    Shadowed {
-        property <length> room: root.height - 2 * Theme.space-m;
-        property <length> frame: head.preferred-height + foot.preferred-height;
-        width: min(root.across, root.width - 2 * Theme.space-m);
-        height: min(self.frame + content.preferred-height, self.room);
-        x: root.floating ? clamp(root.anchor-x - self.width, Theme.space-m, root.width - self.width - Theme.space-m) : (root.width - self.width) / 2;
-        y: root.floating ? clamp(root.anchor-y, Theme.space-m, root.height - self.height - Theme.space-m) : (root.height - self.height) / 2;
-        background: Theme.pop;
-        border-width: Theme.stroke;
-        border-color: Theme.line;
-        border-radius: Theme.radius-dialog;
-        clip: true;
+    // Only watches what is typed on its way to the fields.
+    FocusScope {
+        focus-on-click: false;
+        focus-on-tab-navigation: false;
+        capture-key-pressed(event) => {
+            // With Ctrl only pasting and cutting change a field.
+            if (!event.modifiers.control || event.text == "v" || event.text == "x")
+                && event.text != Key.Tab && event.text != Key.Backtab && event.text != Key.Escape && event.text != Key.Return
+                && event.text != Key.Shift && event.text != Key.ShiftR && event.text != Key.Control && event.text != Key.ControlR
+                && event.text != Key.Alt && event.text != Key.AltGr && event.text != Key.Meta && event.text != Key.MetaR
+                && event.text != Key.CapsLock
+                && event.text != Key.LeftArrow && event.text != Key.RightArrow && event.text != Key.UpArrow && event.text != Key.DownArrow {
+                Layers.typed = true;
+            }
+            reject
+        }
+        Shadowed {
+            property <length> room: root.panel ? root.height - (root.docked ? Layers.below : 0px) : root.height - 2 * Theme.space-m;
+            property <length> frame: head.preferred-height + foot.preferred-height;
+            width: root.panel ? min(Theme.detail, root.width) : min(Theme.dialog, root.width - 2 * Theme.space-m);
+            height: root.panel ? self.room : min(self.frame + content.preferred-height, self.room);
+            x: root.panel ? root.width - self.width : (root.width - self.width) / 2;
+            y: root.panel ? root.height - self.height : (root.height - self.height) / 2;
+            background: Theme.pop;
+            // Beside the page it is part of the window, not a card over it.
+            drop-shadow-color: root.docked ? transparent : Theme.shadow;
+            border-width: root.panel ? 0px : Theme.stroke;
+            border-color: Theme.line;
+            border-radius: root.panel ? 0px : Theme.radius-dialog;
+            clip: true;
         TouchArea { scroll-event => { accept } }
         head := HorizontalLayout {
             x: 0;
             y: 0;
             width: parent.width;
             height: self.preferred-height;
-            padding-left: Theme.space-l;
+            padding-left: Theme.panel-pad;
             padding-right: Theme.space-m;
             padding-top: Theme.space-m;
-            padding-bottom: Theme.space-s;
+            padding-bottom: Theme.space-m;
             spacing: Theme.space-s;
             VerticalLayout {
                 alignment: center;
@@ -177,9 +240,12 @@ export component FormDialog inherits Rectangle {
             }
             VerticalLayout {
                 alignment: center;
-                Button { width: Theme.control; icon: Icons.x; label: @tr("Close"); kind: ghost; clicked => { root.dismissed(); } }
+                Button { width: Theme.control; icon: Icons.x; label: @tr("Close"); kind: ghost; clicked => { root.again = false; root.leave(); } }
             }
         }
+        if root.panel: Rectangle { x: 0; width: Theme.panel-edge; height: parent.height; background: Theme.accent; }
+        if root.panel: Rectangle { y: head.height; height: Theme.stroke; background: Theme.line; }
+        if root.panel: Rectangle { y: parent.height - foot.height; height: Theme.stroke; background: Theme.line; }
         Flickable {
             mouse-drag-pan-enabled: false;
             x: 0;
@@ -190,9 +256,9 @@ export component FormDialog inherits Rectangle {
             content-height: content.preferred-height;
             content := VerticalLayout {
                 width: parent.width;
-                padding-left: Theme.space-l;
-                padding-right: Theme.space-l;
-                padding-top: Theme.space-xs;
+                padding-left: Theme.panel-pad;
+                padding-right: Theme.panel-pad;
+                padding-top: Theme.space-m;
                 padding-bottom: Theme.space-xs;
                 spacing: Theme.space-m;
                 @children
@@ -203,20 +269,35 @@ export component FormDialog inherits Rectangle {
             y: parent.height - self.height;
             width: parent.width;
             height: self.preferred-height;
-            padding-left: Theme.space-l;
-            padding-right: Theme.space-l;
+            padding-left: Theme.panel-pad;
+            padding-right: Theme.panel-pad;
             padding-top: Theme.space-m;
             padding-bottom: Theme.space-m;
             spacing: Theme.space-s;
-            if root.slim && root.extra-text != "": Button { text: root.extra-text; kind: ghost; enabled: root.extra-enabled; clicked => { root.extra(); } }
-            HorizontalLayout {
+            if Layers.leaving: Body { text: @tr("Discard what you entered?"); wrap: word-wrap; min-width: 0; }
+            if Layers.leaving: HorizontalLayout {
+                alignment: end;
+                spacing: Theme.space-s;
+                Button { text: @tr("Keep editing"); kind: secondary; clicked => { Layers.leaving = false; } }
+                Button { text: @tr("Discard"); kind: ButtonKind.danger; clicked => { root.close(); } }
+            }
+            // With room for it the buttons stack, the one that saves first; else one row, to leave the fields room.
+            if !Layers.leaving && root.stacked: VerticalLayout {
+                spacing: Theme.space-s;
+                Button { text: root.save-text; kind: root.danger ? ButtonKind.danger : ButtonKind.primary; enabled: root.save-enabled; clicked => { root.save(); } }
+                if root.extra-text != "": Button { text: root.extra-text; kind: secondary; enabled: root.extra-enabled; clicked => { root.extra(); } }
+                Button { text: @tr("Cancel"); kind: secondary; clicked => { root.again = false; root.leave(); } }
+            }
+            if !Layers.leaving && !root.stacked && root.slim && root.extra-text != "": Button { text: root.extra-text; kind: ghost; enabled: root.extra-enabled; clicked => { root.extra(); } }
+            if !Layers.leaving && !root.stacked: HorizontalLayout {
                 spacing: Theme.space-s;
                 if !root.slim && root.extra-text != "": Button { text: root.extra-text; kind: ghost; enabled: root.extra-enabled; clicked => { root.extra(); } }
                 Rectangle { horizontal-stretch: 1; }
-                Button { text: @tr("Cancel"); kind: secondary; clicked => { root.dismissed(); } }
+                Button { text: @tr("Cancel"); kind: secondary; clicked => { root.again = false; root.leave(); } }
                 Button { text: root.save-text; kind: root.danger ? ButtonKind.danger : ButtonKind.primary; enabled: root.save-enabled; clicked => { root.save(); } }
             }
         }
+    }
     }
     last := Edge {
         last: true;

@@ -7,15 +7,16 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use folio_ui::{App, FullCheckState, Gate, Main, MenuSearch, Notice, NoticeKind, Screen};
+use folio_ui::{App, FullCheckState, Gate, Layers, Main, MenuSearch, Notice, NoticeKind, Screen};
 use folio_workflow as wf;
 use folio_workflow::jobs::{FullCheckRun, Priority};
-use slint::{ComponentHandle, Model, Timer, TimerMode};
+use slint::platform::{PointerEventButton, WindowEvent};
+use slint::{ComponentHandle, LogicalPosition, Model, Timer, TimerMode};
 
 use super::chart::model;
 use super::{
-    Shared, accounts, back, budgets, calendar, categories, contracts, dates, detail, editor, export, goals, import, lock, overview,
-    profiles, rates, reports, save_prefs, settings, transactions,
+    Shared, accounts, back, budgets, calendar, categories, contracts, cover, dates, detail, editor, export, goals, home, import, lock,
+    month, profiles, rates, reports, search, settings, transactions,
 };
 use crate::format;
 
@@ -204,16 +205,19 @@ pub fn reset(app: &App) {
     main.set_notices(model(Vec::new()));
     main.set_deadlines(0);
     main.set_page(folio_ui::Page::Overview);
-    main.set_drawer(false);
+    main.set_came_from(folio_ui::Page::Overview);
     main.set_full_check(FullCheckState::Idle);
     transactions::reset(app);
-    overview::reset(app);
+    home::reset(app);
     accounts::reset(app);
     rates::reset(app);
     categories::reset(app);
     budgets::reset(app);
     contracts::reset(app);
+    search::reset(app);
+    cover::publish(app, std::iter::empty(), false);
     calendar::reset(app);
+    month::reset(app);
     reports::reset(app);
     goals::reset(app);
     settings::reset(app);
@@ -225,13 +229,14 @@ pub fn reset(app: &App) {
 /// Entries changed: what is on screen is read again.
 pub fn changed(shared: &Shared, app: &App) {
     transactions::reload(shared, app);
-    overview::reload(shared, app);
+    home::reload(shared, app);
     accounts::reload(shared, app);
     rates::reload(shared, app);
     categories::reload(shared, app);
     budgets::reload(shared, app);
     contracts::reload(shared, app);
     calendar::reload(shared, app);
+    month::reload(shared, app);
     reports::reload(shared, app);
     goals::reload(shared, app);
     import::reload(shared, app);
@@ -244,18 +249,37 @@ pub fn show(app: &App) {
     app.global::<Gate>().set_screen(Screen::Open);
 }
 
+/// Goes to the page picked in the settings; Home is already there.
+pub fn start_on(app: &App, page: u8) {
+    use folio_ui::Page;
+    let page = match page {
+        1 => Page::Month,
+        2 => Page::Transactions,
+        3 => Page::Budgets,
+        4 => Page::Accounts,
+        _ => return,
+    };
+    app.global::<Main>().invoke_go(page);
+}
+
 /// Wires the main window's callbacks and returns the timer that reports failed maintenance.
 pub fn wire(shared: &Shared, app: &App) -> Rc<Timer> {
     let main = app.global::<Main>();
     main.set_version(super::update::current().into());
-    main.set_sidebar(lock(shared).prefs.sidebar);
-    let (s, weak) = (Arc::clone(shared), app.as_weak());
-    main.on_pick_sidebar(move |choice| {
-        let Some(app) = weak.upgrade() else { return };
-        app.global::<Main>().set_sidebar(choice);
-        let mut state = lock(&s);
-        state.prefs.sidebar = choice;
-        save_prefs(&state);
+    let weak = app.as_weak();
+    // Later, once the form is gone; not if closing it raised a question, which the click must not answer.
+    app.global::<Layers>().on_replay(move |x, y| {
+        let weak = weak.clone();
+        Timer::single_shot(std::time::Duration::from_millis(20), move || {
+            let Some(app) = weak.upgrade() else { return };
+            if app.global::<Layers>().get_top() != 0 {
+                return;
+            }
+            let position = LogicalPosition::new(x, y);
+            let button = PointerEventButton::Left;
+            app.window().dispatch_event(WindowEvent::PointerPressed { position, button });
+            app.window().dispatch_event(WindowEvent::PointerReleased { position, button });
+        });
     });
     let weak = app.as_weak();
     main.on_dismiss(move |index| {
@@ -267,13 +291,16 @@ pub fn wire(shared: &Shared, app: &App) -> Rc<Timer> {
     });
     app.global::<MenuSearch>().on_matches(|item, query| item.to_lowercase().contains(&query.trim().to_lowercase()));
     transactions::wire(shared, app);
-    overview::wire(shared, app);
+    home::wire(shared, app);
     accounts::wire(shared, app);
     rates::wire(shared, app);
     categories::wire(shared, app);
     budgets::wire(shared, app);
     contracts::wire(shared, app);
+    search::wire(shared, app);
+    cover::wire(shared, app);
     calendar::wire(shared, app);
+    month::wire(shared, app);
     reports::wire(shared, app);
     goals::wire(shared, app);
     settings::wire(shared, app);

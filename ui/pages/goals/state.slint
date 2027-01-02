@@ -3,6 +3,8 @@ import { Month } from "../../design/index.slint";
 
 // What the savings goals page shows. Rust passes values, never texts of its own.
 
+import { MonthBar } from "../../design/index.slint";
+
 export enum GoalsState { loading, ready, failed }
 
 export enum GoalDialog { none, form, delete }
@@ -21,13 +23,24 @@ export struct Goal {
     done: bool,
     rate: string,
     date: string,
+    // The month it is reached in at the pace of late, as a date key; 0 none.
+    reached: int,
+    // An account goal that money can be moved to.
+    fundable: bool,
+    // What went in over the last months, this one last; `needed` is what is still missing.
+    history: [MonthBar],
+    needed: string,
 }
 
 export global Goals {
+    // What the side panel shows, empty for the page's summary.
+    in-out property <string> picked;
     in property <GoalsState> state;
     in property <string> error;
     // Those not reached yet first.
     in property <[Goal]> cards;
+    // How many of them are reached.
+    in property <int> reached;
 
     in-out property <GoalDialog> dialog;
     in property <bool> editing;
@@ -59,6 +72,7 @@ export global Goals {
     callback add();
     callback edit(string);
     callback ask-delete(string);
+    callback add-money(string);
     callback typed();
     callback open-date();
     callback page-date(int);

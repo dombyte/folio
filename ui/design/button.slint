@@ -3,7 +3,9 @@ import { Icon } from "icon.slint";
 import { Body, Caption } from "text.slint";
 import { Theme } from "tokens.slint";
 
-export enum ButtonKind { primary, secondary, ghost, danger }
+// `bare`: a ghost in the text's own colour, for a name inside a box. `remove`: red words alone, for the
+// least of a panel's actions.
+export enum ButtonKind { primary, secondary, ghost, danger, bare, remove }
 
 // The hint under the pointer and where its button ends. Drawn by `HintLayer`: a popup of its own does
 // not show everywhere.
@@ -55,20 +57,20 @@ export component Button inherits Rectangle {
     callback clicked();
 
     property <color> ink: kind == ButtonKind.primary ? Theme.on-accent
-        : kind == ButtonKind.danger ? Theme.neg
+        : kind == ButtonKind.danger || kind == ButtonKind.remove ? Theme.neg
         : kind == ButtonKind.ghost ? Theme.mut : Theme.fg;
     property <bool> hot: touch.has-hover && enabled;
 
     height: Theme.control;
     min-width: root.text == "" ? Theme.control : layout.min-width;
     horizontal-stretch: 0;
-    border-radius: self.height / 2;
+    border-radius: Theme.radius;
     background: kind == ButtonKind.primary ? (hot ? Theme.accent.brighter(8%) : Theme.accent)
         : hot ? Theme.nav-hover
         : kind == ButtonKind.secondary ? Theme.card : transparent;
     border-width: focus.has-focus ? Theme.focus
         : kind == ButtonKind.secondary || kind == ButtonKind.danger ? Theme.stroke : 0;
-    border-color: focus.has-focus ? Theme.fg : Theme.c2;
+    border-color: focus.has-focus ? Theme.fg : kind == ButtonKind.secondary ? Theme.line : Theme.c2;
     opacity: enabled ? 1 : 0.5;
 
     forward-focus: focus;
@@ -94,7 +96,7 @@ export component Button inherits Rectangle {
         if root.text != "": Body {
             text: root.text;
             color: root.ink;
-            font-weight: Theme.semibold;
+            font-weight: Theme.medium;
             vertical-alignment: center;
             wrap: no-wrap;
             overflow: elide;

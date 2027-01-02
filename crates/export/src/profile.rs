@@ -3,7 +3,7 @@
 
 //! App profile: the shareable setup of a workspace as plain JSON, never
 //! encrypted and never with entries, accounts or paths. Each part is optional: categories, bank
-//! profiles with rules, overview cards, app settings. Rules and cards name their categories by
+//! profiles with rules, app settings. Rules name their categories by
 //! path, not by id, so a profile fits any workspace.
 
 use std::io::Read;
@@ -13,10 +13,9 @@ use folio_core::{Color, Columns, EntryKind, RuleField, RuleOperator};
 use serde::{Deserialize, Serialize};
 
 use crate::Error;
-use crate::cards::Card;
 
 const FORMAT: &str = "folio-app-profile";
-/// 2 since card 8 is a standard card: Folio 0.1.0 would take it for one of the user's own.
+/// 2 since Folio 0.2. Its files may hold the overview's cards, which are read past.
 const VERSION: u32 = 2;
 /// Real profiles are a few KB; anything far larger is not one.
 const MAX_BYTES: u64 = 5 * 1024 * 1024;
@@ -32,36 +31,14 @@ pub struct AppProfile {
     /// The rules for every bank profile; part of the bank profiles.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub global_rules: Vec<RuleEntry>,
-    /// The overview's cards in their order.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub overview: Option<Vec<CardEntry>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settings: Option<Settings>,
 }
 
 impl Default for AppProfile {
     fn default() -> Self {
-        Self {
-            format: FORMAT.into(),
-            version: VERSION,
-            categories: None,
-            bank_profiles: None,
-            global_rules: Vec::new(),
-            overview: None,
-            settings: None,
-        }
+        Self { format: FORMAT.into(), version: VERSION, categories: None, bank_profiles: None, global_rules: Vec::new(), settings: None }
     }
-}
-
-/// A card without the ids of its workspace: no accounts, categories by path.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct CardEntry {
-    #[serde(flatten)]
-    pub card: Card,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub left_out: Vec<Vec<String>>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub counted: Vec<Vec<String>>,
 }
 
 /// A top-level category with its sub-categories (two levels).
@@ -175,6 +152,9 @@ mod tests {
         assert_eq!(read_app_profile(&path).unwrap(), profile);
         assert!(!std::fs::read_to_string(&path).unwrap().contains("bank_profiles"), "absent parts are left out");
 
+        // One with overview cards, which Folio up to 0.5 wrote, is read without them.
+        std::fs::write(&path, br#"{"format":"folio-app-profile","version":2,"overview":[{"card":1}]}"#).unwrap();
+        assert_eq!(read_app_profile(&path).unwrap(), AppProfile::default());
         // One of an earlier version is still read.
         std::fs::write(&path, br#"{"format":"folio-app-profile","version":1}"#).unwrap();
         assert!(read_app_profile(&path).is_ok());

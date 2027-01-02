@@ -13,21 +13,24 @@ export global Theme {
         Palette.color-scheme = self.dark ? ColorScheme.light : ColorScheme.dark;
     }
 
-    out property <color> bg: self.dark ? #0E0E0F : #F5F5F6;
-    out property <color> card: self.dark ? #171718 : #FFFFFF;
-    out property <color> pop: self.dark ? #1E1E20 : #FFFFFF;
-    out property <color> line: self.dark ? #262628 : #E5E5E8;
-    out property <color> track: self.dark ? #242426 : #EBEBEE;
-    out property <color> c2: self.dark ? #3C3C40 : #CFCFD5;
-    out property <color> fg: self.dark ? #ECECED : #111113;
-    out property <color> mut: self.dark ? #92929A : #66666F;
-    out property <color> faint: self.dark ? #8A8A93 : #6E6E77;
-    out property <color> accent: self.dark ? #6AAEFF : #1D6FD6;
-    out property <color> accent-soft: self.dark ? #16253A : #E6F0FC;
-    out property <color> on-accent: self.dark ? #06121F : #FFFFFF;
-    out property <color> pos: self.dark ? #4FC49A : #0E7550;
-    out property <color> neg: self.dark ? #FF8F6B : #B03A0A;
-    out property <color> warn: self.dark ? #F0BC4A : #855900;
+    out property <color> bg: self.dark ? #0F141C : #F3F5F9;
+    out property <color> card: self.dark ? #171E2A : #FFFFFF;
+    out property <color> pop: self.dark ? #1C2433 : #FFFFFF;
+    out property <color> line: self.dark ? #2A3446 : #E0E5EE;
+    out property <color> track: self.dark ? #283242 : #E6EAF2;
+    out property <color> c2: self.dark ? #3C4860 : #C9D2E0;
+    out property <color> fg: self.dark ? #E9EEF6 : #132033;
+    out property <color> mut: self.dark ? #9DABBF : #526079;
+    out property <color> faint: self.dark ? #8E9CB1 : #5A6780;
+    out property <color> accent: self.dark ? #5E97EE : #1B5FC7;
+    out property <color> accent-soft: self.dark ? #1D304C : #E5EEFD;
+    out property <color> on-accent: self.dark ? #08162B : #FFFFFF;
+    out property <color> pos: self.dark ? #5CC79B : #0F7355;
+    out property <color> neg: self.dark ? #FF9A78 : #B5381A;
+    out property <color> warn: self.dark ? #E7B45C : #875400;
+    // The parts of the income bar: spent, and still to come.
+    out property <color> spent: self.dark ? #6B7B98 : #7F90AD;
+    out property <color> coming: self.dark ? #E0951F : #C77A08;
     out property <color> k1: self.dark ? #6AAEFF : #1D6FD6;
     out property <color> k2: self.dark ? #4FC49A : #12805A;
     out property <color> k3: self.dark ? #F0BC4A : #B7791F;
@@ -45,14 +48,21 @@ export global Theme {
         return stored == #1D6FD6 ? self.k1 : stored == #12805A ? self.k2 : stored == #B7791F ? self.k3
             : stored == #7C5CD6 ? self.k4 : stored == #C2410C ? self.k5 : stored == #6B7280 ? self.k6 : stored;
     }
-    out property <color> nav-hover: self.dark ? #1A1A1C : #EDEDF0;
-    out property <color> nav-on: self.dark ? #1F2A3A : #FFFFFF;
+    out property <color> nav-hover: self.dark ? #1F2838 : #E6EBF4;
+    // Behind the tabs; the current one has the strip's colour.
+    out property <color> chrome: self.dark ? #0A0E15 : #E3E9F3;
 
-    out property <string> font: "Plus Jakarta Sans";
-    out property <length> text-caption: 12px;
-    out property <length> text-body: 14px;
-    out property <length> text-title: 22px;
-    out property <length> text-display: 40px;
+    // Both follow the settings (`set-font`); `scale` is the text size, and with it the height of what holds text.
+    in-out property <string> font: "Plus Jakarta Sans";
+    in-out property <float> scale: 1;
+    public function set-font(family: string, scale: float) {
+        self.font = family;
+        self.scale = scale;
+    }
+    out property <length> text-caption: 13px * self.scale;
+    out property <length> text-body: 15px * self.scale;
+    out property <length> text-title: 22px * self.scale;
+    out property <length> text-display: 40px * self.scale;
     out property <int> regular: 400;
     out property <int> medium: 500;
     out property <int> semibold: 600;
@@ -65,23 +75,20 @@ export global Theme {
     out property <length> space-l: 22px;
     out property <length> space-xl: 32px;
 
-    out property <length> radius: 10px;
-    out property <length> radius-card: 16px;
-    out property <length> control: 38px;
+    out property <length> radius: 8px;
+    out property <length> radius-card: 10px;
+    out property <length> control: 44px * self.scale;
     out property <length> icon: 18px;
     out property <length> stroke: 1px;
     out property <length> focus: 2px;
-    out property <length> text-heading: 34px;
+    out property <length> text-heading: 34px * self.scale;
     out property <length> radius-small: 7px;
-    out property <length> radius-gate: 24px;
     out property <length> mark: 56px;
     out property <length> mark-small: 36px;
     out property <length> icon-large: 26px;
-    // The screens before a workspace opens: the brand panel folds away below `gate-break`.
-    out property <length> gate-break: 860px;
-    out property <length> gate-card: 460px;
-    out property <length> gate-card-narrow: 400px;
-    out property <length> gate-points: 380px;
+    // The column of a screen before a workspace opens, and of the forms and states there.
+    out property <length> gate-column: 620px * self.scale;
+    out property <length> gate-form: 480px * self.scale;
     out property <length> menu: 220px;
     // For lists of names the user chose.
     out property <length> menu-wide: 280px;
@@ -95,36 +102,60 @@ export global Theme {
     // The transaction list; its filters and totals stack below `break-list`.
     out property <length> break-list: 760px;
     out property <length> search-min: 160px;
-    out property <length> tx-height: 58px;
-    out property <length> day-head: 36px;
-    out property <length> day-gap: 14px;
-    out property <length> total: 74px;
-    // Each further currency in a total.
-    out property <length> total-line: 26px;
+    out property <length> tx-height: 58px * self.scale;
+    out property <length> total: 74px * self.scale;
     // Room beside a list's cards for its scrollbar.
     out property <length> scroll-room: 14px;
-    out property <length> text-total: 20px;
-    out property <length> menu-list: 380px;
-    // A transaction's details: beside the list from `break-detail` (width without the sidebar) on, else a dialog.
-    out property <length> break-detail: 1120px;
-    out property <length> detail: 392px;
-    out property <length> detail-gap: 36px;
-    // Charts and the overview's cards; halves take a whole row below `break-cards`, every card below the narrow one.
+    out property <length> text-total: 20px * self.scale;
+    out property <length> menu-list: 440px;
+    // The column at the right edge, for a transaction's details and every form: beside the page from
+    // `break-detail` on, else over it.
+    out property <length> break-detail: 1100px;
+    out property <length> detail: 360px * self.scale;
+    out property <length> panel-pad: 24px;
+    // The month's summary.
+    out property <length> text-figure: 64px * self.scale;
+    out property <length> text-figure-small: 44px * self.scale;
+    out property <length> income-bar: 28px * self.scale;
+    out property <length> swatch-key: 12px;
+    out property <length> col-name: 160px * self.scale;
+    out property <length> col-money: 124px * self.scale;
+    // What is left, which also says "over" after the figure.
+    out property <length> col-left: 156px * self.scale;
+    // A table's line, and the date column of the transaction list.
+    out property <length> row-table: 49px * self.scale;
+    out property <length> col-date: 92px * self.scale;
+    // A row's six months, and the share beside its bar.
+    out property <length> col-spark: 96px * self.scale;
+    out property <length> spark-bar: 9px * self.scale;
+    out property <length> col-share: 48px * self.scale;
+    // Room for "Today" before the first payment's label.
+    out property <length> date-lead: 60px * self.scale;
+    // Home's chart, and the room between its two columns.
+    out property <length> chart-home: 230px;
+    out property <length> columns-gap: 64px;
+    // The selected edge of the column while it holds a form.
+    out property <length> panel-edge: 2px;
+    // The search field of the top bar; below `break-find` it is a button.
+    out property <length> find: 228px * self.scale;
+    out property <length> break-find: 1100px;
+    // From this height a form's buttons stack at the foot of the column.
+    out property <length> tall: 900px * self.scale;
+    // The columns of a side panel's months.
+    out property <length> bar-chart: 90px * self.scale;
+    // Charts; Home and the reports put two columns side by side from `break-cards` on.
     out property <length> chart: 200px;
     out property <length> axis: 58px;
     out property <length> axis-label: 54px;
     out property <length> bar-wide: 14px;
     out property <length> meter: 6px;
-    out property <length> text-huge: 48px;
-    out property <length> account-tile: 168px;
-    out property <length> account-tile-height: 92px;
+    // The line of upcoming payments, and the width of one of its labels.
+    out property <length> date-line: 150px * self.scale;
+    out property <length> date-label: 150px * self.scale;
     out property <length> break-cards: 860px;
-    out property <length> break-cards-narrow: 540px;
-    // The width corner of a card being arranged, and how far a press moves before it is a drag.
-    out property <length> corner: 24px;
-    out property <length> row: 56px;
+    out property <length> row: 56px * self.scale;
     // A row under another one, how far it stands in, and its dot.
-    out property <length> row-sub: 44px;
+    out property <length> row-sub: 44px * self.scale;
     out property <length> sub-indent: 24px;
     out property <length> row-dot: 8px;
     out property <length> swatch: 32px;
@@ -132,35 +163,17 @@ export global Theme {
     out property <length> icon-empty: 32px;
     out property <length> icon-tile: 22px;
     out property <length> choice-tile: 76px;
-    out property <length> choice-narrow: 340px;
+    out property <length> choice-narrow: 300px;
     out property <length> dialog: 480px;
+    // The list that drops from the search box.
+    out property <length> search: 560px * self.scale;
     out property <length> radius-dialog: 20px;
     // A savings goal's card, the ring in it and the ring's stroke; its form.
-    out property <length> goal-card: 360px;
-    out property <length> ring: 68px;
-    out property <length> ring-stroke: 7px;
-    out property <length> goal-dialog: 520px;
-    // A form for one value, at the item it changes.
-    out property <length> popover: 440px;
+    out property <length> goal-card: 310px;
     out property <length> month-label: 160px;
     out property <length> month-picker: 280px;
-    // The budgets' percentages and amounts line up in columns this wide.
-    out property <length> percent-column: 46px;
-    out property <length> bar-column: 260px;
-    // The bar's share of a wide list.
-    out property <float> bar-share: 0.3;
-    out property <length> budget-amount: 190px;
-    // The reports' ring.
-    out property <length> donut: 180px;
-    // The marker on a line, and the height of a line chart in a small card.
+    // The marker on a line.
     out property <length> chart-dot: 10px;
-    out property <length> chart-small: 120px;
-    out property <length> donut-stroke: 16px;
-    // How much wider the picked slice is, and how fast the ring changes.
-    out property <length> donut-grow: 3px;
-    out property <duration> motion: 120ms;
-    // Cards moving to another place or width.
-    out property <duration> glide: 220ms;
     // The logo: its colours (the same in light and dark) and how it moves.
     out property <color> mark-top: #4C9BF5;
     out property <color> mark-bottom: #1358B8;
@@ -173,24 +186,18 @@ export global Theme {
     out property <duration> mark-wave: 1400ms;
     // Two report cards side by side need this much.
     out property <length> break-report: 900px;
-    // From here half the page holds a ring with its list beside it.
-    out property <length> break-report-side: 1040px;
-    // The calendar: its cells with dots, with lines (from `break-day-lines`) and narrow (below `break-day`),
-    // and the day panel beside it from `break-day-side`.
+    // The calendar: its cells with dots, with lines (from `break-day-lines`) and narrow (below `break-day`).
     out property <length> month-cell: 92px;
-    out property <length> month-cell-lines: 104px;
+    out property <length> month-cell-lines: 126px;
     out property <length> month-cell-narrow: 54px;
-    out property <length> day-side: 360px;
     out property <length> break-day: 640px;
     out property <length> break-day-lines: 900px;
-    out property <length> break-day-side: 1100px;
     out property <length> day-dot: 8px;
-    out property <length> day-line: 16px;
-    // Settings: the section list stands beside the section from `break-settings` (width without the sidebar) on,
+    // Settings: the section list stands beside the section from `break-settings` on,
     // and a row's controls go below its text under `break-setting-row`.
-    out property <length> settings-nav: 240px;
-    out property <length> settings-width: 780px;
-    out property <length> break-settings: 690px;
+    out property <length> settings-nav: 264px;
+    out property <length> settings-width: 760px;
+    out property <length> break-settings: 440px;
     out property <length> break-setting-row: 600px;
     out property <length> setting-control: 220px;
     out property <length> setting-segments: 330px;
@@ -219,21 +226,24 @@ export global Theme {
     out property <length> day-height: 32px;
     out property <length> week-gap: 2px;
     out property <length> today-dot: 4px;
-    // Below this width without the sidebar, header buttons are icons and the list's period moves to its filters.
+    // Below this width header buttons are icons and the list's period moves to its filters.
     out property <length> break-header: 840px;
     // Two months side by side from this width of the page on.
     out property <length> break-range: 700px;
     out property <length> chip: 24px;
     out property <length> icon-chip: 12px;
-    // The main window: the sidebar collapses below `break-mini` and becomes a drawer below `break-drawer`.
-    out property <length> nav: 244px;
-    out property <length> nav-mini: 68px;
-    out property <length> nav-drawer: 300px;
-    out property <length> break-mini: 1000px;
-    out property <length> break-drawer: 720px;
-    out property <length> mark-nav: 28px;
-    out property <length> text-brand: 17px;
-    out property <length> text-group: 11px;
+    // The main window: the tab bar with the pages, and the strip below it with the views of one. Below
+    // `break-compact` the bar's buttons are icons, below `break-tabs` the tabs get a row of their own, below `break-strip` the strip's buttons do.
+    out property <length> topbar: 64px * self.scale;
+    out property <length> tab: 48px * self.scale;
+    out property <length> radius-tab: 7px;
+    out property <length> strip: 64px * self.scale;
+    out property <length> break-compact: 940px;
+    out property <length> break-tabs: 700px;
+    out property <length> break-strip: 1040px;
+    out property <length> break-narrow: 720px;
+    out property <length> text-brand: 19px * self.scale;
+    out property <length> text-group: 11px * self.scale;
     out property <color> scrim: #00000073;
     out property <length> shadow-blur: 40px;
     out property <length> shadow-offset: 12px;

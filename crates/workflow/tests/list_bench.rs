@@ -80,14 +80,14 @@ fn the_pages_at_scale() {
         transaction_page(&mut v, &month, today, 0, count).unwrap().len()
     });
     let currency = accounts(&mut v).unwrap()[0].currency;
-    time(n, "reports, largest payees of a year", || top_payees(&mut v, currency, ago(365), today, 8).unwrap());
-    time(n, "reports, largest payees of ten years", || top_payees(&mut v, currency, ago(3653), today, 8).unwrap());
+    time(n, "reports, largest payees of a year", || top_payees(&mut v, currency, ago(365), today, None, 8).unwrap());
+    time(n, "reports, largest payees of ten years", || top_payees(&mut v, currency, ago(3653), today, None, 8).unwrap());
     time(n, "overview, account balances", || account_balances(&mut v).unwrap());
     // A category goal that counts the whole history, the worst case.
     let food = categories(&mut v).unwrap()[0].id;
     let goal = folio_core::SavingsGoal::new(uuid::Uuid::now_v7(), "Puffer", 1, None, folio_core::GoalSource::Category(food), ago(3653));
     save_goal(&mut v, goal.unwrap()).unwrap();
-    time(n, "overview, savings goals", || goal_savings(&mut v).unwrap());
+    time(n, "overview, savings goals", || goal_savings(&mut v, None).unwrap());
     time(n, "opening the workspace", || {
         close_workspace(&mut v);
         load_workspace(&mut v).unwrap();
@@ -95,13 +95,4 @@ fn the_pages_at_scale() {
     let days = transaction_days(&mut v, &month).unwrap();
     let id = transaction_page(&mut v, &month, days[0].date, 0, 1).unwrap()[0].entry.id;
     time(n, "details of one transaction", || transaction_detail(&mut v, id, None).unwrap());
-    // What each card with its own accounts or categories reads: two years of days.
-    let two_years = ListFilter { from: Some(ago(730)), ..ListFilter::default() };
-    time(n, "overview, days of two years", || transaction_days(&mut v, &two_years).unwrap());
-    let account = accounts(&mut v).unwrap()[0].id;
-    let one = ListFilter { accounts: vec![account], ..two_years.clone() };
-    time(n, "overview, a card of one account", || transaction_days(&mut v, &one).unwrap());
-    let category = categories(&mut v).unwrap()[0].id;
-    let only = ListFilter { only: vec![category], ..two_years };
-    time(n, "overview, a card of one category", || transaction_days(&mut v, &only).unwrap());
 }

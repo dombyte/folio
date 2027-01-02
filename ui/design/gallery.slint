@@ -1,12 +1,13 @@
 // Dev only (`make dev ARGS=--gallery`): every component and state, light and dark. Not translated.
-import { Stat,
+import {
     Theme, Icons, Body, Caption, Title, Display, Icon, Button, ButtonKind, Card, Field, MenuButton, Mark, Callout,
-    ActionRow, LinkButton, Spinner, StepLine, GateHead, Tone, NavItem, NavGroup, NavBrand, NoticeBar, StatusChip,
-    SearchField, Totals, DayHead, TxLine, TxNote, SkeletonLine, FloatingButton, ScrollList,
+    ActionRow, LinkButton, Spinner, StepLine, Tone, NavItem, TopTab, ViewLink, NoticeBar, StatusChip,
+    SearchField, Totals, TxHead, TxLine, TxNote, SkeletonLine, FloatingButton,
     Dialog, ConfirmDialog, Eyebrow, LoadFailed, ShowAll, Tip, Checkbox, ToastBar, DetailRow, FileRow, BigAmount, Selectable, RangePanel,
-    FormDialog, Segmented, AmountField, Switch, Chip, Labelled, SelectMenu, DateField, TrendChart, PairChart, Meter, Grip, Corner, DragGhost, RowList, ListRow, EmptyState, ChoiceTiles, Disclosure, Swatches, IconChoice,
-    Heading, LabelledMenu, GateLayout, GateCard, NavTip, NavTipBubble, HintLayer,
-    SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, ReaderDialog, MonthStepper, BudgetRow, GoalCard, ActionLine, DayCell, Donut, TableLine, PeriodButton, Stepper, FilePick, RadioRow, ReviewLine, SampleTable, PreviewRow, RuleBox,
+    FormDialog, Segmented, AmountField, Switch, Chip, Labelled, SelectMenu, DateField, TrendChart, StackChart, Meter, RowList, ListRow, EmptyState, ChoiceTiles, Disclosure, Swatches, IconChoice,
+    LabelledMenu, GateBar, GateHeading, GateChoice, GateNote, WorkspaceRow, GateLocation, GateStat, GateFile, HintLayer,
+    SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, ReaderDialog, MonthStepper, GoalCard, ActionLine, DayCell, PeriodButton, Stepper, FilePick, ReviewLine, SampleTable, PreviewRow, RuleBox,
+    IncomeChart, Figure, LeadText, Section, CategoryHead, CategoryRow, DateLine, SidePanel, PanelBody, PanelActions, PanelRow, MonthBars, FindBox,
 } from "index.slint";
 
 component Row inherits HorizontalLayout {
@@ -17,7 +18,7 @@ component Row inherits HorizontalLayout {
 export component Gallery inherits Window {
     title: "Folio components";
     preferred-width: 640px;
-    preferred-height: 2700px;
+    preferred-height: 3200px;
     background: Theme.bg;
 
     VerticalLayout {
@@ -31,7 +32,6 @@ export component Gallery inherits Window {
         Card {
             Display { text: "1.234,56 €"; }
             Title { text: "Title"; }
-            Heading { text: "Heading"; }
             Body { text: "Body text"; }
             Caption { text: "Caption"; }
         }
@@ -42,24 +42,19 @@ export component Gallery inherits Window {
             Button { icon: Icons.printer; label: "With hint"; hint: "Shown on hover"; kind: kind; }
         }
         Row {
-            Icon { source: Icons.overview; }
             Icon { source: Icons.entries; }
             Icon { source: Icons.reports; }
             Icon { source: Icons.calendar; }
             Icon { source: Icons.budgets; }
             Icon { source: Icons.goals; }
-            Icon { source: Icons.contracts; }
             Icon { source: Icons.accounts; }
             Icon { source: Icons.categories; }
             Icon { source: Icons.settings; }
             Icon { source: Icons.lock; }
-            Icon { source: Icons.collapse; }
-            Icon { source: Icons.expand; }
             Icon { source: Icons.search; }
             Icon { source: Icons.plus; }
         }
         Row {
-            Icon { source: Icons.menu; }
             Icon { source: Icons.check; }
             Icon { source: Icons.sun; }
             Icon { source: Icons.info; }
@@ -73,7 +68,6 @@ export component Gallery inherits Window {
             Icon { source: Icons.clip; }
             Icon { source: Icons.repeat; }
             Icon { source: Icons.undo; }
-            Stat { value: "12"; label: "Categories"; }
             Icon { source: Icons.trash; }
             Icon { source: Icons.receipt; }
             Icon { source: Icons.chev; }
@@ -118,20 +112,46 @@ export component Gallery inherits Window {
         StepLine { text: "Done"; state: done; }
         StepLine { text: "Running"; state: running; }
         StepLine { text: "Waiting"; state: waiting; }
-        GateHead { icon: Icons.folder; title: "Head"; text: "Under the title"; tone: warn; }
-        GateLayout {
-            height: 300px;
-            tagline: "Personal finance manager";
-            points: [{ icon: Icons.lock, title: "A point", text: "What it means." }];
-            GateCard {
-                GateHead { icon: Icons.folder; title: "A start card"; text: "Under the title"; }
+        GateBar { Button { text: "English"; kind: secondary; } }
+        GateHeading { text: "A start screen"; }
+        GateHeading { text: "The first one"; large: true; }
+        GateChoice { icon: Icons.folder; title: "A choice"; text: "What it does."; }
+        GateNote { icon: Icons.lock; text: "Small print."; }
+        GateNote { icon: Icons.alert; text: "Something to know."; warn: true; }
+        WorkspaceRow { name: "Household"; path: "/home/you/Documents/Household"; used: "Used today"; }
+        GateLocation { label: "Location"; path: "/home/you/Documents"; change-text: "Change"; change-label: "Change location"; }
+        GateFile {
+            icon: Icons.check;
+            name: "Export.zip";
+            state: "File checked";
+            checked: true;
+            remove-label: "Remove file";
+            HorizontalLayout {
+                GateStat { value: "4"; label: "Accounts"; }
+                GateStat { value: "23"; label: "Categories"; }
             }
         }
-        for mini in [false, true]: Row {
-            NavBrand { mini: mini; }
-            NavGroup { text: "Group"; mini: mini; width: Theme.nav-mini; }
-            NavItem { icon: Icons.overview; text: "Current"; mini: mini; current: true; width: mini ? Theme.nav-mini : Theme.nav; }
-            NavItem { icon: Icons.entries; text: "Entry"; mini: mini; width: mini ? Theme.nav-mini : Theme.nav; }
+        Row {
+            NavItem { text: "Current section"; current: true; }
+            NavItem { text: "Section"; }
+        }
+        Rectangle {
+            height: Theme.topbar;
+            background: Theme.chrome;
+            HorizontalLayout {
+                alignment: start;
+                padding-left: Theme.space-m;
+                spacing: Theme.space-s;
+                VerticalLayout { alignment: end; TopTab { text: "Current"; current: true; } }
+                VerticalLayout { alignment: end; TopTab { text: "Tab"; badge: 2; } }
+            }
+        }
+        Row {
+            FindBox { text: "Search or go to"; keys: "Ctrl K"; label: "Search"; }
+        }
+        Row {
+            ViewLink { text: "Current view"; current: true; }
+            ViewLink { text: "View"; badge: 1; }
         }
         Row {
             StatusChip { text: "Checking …"; busy: true; }
@@ -139,15 +159,13 @@ export component Gallery inherits Window {
             StatusChip { text: "Checked"; compact: true; }
         }
         SearchField { label: "Search"; }
-        SearchField { label: "Searching"; busy: true; }
         Row { FloatingButton { text: "Back to top"; icon: Icons.to-top; } }
-        Totals { lines: 2; items: [{ label: "Income", value: "+1.00 €\n+2.00 USD", tone: 1 }]; }
         Totals { items: [{ label: "Income", value: "+1.00 €", tone: 1 }, { label: "Net", value: "−1.00 €", tone: 2 }]; }
         VerticalLayout {
-            DayHead { title: "Today"; net: "−64.20 €"; }
-            TxLine { icon: Icons.receipt; title: "Supermarket"; amount: "−64.20 €"; TxNote { text: "Groceries"; dot: true; dot-color: Theme.k1; } TxNote { text: "1"; has-icon: true; icon: Icons.clip; } TxNote { has-icon: true; icon: Icons.repeat; } }
-            TxLine { icon: Icons.transfer; transfer: true; title: "Reversed"; amount: "+400.00 €"; positive: true; struck: true; TxNote { text: "reversed"; warn: true; } }
-            TxLine { icon: Icons.receipt; title: "Selected"; amount: "−1.00 €"; selected: true; TxNote { text: "edited"; pill: true; } }
+            TxHead { date: "Date"; payee: "Payee"; category: "Category"; account: "Account"; amount: "Amount"; }
+            TxLine { date: "14.01.2027"; title: "Supermarket"; category: "Groceries"; dot: true; coloured: true; tint: Theme.k1; account: "Checking"; amount: "−64.20 €"; TxNote { text: "1"; has-icon: true; icon: Icons.clip; } TxNote { has-icon: true; icon: Icons.repeat; } }
+            TxLine { date: "13.01.2027"; title: "Reversed"; category: "Transfer"; account: "Checking → Savings"; amount: "+400.00 €"; positive: true; struck: true; TxNote { text: "reversed"; warn: true; } }
+            TxLine { date: "12.01.2027"; title: "Selected"; category: "No category"; dot: true; account: "Cash"; amount: "−1.00 €"; selected: true; TxNote { text: "edited"; pill: true; } }
             SkeletonLine { last: true; }
         }
         Row { RangePanel { two: true; months: [{ year: 2026, month: 11, lead: 6, days: 30 }, { year: 2026, month: 12, lead: 1, days: 31 }]; today: 1037699; from: 1037674; to: 1037699; } }
@@ -160,32 +178,23 @@ export component Gallery inherits Window {
                 ticks: [{ at: 0, text: "0" }, { at: 1, text: "10" }],
             };
         }
-        PairChart {
+        StackChart {
             columns: [
-                { date: 1037665, monthly: true, first: 0.8, second: 0.5, first-text: "+4,000.00 €", second-text: "−2,500.00 €" },
-                { date: 1037697, monthly: true, first: 0.6, second: 0.7, first-text: "+3,000.00 €", second-text: "−3,500.00 €" },
+                { date: 1037665, monthly: true, first: 0.8, second: 0.5, net-text: "+1,500.00 €", second-text: "−2,500.00 €" },
+                { date: 1037697, monthly: true, first: 0.6, second: 0.7, net-text: "−500.00 €", second-text: "−3,500.00 €" },
             ];
             ticks: [{ at: 0, text: "0" }, { at: 0.5, text: "2,500" }, { at: 1, text: "5,000" }];
-            first-name: "Income";
-            second-name: "Expenses";
-        }
-        // One series, below and above zero.
-        PairChart {
-            columns: [
-                { date: 1037665, monthly: true, first: 0.6, first-text: "+3,000.00 €" },
-                { date: 1037697, monthly: true, first: -0.2, first-text: "−1,000.00 €" },
-            ];
-            ticks: [{ at: 0, text: "−1,000" }, { at: 0.25, text: "0" }, { at: 1, text: "3,000" }];
-            zero: 0.25;
-            first-name: "Net";
+            spent-name: "Spent";
+            kept-name: "Kept";
+            over-name: "Spent beyond the income";
         }
         Meter { fraction: 0.4; }
         Meter { fraction: 0; }
         RowList {
             ListRow { icon: Icons.bank; title: "Giro"; meta: "Checking · EUR · •••• 3000"; value: "2,184.60 €"; }
             ListRow { icon: Icons.accounts; title: "Card"; meta: "Credit card · EUR"; value: "−312.40 €"; negative: true; }
-            ListRow { icon: Icons.reports; title: "Broker"; meta: "Investment · EUR · value of 20.12.2026"; value: "28,460.00 €"; note: "+3,460.00 € gain"; note-tone: 1; }
-            ListRow { icon: Icons.doc; title: "Gym"; meta: "Monthly · Giro"; chip: "Cancel by 16.01.2027"; chip-warn: true; value: "−29.90 €"; }
+            ListRow { icon: Icons.reports; title: "Broker"; meta: "Investment · EUR · value of 20.12.2026"; value: "28,460.00 €"; }
+            ListRow { icon: Icons.doc; title: "Gym"; meta: "Monthly · Giro"; value: "−29.90 €"; }
             ListRow { icon: Icons.wallet; title: "Old cash box"; meta: "Cash · EUR"; value: "0.00 €"; dim: true; }
         }
         EmptyState { icon: Icons.wallet; title: "No accounts yet"; text: "Add the accounts you want to keep track of."; }
@@ -197,16 +206,10 @@ export component Gallery inherits Window {
         }
         Swatches { colours: [Theme.k1, Theme.k2, Theme.k3]; current: 0; }
         IconChoice { current: 2; picked(icon) => { self.current = icon; } }
-        Row {
-            Grip { label: "Move Net worth"; }
-            Corner { label: "Width of Net worth"; }
-            DragGhost { text: "Net worth"; }
-        }
         Segmented { label: "Type"; options: ["Expense", "Income", "Transfer"]; current: 0; }
-        AmountField { label: "Amount"; currency: "€"; sign: 2; text: "84,00"; }
+        AmountField { label: "Amount"; currency: "€"; text: "84,00"; }
         AmountField { label: "Empty amount"; currency: "CHF"; }
-        Checkbox { text: "Counted"; checked: true; asks: true; }
-        Checkbox { text: "The last counted"; checked: true; fixed: true; }
+        Checkbox { text: "Counted"; checked: true; }
         Switch { text: "Switch off"; }
         Switch { text: "Switch on"; checked: true; }
         Row {
@@ -259,12 +262,6 @@ export component Gallery inherits Window {
         }
         for narrow in [false, true]: Stepper { steps: ["File", "Bank profile", "Review", "Done"]; current: 1; narrow: narrow; }
         FilePick { title: "Choose a file"; text: "What it may be."; }
-        for on in [true, false]: RadioRow {
-            title: "My bank";
-            meta: "4 rules · “;” · UTF-8";
-            on: on;
-            Button { icon: Icons.edit; label: "Edit"; kind: ghost; }
-        }
         for narrow in [false, true]: ReviewLine {
             narrow: narrow;
             included: !narrow;
@@ -291,41 +288,41 @@ export component Gallery inherits Window {
         PreviewRow { date: "30.11.2026"; title: "SUPERMARKET"; detail: "Card payment"; amount: "−64.20 €"; }
         RuleBox { number: 1; Field { label: "Search text"; text: "SUPERMARKET"; } }
         MonthStepper { month: 12; year: 2026; }
-        for narrow in [false, true]: VerticalLayout {
-            BudgetRow { narrow: narrow; folding: true; foldable: true; open: true; icon: Icons.tag; title: "Groceries"; meta: "2 sub-categories"; warning: "1 over"; budgeted: true; value: "108.00 € left"; fraction: 0.8; state: 1; detail: "412.00 € of 520.00 €"; percent: "80 %"; }
-            BudgetRow { narrow: narrow; folding: true; title: "Eating out"; icon: Icons.tag; budgeted: true; value: "36.00 € over"; fraction: 1.2; state: 2; detail: "186.00 € of 150.00 €"; percent: "124 %"; }
-            BudgetRow { narrow: narrow; folding: true; title: "Groceries › Organic"; sub: "Organic"; budgeted: true; value: "20.00 € left"; fraction: 0.6; detail: "30.00 € of 50.00 €"; percent: "60 %"; }
-            BudgetRow { narrow: narrow; folding: true; title: "Health"; icon: Icons.tag; value: "Set budget"; detail: "63.00 € spent"; }
+        Figure { text: "€1,187.06"; }
+        LeadText { text: "left to spend until 31 January."; }
+        Section { text: "Where it went"; }
+        IncomeChart { income-name: "Income"; income: "€3,679.00"; spent: 0.54; coming: 0.14; spent-name: "Spent"; spent-value: "€1,972.00"; coming-name: "Still to come"; coming-value: "€519.94"; left-name: "Left"; left-value: "€1,187.06"; }
+        CategoryHead { category: "Category"; spent: "Spent"; budget: "Budget"; usual: "Usual month"; left: "Left"; }
+        CategoryRow { name: "Shopping"; spent: "€118.00"; budgeted: true; budget: "of €100.00"; fraction: 1.18; over: true; usual: "€96.00"; left: "€18.00 over"; }
+        DateLine { points: [{ fraction: 0.1, date: "05.01.", name: "Rent", amount: "−900.00 €", count: 1 }, { fraction: 0.6, date: "18.01.", name: "Power", amount: "−140.00 €", count: 3 }]; }
+        HorizontalLayout {
+            alignment: start;
+            height: Theme.detail;
+            SidePanel {
+                PanelBody {
+                    PanelRow { title: "Groceries is over budget"; meta: "118.00 € of 100.00 €"; warn: true; clickable: true; }
+                    PanelRow { lead: "14.01."; title: "Corner Market"; value: "−42.80 €"; }
+                    MonthBars { bars: [{ month: 11, fraction: 0.7, value: "70.00 €" }, { month: 12, fraction: 1, value: "100.00 €" }]; }
+                }
+                PanelActions { Button { text: "Pinned action"; kind: secondary; } }
+            }
         }
-        GoalCard { title: "New car"; source: "Savings"; source-icon: Icons.goals; saved: "7,200.00 €"; of: "of 20,000.00 €"; note: "1,067.00 € a month to reach it"; fraction: 0.36; percent: "36 %"; menu-label: "More"; menu: ["Edit", "Delete"]; }
-        GoalCard { title: "Holiday"; source: "Holiday"; source-icon: Icons.tag; saved: "3,000.00 €"; of: "of 3,000.00 €"; note: "Reached"; done: true; fraction: 1; percent: "100 %"; menu-label: "More"; menu: ["Edit", "Delete"]; }
+        for narrow in [false, true]: VerticalLayout {
+        }
+        GoalCard { title: "New car"; source: "Savings"; saved: "7,200.00 €"; of: "of 20,000.00 €"; note: "1,067.00 € a month to reach it"; fraction: 0.36; percent: "36 %"; menu-label: "More"; menu: ["Edit", "Delete"]; }
+        GoalCard { title: "Holiday"; source: "Holiday"; saved: "3,000.00 €"; of: "of 3,000.00 €"; note: "Reached"; done: true; fraction: 1; percent: "100 %"; menu-label: "More"; menu: ["Edit", "Delete"]; }
         ActionLine { icon: Icons.repeat; title: "Internet"; meta: "3 days overdue · 01.12.2026"; tone: 2; amount: "−39.95 €"; quiet: "Already recorded"; main: "Record"; strong: true; }
         ActionLine { icon: Icons.repeat; title: "Disney+"; meta: "Every month · 7 payments"; amount: "−8.99 €"; quiet: "Dismiss"; main: "Add"; narrow: true; }
         HorizontalLayout {
             spacing: Theme.space-s;
-            DayCell { day: "1"; label: "1"; room: 2; lines: [{ kind: 0, text: "Bakery" }, { kind: 1, text: "Rent" }, { kind: 2, text: "Cancel Gym" }]; more: 2; net: "−12.40 €"; }
-            DayCell { day: "2"; label: "2"; today: true; dots: [0, 1, 2]; net: "+20.00 €"; positive: true; }
+            DayCell { day: "1"; label: "1"; room: 2; lines: [{ kind: 0, text: "Bakery" }, { kind: 1, text: "Rent" }, { kind: 2, text: "Cancel Gym" }]; more: 2; }
+            DayCell { day: "2"; label: "2"; today: true; dots: [0, 1, 2]; }
             DayCell { day: "3"; label: "3"; selected: true; room: 0; dots: [0]; }
             DayCell { day: "30"; label: "30"; outside: true; room: 1; }
         }
-        HorizontalLayout {
-            alignment: start;
-            Donut { slices: [{ from: 0, to: 0.6, coloured: true, color: #4a8f5a }, { from: 0.6, to: 1 }]; value: "1,240 €"; caption: "spent"; }
-        }
-        TableLine { cells: ["Month", "Income", "Expenses", "Net"]; head: true; }
-        TableLine { cells: ["December 2026", "+3,480.00 €", "−1,200.00 €", "+2,280.00 €"]; tone: 1; }
-        TableLine { cells: ["Total", "+3,480.00 €", "−4,000.00 €", "−520.00 €"]; total: true; tone: 2; }
         HorizontalLayout { alignment: start; PeriodButton { periods: ["This month", "This year"]; period: 1; } }
-        Card {
-            height: Theme.chart;
-            ScrollList {
-                top-text: "Back to top";
-                for n in 20: Body { text: "Line " + (n + 1); }
-            }
-        }
     }
 
-    // The overlays a window draws itself; hover the collapsed sidebar entry or a button with a hint.
-    if NavTip.text != "": NavTipBubble { x: Theme.nav-mini + Theme.space-xs; }
+    // The overlays a window draws itself; hover a button with a hint.
     HintLayer { x: 0; y: 0; width: parent.width; height: parent.height; }
 }

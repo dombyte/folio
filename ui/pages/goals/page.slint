@@ -1,27 +1,31 @@
-import { Theme, Icons, Body, Caption, Button, ButtonKind, Spinner, RowList, EmptyState, FormDialog, ConfirmDialog, Field, AmountField, Segmented, SelectMenu, Labelled, DateField, GoalCard, LoadFailed, KeyReturn } from "../../design/index.slint";
+import { Theme, Icons, Caption, Button, Spinner, RowList, EmptyState, FormDialog, ConfirmDialog, Field, AmountField, Segmented, SelectMenu, Labelled, DateField, GoalCard, LoadFailed, KeyReturn } from "../../design/index.slint";
 import { Goals, GoalsState, Goal } from "state.slint";
 
 component Tile inherits GoalCard {
     in property <Goal> goal;
+    selected: root.pickable && Goals.picked == goal.id;
+    clicked => { Goals.picked = goal.id; }
     title: goal.name;
-    source: goal.by == 2 ? @tr("Net worth") : goal.source;
-    source-icon: goal.by == 2 ? Icons.reports : goal.by == 1 ? Icons.tag : Icons.accounts;
+    source: goal.by == 2 ? @tr("Net worth") : goal.by == 1 ? @tr("Category: {}", goal.source) : goal.source;
     saved: goal.saved;
     of: @tr("of {}", goal.target);
     done: goal.done;
-    note: goal.done ? @tr("Reached") : goal.date == "" ? @tr("No target date") : @tr("{0} a month to reach it by {1}", goal.rate, goal.date);
+    note: goal.done ? @tr("Reached") : goal.date == "" ? @tr("No target date") : @tr("{0} a month, by {1}", goal.rate, goal.date);
     fraction: goal.fraction;
     percent: @tr("{} %", goal.percent);
     menu-label: @tr("More about {}", goal.name);
-    menu: [@tr("Edit"), @tr("Delete")];
-    menu-icons: [Icons.edit, Icons.trash];
+    menu: goal.fundable ? [@tr("Add money"), @tr("Edit"), @tr("Delete")] : [@tr("Edit"), @tr("Delete")];
+    menu-icons: goal.fundable ? [Icons.plus, Icons.edit, Icons.trash] : [Icons.edit, Icons.trash];
     picked(index) => {
-        if index == 0 { Goals.edit(goal.id); } else { Goals.ask-delete(goal.id); }
+        if goal.fundable && index == 0 { Goals.add-money(goal.id); }
+        else if index == (goal.fundable ? 1 : 0) { Goals.edit(goal.id); }
+        else { Goals.ask-delete(goal.id); }
     }
 }
 
 export component GoalsPage inherits VerticalLayout {
     in property <length> available;
+    in property <bool> picks;
     property <int> columns: max(1, min(4, floor((root.available + Theme.space-m) / (Theme.goal-card + Theme.space-m))));
     spacing: Theme.space-m;
     if Goals.state == GoalsState.loading: HorizontalLayout { alignment: center; Spinner { } }
@@ -34,15 +38,9 @@ export component GoalsPage inherits VerticalLayout {
             Button { icon: Icons.plus; text: @tr("New savings goal"); clicked => { Goals.add(); } }
         }
     }
-    if Goals.state == GoalsState.ready && Goals.cards.length > 0: Body {
-        text: @tr("Your savings goals and their progress.");
-        color: Theme.mut;
-        wrap: word-wrap;
-        min-width: 0;
-    }
     if Goals.state == GoalsState.ready && Goals.cards.length > 0: GridLayout {
         spacing: Theme.space-m;
-        for goal[index] in Goals.cards: Tile {
+        for goal[index] in Goals.cards: Tile { pickable: root.picks;
             row: floor(index / root.columns);
             col: mod(index, root.columns);
             horizontal-stretch: 1;
@@ -53,8 +51,8 @@ export component GoalsPage inherits VerticalLayout {
 }
 
 export component GoalForm inherits FormDialog {
+    panel: true;
     title: Goals.editing ? @tr("Edit savings goal") : @tr("New savings goal");
-    across: Theme.goal-dialog;
     save-text: Goals.editing ? @tr("Save") : @tr("Create goal");
     save-enabled: Goals.valid && !Goals.saving;
     dismissed => { Goals.cancel(); }

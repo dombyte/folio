@@ -1,0 +1,143 @@
+import { ShortAccounts } from "../shared/cover.slint";
+import { AccountFilter } from "../shared/filters.slint";
+import { Theme, Icons, Body, Caption, Figure, Spinner, LoadFailed, Button, MenuButton, BalanceChart, TableCard, TableHead, TableRow, Column, Dates } from "../../design/index.slint";
+import { Words } from "../shared/words.slint";
+import { MonthView, MonthState, TimelineRow, TimelineDue } from "state.slint";
+import { CalendarMonth } from "../calendar/page.slint";
+
+component Recorded inherits TableRow {
+    in property <TimelineRow> entry;
+    property <string> shown: entry.title != "" ? entry.title : entry.account;
+    name: root.shown;
+    description: entry.date + ", " + entry.amount + ", " + entry.balance;
+    cells: [
+        { text: @tr("{0} {1}", Words.short-weekday(entry.weekday), entry.day), tone: 1 },
+        { text: root.shown, strong: true, dot: true, coloured: entry.coloured, tint: entry.colour },
+        { text: entry.entry-kind == 2 ? @tr("{0} → {1}", entry.account, entry.other) : entry.account, tone: 1 },
+        { text: entry.amount, strong: true, tone: entry.entry-kind == 1 ? 2 : 0 },
+        { text: entry.balance, tone: 1 },
+    ];
+    clicked => { MonthView.open-entry(entry.id); }
+}
+
+component Planned inherits TableRow {
+    in property <TimelineDue> due;
+    in property <bool> picks;
+    name: due.name;
+    description: due.date + ", " + due.amount + ", " + due.balance;
+    current: root.picks && MonthView.due-picked == due.id;
+    cells: [
+        { text: due.month == MonthView.month ? @tr("{0} {1}", Words.short-weekday(due.weekday), due.day) : due.date, tone: due.days < 0 ? 3 : 1 },
+        { text: due.name, strong: true, dot: true, ring: true, note: due.short == "" ? "" : @tr("{0} goes {1} below zero", due.account, due.short) },
+        { text: due.other != "" ? @tr("{0} → {1}", due.account, due.other) : due.account, tone: 1 },
+        { text: due.amount, strong: true, tone: due.positive ? 2 : 0 },
+        { text: due.balance, tone: 1 },
+    ];
+    clicked => { MonthView.due-picked = due.id; }
+    // Without the panel the row keeps its answers; due dates are handled in order, so only the next one has them.
+    if !root.picks && due.next: VerticalLayout {
+        alignment: center;
+        MenuButton {
+            icon: Icons.more;
+            label: @tr("More about {}", due.name);
+            fixed: [@tr("Record"), @tr("Already recorded")];
+            picked(index) => {
+                if index == 0 { MonthView.record(due.id); } else { MonthView.tick(due.id); }
+            }
+        }
+    }
+}
+
+// The month downwards in time: recorded, today, planned, each with the balance after it.
+export component TimelinePage inherits VerticalLayout {
+    in property <bool> narrow;
+    // Beside the side panel, which shows a picked payment.
+    in property <bool> picks;
+    // The width the shell gives the page.
+    in property <length> across;
+    property <[Column]> columns: [
+        { name: @tr("Date"), width: Theme.col-date },
+        { name: @tr("Payee"), grow: 2 },
+        { name: @tr("Account"), grow: 2, hidden: root.across < Theme.break-list },
+        { name: @tr("Amount"), width: Theme.col-money, end: true },
+        { name: MonthView.account > 0 ? @tr("Balance") : @tr("All accounts"), width: Theme.col-money, end: true, hidden: root.across < Theme.break-cards },
+    ];
+    spacing: Theme.space-m;
+    alignment: start;
+    if root.narrow: HorizontalLayout { alignment: center; CalendarMonth { } }
+    if MonthView.state == MonthState.loading: HorizontalLayout { alignment: center; Spinner { } }
+    if MonthView.state == MonthState.failed: LoadFailed { error: MonthView.error; retry => { MonthView.shown(); } }
+    // The strip holds the filter wherever it holds the month.
+    if root.narrow && MonthView.state == MonthState.ready: HorizontalLayout {
+        alignment: end;
+        AccountFilter {
+            items: MonthView.accounts;
+            leads: MonthView.account-leads;
+            current: MonthView.account;
+            picked(index) => { MonthView.pick-account(index); }
+        }
+    }
+    if !root.picks && MonthView.state == MonthState.ready: ShortAccounts { }
+    // Without an account to follow there is no balance to show.
+    if MonthView.state == MonthState.ready && MonthView.end-balance != "": HorizontalLayout {
+        alignment: start;
+        spacing: Theme.columns-gap;
+        if MonthView.current: VerticalLayout {
+            Body { text: MonthView.account > 0 ? @tr("In this account today") : @tr("In your everyday accounts today"); font-weight: Theme.medium; wrap: word-wrap; min-width: 0; }
+            Figure { text: MonthView.today-balance; small: true; }
+        }
+        VerticalLayout {
+            Body {
+                text: MonthView.past ? @tr("At the end of the month") : @tr("Expected on {}", Dates.day-month(MonthView.end-day, MonthView.month));
+                color: !MonthView.past && MonthView.end-warns ? Theme.warn : Theme.fg;
+                font-weight: Theme.medium;
+            }
+            Body { text: MonthView.end-balance; font-size: Theme.text-heading; font-weight: Theme.semibold; wrap: no-wrap; }
+        }
+    }
+    if MonthView.state == MonthState.ready && MonthView.plot-solid + MonthView.plot-dashed != "": BalanceChart {
+        ticks: MonthView.plot-ticks;
+        solid: MonthView.plot-solid;
+        dashed: MonthView.plot-dashed;
+        now: MonthView.plot-now;
+        points: MonthView.plot-days;
+        recorded: MonthView.plot-recorded;
+        planned-name: @tr("Planned");
+        today: MonthView.today-day;
+        days: MonthView.end-day;
+        name: @tr("Balance");
+        description: MonthView.end-balance;
+    }
+    if MonthView.state == MonthState.ready && MonthView.earlier > 0: HorizontalLayout {
+        alignment: start;
+        Button {
+            text: @tr("Show {n} earlier transaction" | "Show {n} earlier transactions" % MonthView.earlier);
+            kind: secondary;
+            clicked => { MonthView.show-earlier(); }
+        }
+    }
+    if MonthView.state == MonthState.ready && MonthView.rows.length > 0: TableCard {
+        TableHead { columns: root.columns; }
+        for row[index] in MonthView.rows: Recorded { columns: root.columns; entry: row; last: index == MonthView.rows.length - 1; }
+    }
+    if MonthView.state == MonthState.ready && MonthView.rows.length == 0 && MonthView.planned.length == 0: Caption { text: @tr("Nothing in this month yet."); wrap: word-wrap; }
+    if MonthView.state == MonthState.ready && MonthView.today-day > 0: HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-m;
+        Rectangle {
+            background: Theme.accent-soft;
+            border-radius: Theme.radius;
+            HorizontalLayout {
+                padding: Theme.space-s;
+                padding-left: Theme.space-m - Theme.space-xs;
+                padding-right: Theme.space-m - Theme.space-xs;
+                Body { text: @tr("Today, {0} {1}", Words.short-weekday(MonthView.today-weekday), MonthView.today-day); font-weight: Theme.semibold; }
+            }
+        }
+        Body { text: @tr("Recorded above, planned below"); color: Theme.mut; vertical-alignment: center; wrap: word-wrap; min-width: 0; }
+    }
+    if MonthView.state == MonthState.ready && MonthView.planned.length > 0: TableCard {
+        TableHead { columns: root.columns; }
+        for due[index] in MonthView.planned: Planned { columns: root.columns; due: due; picks: root.picks; last: index == MonthView.planned.length - 1; }
+    }
+}

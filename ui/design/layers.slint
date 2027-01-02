@@ -8,4 +8,14 @@ export global Layers {
     // Raised with `refocus` when a form is on top: its `autofocus` field takes the keyboard back, so
     // typing goes on there.
     in-out property <int> field;
+    // The open form: whether something was typed into it, and whether it asks before dropping that.
+    in-out property <bool> typed;
+    in-out property <bool> leaving;
+    // Where the view strip ends: a form beside the page starts below it.
+    in-out property <length> below;
+    // Where the search box ends and its foot: what drops from it hangs there.
+    in-out property <length> find-end;
+    in-out property <length> find-foot;
+    // A click on the page beside a form: the form closes, and the app sends the click again to what lies there.
+    callback replay(length, length);
 }

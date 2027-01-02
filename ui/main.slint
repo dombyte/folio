@@ -2,28 +2,33 @@ import { Theme } from "design/index.slint";
 import { GateScreens } from "pages/gate/gate.slint";
 import { MainWindow } from "pages/shell/shell.slint";
 import { Gate, Screen } from "pages/gate/state.slint";
+export { MonthBar } from "design/index.slint";
 export { Failures } from "pages/gate/shared.slint";
 export { Main, Page, Notice, NoticeKind, FullCheckState, Toast, ToastKind } from "pages/shell/state.slint";
 export { Editor, EditorPart, EditorFile, SplitHint, AmountHint } from "pages/editor/state.slint";
 export { Budgets, BudgetsState, BudgetItem, BudgetGroup } from "pages/budgets/state.slint";
 export { Goals, GoalsState, GoalDialog, Goal } from "pages/goals/state.slint";
-export { Reports, ReportsState, PeriodRow, ReportShare, PayeeRow, ReportSummary, ReportWords } from "pages/reports/state.slint";
+export { Reports, ReportsState, ReportPart, ReportShare, PayeeRow, ReportSummary, ReportWords } from "pages/reports/state.slint";
 export { Agenda, CalendarState, CalendarCell, CalendarWeek, PlannedItem, Deadline } from "pages/calendar/state.slint";
+export { Cover, Short, Covered } from "pages/shared/cover.slint";
+export { Search, Hit } from "pages/search/state.slint";
+export { MonthView, PanelEntry, BehindAccount, MonthState, MonthCategory, TimelineRow, TimelineDue } from "pages/month/state.slint";
 export { Contracts, ContractsState, ContractDialog, Cost, DueItem, Hint, Item, PickedDate, Reserve, ReserveBill } from "pages/contracts/state.slint";
 export { Rates, RateRow } from "pages/settings/state.slint";
-export { Accounts, AccountsState, AccountDialog, AccountRow, Converted, ValueRow } from "pages/accounts/state.slint";
+export { Accounts, AccountsState, AccountDialog, AccountRow, ValueRow } from "pages/accounts/state.slint";
 export { Settings, SettingsSection, SettingsDialog, DataCheck, LicenseRow, BackupsState, VersionRow, BackupRow } from "pages/settings/state.slint";
 export { TextBlock } from "design/index.slint";
 export { Categories, CategoriesState, CategoryDialog, CategoryGroup, SubCategory, ArchivedCategory, Starter } from "pages/categories/state.slint";
-export { Importer, ImportStep, ImportFailure, ProfileChoice, ReviewRow, SkippedLine, ProfileEditor, PreviewLine, RuleRow, TestResult, SampleColumn, SampleLine } from "pages/import/state.slint";
-export { Overview, OverviewState, OverviewWorth, OverviewOwned, OverviewDated, OverviewTile, OverviewKpi, OverviewRate, OverviewFlow, OverviewShare, OverviewSpending, OverviewGoal, OverviewBudgets, OverviewCard, OverviewSettings, OverviewCustom, OverviewHidden } from "pages/overview/state.slint";
-export { BarPair, ChartTick, ChoiceCheck } from "design/index.slint";
-export { Transactions, ListState, Detail, TxDetail, DetailPart, DetailFile, Question } from "pages/transactions/state.slint";
+export { Importer, ImportStep, ImportFailure, ProfileChoice, PickedRule, ReviewRow, SkippedLine, ProfileEditor, PreviewLine, RuleRow, TestResult, SampleColumn, SampleLine } from "pages/import/state.slint";
+export { Home, HomeState, HomeGroup, HomeGoal, HomeOver, HomeDated } from "pages/home/state.slint";
+export { BarPair, ChartTick, DatePoint } from "design/index.slint";
+export { Transactions, ListState, Detail, TxDetail, Expense, DetailPart, DetailFile, Question } from "pages/transactions/state.slint";
 export { TxRow, RowKind, DateParts, PlainExport } from "pages/shared/types.slint";
 export { RangePick } from "pages/shared/range.slint";
 export { Gate, Screen, Check, Failure, RecentWorkspace, Source } from "pages/gate/state.slint";
 export { MenuSearch, Month, Dates, CategoryIcons, Lead } from "design/index.slint";
 import { Layers } from "design/index.slint";
+export { Layers }
 import { FirstStart, UpdateUnfinished } from "pages/update/views.slint";
 import { Update } from "pages/update/state.slint";
 import { Settings } from "pages/settings/state.slint";
@@ -38,6 +43,11 @@ export component App inherits Window {
     min-width: 420px;
     min-height: 520px;
     background: Theme.bg;
+    default-font-family: Theme.font;
+
+    public function set-font(family: string, scale: float) {
+        Theme.set-font(family, scale);
+    }
 
     /// Applies the stored theme: 0 system, 1 light, 2 dark.
     public function set-scheme(theme: int) {

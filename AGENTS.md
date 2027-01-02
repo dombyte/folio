@@ -53,7 +53,8 @@ flowchart TD
 - List reads are SQL in `storage`, called through `workflow` and tested against real workspaces.
 - A transaction is one `entry` with two or more `line` rows (double-entry). A line names an account or a
   category, never both; neither means uncategorised. `value` is in the entry's currency, adds up to zero
-  and is never zero; `quantity` is what the account holds, in its unit. There is no `kind` column: income,
+  and is never zero; `quantity` is what the account holds, in its unit, and `line.currency` is that unit. The two differ
+  only on the receiving line of a transfer between currencies (an exchange takes both amounts, no rate). There is no `kind` column: income,
   expense and transfer follow from the lines, and the UI never shows debit or credit. `workflow` checks
   these rules, also on import, because SQLite cannot.
 - Entries are immutable: a DB trigger blocks UPDATE of `entry`, and of `line` except `category`, which
@@ -65,11 +66,20 @@ flowchart TD
   always count cents, so paying into a valued account is a transfer. A balance is what was recorded; the value of a valued
   account is its last `valuation` entered by hand plus the entries after that day, moved on by an asset's yearly rate
   (`core::worth`). Exchange rates are units per euro in 1e-8; a downloaded one never replaces one entered by hand.
+- A recurring item with a target account is a regular transfer, within one currency: recording it makes a
+  transfer, and no month figure counts it as income or spending. An export holding one, or a transfer between
+  currencies, carries a newer version, so that an older Folio refuses it.
+- An import marks the rows that pay a regular payment or transfer (same account and direction, amount within
+  10 %, date within the interval's tolerance, dates in order); the review can leave one open, and rolling the import
+  back opens the dates again.
 - A budget is a change row per category and month that holds until a later one; removing it drops the later
   ones. A parent's limit is its own amount or the sum of its sub-categories' budgets, whichever is more, worked
   out on read (`core::budget`).
 - Queries cover a fixed or free period and page; there is no "All" period. Only balances read the whole
   history. A savings goal on a category counts from its start date.
+- A sum over accounts is in the main currency, each amount by the last rate up to its day (`workflow::exchange`);
+  headline totals that were converted show `≈`, and what has no rate is not counted and is named. One account keeps
+  its own currency.
 - Actions that change or read data are ready for a later server: one named function and one transaction
   each, plain data in and out (no connections, paths or SQL; attachments as content), input checked inside,
   errors as codes, and a result that says what changed. Opening, creating, exporting and importing take the
@@ -124,7 +134,8 @@ flowchart TD
 - A new dependency needs the maintainer's approval and a license that
   `deny.toml` allows; the approved ones are listed in the root `Cargo.toml` and the crate manifests.
   `zip` is limited to deflate. Font: Plus Jakarta Sans, vendored under `ui/assets/fonts`
-  (OFL).
+  (OFL), is the default; the settings offer installed fonts for the app and for PDFs, and a family that is missing
+  or cannot be embedded falls back to it.
 - Long or background work (versions, maintenance, import) runs through
   `jobs::JobRunner`: one worker owns the `Workspace`, priority user > maintenance.
   The UI submits jobs with a completion callback that always fires (with an error if the job
@@ -169,8 +180,13 @@ crates/app/            startup, view models, jobs -> UI, files, preferences
 - Every component and state, light and dark, is in the component gallery (a dev-only window).
 - Every control has an accessible role and label.
 - Logic lives in Rust. `.slint` files hold layout, view state and wiring.
-- Creating and editing open in a dialog over the page or, for a single value, a popover at its button; never a form
-  beside the list.
+- Creating and editing open in the panel at the right edge: beside the page from `break-detail` on, as a sheet over
+  it below. It asks before it drops typed input. A dialog over the page is only for what stops everything else:
+  permanent deletion, going back to a version, an update. The start screens
+  have no page beside them: their forms are one centred column.
+- From `break-detail` on, the Month, Transactions, Plan and Wealth views keep a panel at the right edge, never
+  empty: a summary of the view until something is picked, then that item with its actions at the bottom. There a
+  click on a row picks it; below, it does what the panel's button would.
 - Renderer: femtovg (OpenGL), software renderer if femtovg cannot start.
 - Texts use Slint's translations: English in `@tr()` in the `.slint` files, German in
   `ui/translations/de/LC_MESSAGES/folio-ui.po` (without a context: run `slint-tr-extractor` with
@@ -182,8 +198,8 @@ crates/app/            startup, view models, jobs -> UI, files, preferences
 - Load only what is shown or requested. There is no "All" period and the history is never loaded whole: queries go
   through `workflow` by period, filter and page into a custom `slint::Model`; balances, totals, charts, budgets and
   subscription hints come from SQL aggregates or their own bounded queries. After a change only what is on screen is
-  reloaded. Search covers the selected period or, on request, all history, runs in the database as a
-  job and returns pages.
+  reloaded. One search, in the top bar (Ctrl K), covers pages, actions, names and all history; it runs in the database as
+  a job, and only a misspelt name is corrected before the full-text search.
 - Opening a workspace shows its opening steps, fed by the job.
 - MSRV 1.100. `slint`, `slint-build` and `i-slint-backend-testing` are pinned to the same exact version.
 

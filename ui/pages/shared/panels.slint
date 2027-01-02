@@ -1,0 +1,302 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+// The side panels of Plan and Wealth: they read what their page already has.
+
+import { Theme, Caption, Title, BigAmount, Dates, Button, DetailRow, Section, MonthBars, SidePanel, PanelBody, PanelActions, PanelRow, Callout, Tone } from "../../design/index.slint";
+import { Budgets, BudgetItem } from "../budgets/state.slint";
+import { Goals } from "../goals/state.slint";
+import { Contracts } from "../contracts/state.slint";
+import { Accounts, AccountRow } from "../accounts/state.slint";
+import { PlainExport } from "types.slint";
+import { Reports, ReportsState, ReportShare } from "../reports/state.slint";
+import { AccountMenu } from "../accounts/page.slint";
+import { Terms } from "../contracts/page.slint";
+import { Words } from "words.slint";
+
+component Head inherits HorizontalLayout {
+    in property <string> title;
+    callback close();
+    spacing: Theme.space-s;
+    Title { text: root.title; wrap: word-wrap; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; }
+    Button { text: @tr("Close"); kind: ghost; clicked => { root.close(); } }
+}
+
+component BudgetPicked inherits VerticalLayout {
+    in property <BudgetItem> item;
+    spacing: Theme.space-s;
+    Head { title: root.item.sub == "" ? root.item.name : root.item.sub; close => { Budgets.picked = ""; } }
+    BigAmount { text: root.item.budgeted ? root.item.limit : root.item.spent; }
+    Caption { text: root.item.budgeted ? @tr("a month") : @tr("spent, without a budget"); wrap: word-wrap; }
+    Section { text: @tr("Spent, month by month"); font-size: Theme.text-body; min-width: 0; overflow: elide; }
+    MonthBars { bars: root.item.history; }
+    VerticalLayout {
+        if root.item.usual != "": DetailRow { label: @tr("Usual month"); value: root.item.usual; }
+        DetailRow { label: @tr("Spent in {}", Dates.month(Budgets.month)); value: root.item.spent; }
+        if root.item.budgeted: DetailRow { label: root.item.state == 2 ? @tr("Over") : @tr("Left"); value: root.item.rest; }
+    }
+}
+
+component BudgetActions inherits PanelActions {
+    in property <BudgetItem> item;
+    Button { text: root.item.budgeted ? @tr("Change budget") : @tr("Set budget"); clicked => { Budgets.edit(root.item.id); } }
+    Button { text: @tr("Show transactions"); kind: secondary; clicked => { Budgets.show(root.item.id); } }
+    if root.item.budgeted: Button { text: @tr("Remove budget"); kind: remove; clicked => { Budgets.remove-for(root.item.id); } }
+}
+
+component OverRow inherits VerticalLayout {
+    in property <BudgetItem> item;
+    if root.item.state == 2: PanelRow {
+        title: @tr("{} is over budget", root.item.sub == "" ? root.item.name : root.item.sub);
+        meta: @tr("{0} of {1}", root.item.spent, root.item.limit);
+        divided: true;
+        clickable: true;
+        clicked => { Budgets.picked = root.item.id; }
+    }
+}
+
+export component BudgetSide inherits SidePanel {
+    PanelBody {
+        for group in Budgets.rows: VerticalLayout {
+            if group.head.id == Budgets.picked: BudgetPicked { item: group.head; }
+            for sub in group.subs: VerticalLayout { if sub.id == Budgets.picked: BudgetPicked { item: sub; } }
+        }
+        for group in Budgets.unbudgeted: VerticalLayout {
+            if group.head.id == Budgets.picked: BudgetPicked { item: group.head; }
+            for sub in group.subs: VerticalLayout { if sub.id == Budgets.picked: BudgetPicked { item: sub; } }
+        }
+        if Budgets.picked == "": VerticalLayout {
+            spacing: Theme.space-s;
+            Title { text: Dates.month-year(Budgets.month, Budgets.year); font-size: Theme.text-brand; wrap: word-wrap; min-width: 0; }
+            if Budgets.rows.length > 0: VerticalLayout {
+                spacing: Theme.space-s;
+                BigAmount { text: Budgets.rest; }
+                Caption { text: Budgets.over ? @tr("Over your budgets") : @tr("Left of your budgets"); color: Budgets.over ? Theme.neg : Theme.mut; wrap: word-wrap; min-width: 0; }
+                VerticalLayout {
+                    DetailRow { label: @tr("Budgeted"); value: Budgets.total; }
+                    DetailRow { label: @tr("Spent"); value: Budgets.spent; }
+                }
+            }
+            Caption { text: @tr("Select a category to see it here."); wrap: word-wrap; }
+            VerticalLayout {
+                for group in Budgets.rows: VerticalLayout {
+                    OverRow { item: group.head; }
+                    for sub in group.subs: OverRow { item: sub; }
+                }
+            }
+        }
+    }
+    for group in Budgets.rows: VerticalLayout {
+        if group.head.id == Budgets.picked: BudgetActions { item: group.head; }
+        for sub in group.subs: VerticalLayout { if sub.id == Budgets.picked: BudgetActions { item: sub; } }
+    }
+    for group in Budgets.unbudgeted: VerticalLayout {
+        if group.head.id == Budgets.picked: BudgetActions { item: group.head; }
+        for sub in group.subs: VerticalLayout { if sub.id == Budgets.picked: BudgetActions { item: sub; } }
+    }
+}
+
+export component GoalSide inherits SidePanel {
+    PanelBody {
+        for goal in Goals.cards: VerticalLayout {
+            if goal.id == Goals.picked: VerticalLayout {
+                spacing: Theme.space-s;
+                Head { title: goal.name; close => { Goals.picked = ""; } }
+                BigAmount { text: goal.saved; }
+                Caption { text: goal.source == "" ? @tr("of {}", goal.target) : @tr("of {0} in {1}", goal.target, goal.source); wrap: word-wrap; }
+                Section { text: @tr("Paid in each month"); font-size: Theme.text-body; min-width: 0; overflow: elide; }
+                MonthBars { bars: goal.history; }
+                VerticalLayout {
+                    if !goal.done: DetailRow { label: @tr("Still needed"); value: goal.needed; }
+                    if !goal.done && goal.date != "": DetailRow { label: @tr("A month until {}", goal.date); value: goal.rate; }
+                    if goal.reached != 0: DetailRow {
+                        label: @tr("At your pace");
+                        value: Dates.month-year(floor(mod(goal.reached, 512) / 32), floor(goal.reached / 512));
+                    }
+                }
+            }
+        }
+        if Goals.picked == "": VerticalLayout {
+            spacing: Theme.space-s;
+            Title { text: @tr("All goals"); }
+            if Goals.cards.length > 0: DetailRow { label: @tr("Reached"); value: @tr("{0} of {1}", Goals.reached, Goals.cards.length); }
+            if Goals.cards.length > 0: Caption { text: @tr("Select a goal to see it here."); wrap: word-wrap; }
+            for goal in Goals.cards: PanelRow {
+                title: goal.name;
+                meta: goal.done ? @tr("Reached") : goal.date == "" ? @tr("No target date") : @tr("{0} a month to reach it by {1}", goal.rate, goal.date);
+                value: @tr("{} %", goal.percent);
+                clickable: true;
+                clicked => { Goals.picked = goal.id; }
+            }
+        }
+    }
+    for goal in Goals.cards: VerticalLayout {
+        if goal.id == Goals.picked: PanelActions {
+            Button { text: @tr("Edit goal"); clicked => { Goals.edit(goal.id); } }
+            if goal.fundable: Button { text: @tr("Add money"); kind: secondary; clicked => { Goals.add-money(goal.id); } }
+            Button { text: @tr("Delete"); kind: remove; clicked => { Goals.ask-delete(goal.id); } }
+        }
+    }
+}
+
+export component RegularSide inherits SidePanel {
+    PanelBody {
+        for item in Contracts.items: VerticalLayout {
+            if item.id == Contracts.picked: VerticalLayout {
+                spacing: Theme.space-s;
+                Head { title: item.name; close => { Contracts.picked = ""; } }
+                BigAmount { text: item.amount; }
+                Caption { text: Terms.meta(item); wrap: word-wrap; min-width: 0; }
+                if item.contract != 0: Callout { tone: item.warn ? Tone.warn : Tone.accent; title: Terms.contract(item); }
+                VerticalLayout {
+                    DetailRow { label: @tr("Account"); value: item.other == "" ? item.account : @tr("{0} → {1}", item.account, item.other); }
+                    if item.category != "": DetailRow { label: @tr("Category"); value: item.category; }
+                    DetailRow { label: @tr("A year"); value: item.yearly; }
+                }
+            }
+        }
+        if Contracts.picked == "": VerticalLayout {
+            spacing: Theme.space-s;
+            Title { text: @tr("Next 30 days"); font-size: Theme.text-brand; min-width: 0; wrap: word-wrap; }
+            Caption { text: @tr("Select a payment to see it here."); wrap: word-wrap; }
+            VerticalLayout {
+                for due in Contracts.upcoming: PanelRow {
+                    title: due.name;
+                    meta: due.date;
+                    value: due.amount;
+                    divided: true;
+                    clickable: true;
+                    clicked => { Contracts.picked = due.id; }
+                }
+            }
+        }
+    }
+    for item in Contracts.items: VerticalLayout {
+        if item.id == Contracts.picked: PanelActions {
+            if item.next == 1: Button { text: @tr("Record payment"); clicked => { Contracts.record(item.id); } }
+            Button { text: @tr("Edit"); kind: secondary; clicked => { Contracts.edit(item.id); } }
+            Button { text: @tr("Delete"); kind: remove; clicked => { Contracts.ask-delete(item.id); } }
+        }
+    }
+}
+
+component AccountPicked inherits VerticalLayout {
+    in property <AccountRow> account;
+    property <bool> valued: root.account.kind == 4 || root.account.kind == 5;
+    spacing: Theme.space-s;
+    HorizontalLayout {
+        spacing: Theme.space-xs;
+        Title { text: root.account.name; wrap: word-wrap; min-width: 0; horizontal-stretch: 1; vertical-alignment: center; }
+        AccountMenu { account: root.account; }
+        Button { text: @tr("Close"); kind: ghost; clicked => { Accounts.picked = ""; } }
+    }
+    BigAmount { text: root.account.balance; }
+    Caption {
+        text: root.account.valued-on == "" ? Words.account-kind(root.account.kind)
+            : root.account.rate != "" ? @tr("Estimated, {} % a year", root.account.rate) : @tr("Value from {}", root.account.valued-on);
+        wrap: word-wrap;
+        min-width: 0;
+    }
+    Section { text: root.valued ? @tr("Value, last 6 months") : @tr("Balance, last 6 months"); font-size: Theme.text-body; min-width: 0; overflow: elide; }
+    MonthBars { bars: root.account.bars; }
+    if root.account.paid != "": VerticalLayout {
+        DetailRow { label: @tr("Paid in"); value: root.account.paid; }
+        DetailRow { label: @tr("Gain"); value: root.account.gain; }
+    }
+}
+
+component AccountActions inherits PanelActions {
+    in property <AccountRow> account;
+    property <bool> valued: root.account.kind == 4 || root.account.kind == 5;
+    if root.valued: Button { text: @tr("Update value"); clicked => { Accounts.update-value(root.account.id); } }
+    if root.valued: Button { text: @tr("Show history"); kind: secondary; clicked => { Accounts.show-values(root.account.id); } }
+    if !root.valued: Button { text: @tr("Show transactions"); clicked => { Accounts.show-transactions(root.account.id); } }
+    Button { text: @tr("Edit"); kind: secondary; clicked => { Accounts.edit(root.account.id); } }
+}
+
+component ActionsMatch inherits VerticalLayout {
+    in property <[AccountRow]> rows;
+    for account in root.rows: VerticalLayout { if account.id == Accounts.picked: AccountActions { account: account; } }
+}
+
+component AccountMatch inherits VerticalLayout {
+    in property <[AccountRow]> rows;
+    for account in root.rows: VerticalLayout { if account.id == Accounts.picked: AccountPicked { account: account; } }
+}
+
+component Stale inherits VerticalLayout {
+    in property <[AccountRow]> rows;
+    for account in root.rows: VerticalLayout {
+        if account.note == 5 || account.note == 6: PanelRow {
+            title: account.name;
+            meta: account.note == 5 ? @tr("no value yet") : @tr("value of {}", account.valued-on);
+            warn: true;
+            clickable: true;
+            clicked => { Accounts.picked = account.id; }
+        }
+    }
+}
+
+export component AccountSide inherits SidePanel {
+    PanelBody {
+        AccountMatch { rows: Accounts.cards; }
+        AccountMatch { rows: Accounts.savings; }
+        AccountMatch { rows: Accounts.loans; }
+        AccountMatch { rows: Accounts.investments; }
+        AccountMatch { rows: Accounts.assets-held; }
+        if Accounts.picked == "": VerticalLayout {
+            spacing: Theme.space-s;
+            Title { text: @tr("What you have"); wrap: word-wrap; min-width: 0; }
+            Caption { text: @tr("Select an account to see it here."); wrap: word-wrap; }
+            DetailRow { label: @tr("Accounts"); value: Accounts.balance; }
+            DetailRow { label: @tr("Assets"); value: Accounts.worth-now; }
+            Stale { rows: Accounts.investments; }
+            Stale { rows: Accounts.assets-held; }
+        }
+    }
+    ActionsMatch { rows: Accounts.cards; }
+    ActionsMatch { rows: Accounts.savings; }
+    ActionsMatch { rows: Accounts.loans; }
+    ActionsMatch { rows: Accounts.investments; }
+    ActionsMatch { rows: Accounts.assets-held; }
+}
+
+component ReportPicked inherits VerticalLayout {
+    in property <ReportShare> share;
+    spacing: Theme.space-s;
+    Head { title: root.share.name; close => { Reports.picked = ""; } }
+    BigAmount { text: root.share.amount; }
+    Caption { text: @tr("{} % of the expenses in this period", root.share.percent); wrap: word-wrap; min-width: 0; }
+    Section { text: @tr("By month"); font-size: Theme.text-body; min-width: 0; overflow: elide; }
+    MonthBars { bars: root.share.history; }
+    VerticalLayout {
+        for part in root.share.parts: DetailRow { label: part.name == "" ? @tr("Other") : part.name; value: part.amount; }
+    }
+}
+
+export component ReportSide inherits SidePanel {
+    PanelBody {
+        for share in Reports.shares: VerticalLayout {
+            if share.kind == 0 && share.id == Reports.picked: ReportPicked { share: share; }
+        }
+        // An empty period has no figures to set against the one before.
+        if Reports.picked == "" && Reports.empty == 0: VerticalLayout {
+            spacing: Theme.space-s;
+            Title { text: @tr("Against the period before"); wrap: word-wrap; min-width: 0; }
+            Caption { text: @tr("Select a category to see it here."); wrap: word-wrap; }
+            if Reports.summary.income-change != "": DetailRow { label: @tr("Income"); value: Reports.summary.income-change; }
+            if Reports.summary.expense-change != "": DetailRow { label: @tr("Spending"); value: Reports.summary.expense-change; }
+            if Reports.summary.income-change == "" && Reports.summary.expense-change == "": Caption { text: @tr("There is nothing to compare with yet."); wrap: word-wrap; }
+            if Reports.summary.top-name != "": DetailRow { label: @tr("Most went to"); value: Reports.summary.top-name; }
+        }
+    }
+    PanelActions {
+        if Reports.picked != "": Button { text: @tr("Show these transactions"); clicked => { Reports.open-category(Reports.picked); } }
+        Button {
+            text: @tr("Print as PDF");
+            kind: secondary;
+            enabled: Reports.state == ReportsState.ready && Reports.empty == 0;
+            clicked => { Reports.asked = PlainExport.print; }
+        }
+    }
+}

@@ -1,5 +1,5 @@
 import { PlainExport } from "../shared/types.slint";
-import { Theme, Body, Title, Button, ButtonKind, Dialog, Dates } from "../../design/index.slint";
+import { Theme, Body, Title, Button, Dialog, Dates } from "../../design/index.slint";
 import { Reports, ReportSummary, ReportWords } from "state.slint";
 
 /// Asks before the report leaves the workspace, as a file or a page to print.
@@ -25,7 +25,7 @@ export component ReportExport inherits Dialog {
     // The texts of the printed report.
     property <ReportWords> page: {
         title: root.facts.year != 0 ? @tr("Report {}", root.facts.year) : @tr("Report"),
-        subtitle: @tr("{0} · {1} · all accounts", Dates.span(Reports.from, Reports.to), Reports.currencies[Reports.currency]),
+        subtitle: @tr("{0} · {1} · all accounts", Dates.span(Reports.from, Reports.to), Reports.currency),
         footer: @tr("Folio · printed {}", Dates.short(root.facts.today)),
         income: @tr("Income"),
         expenses: @tr("Expenses"),
@@ -65,7 +65,7 @@ export component ReportExport inherits Dialog {
     Body {
         text: root.printing
             ? @tr("The report for {} as a PDF to print or keep. The temporary file is deleted when you close the workspace.", Dates.span(Reports.from, Reports.to))
-            : @tr("The tables of this report for {0}, in {1}, as CSV for spreadsheets.", Dates.span(Reports.from, Reports.to), Reports.currencies[Reports.currency]);
+            : @tr("The tables of this report for {0}, in {1}, as CSV for spreadsheets.", Dates.span(Reports.from, Reports.to), Reports.currency);
         wrap: word-wrap;
     }
     HorizontalLayout {

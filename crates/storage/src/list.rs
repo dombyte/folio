@@ -7,7 +7,7 @@
 use folio_core::ports::RepoResult;
 use folio_core::{Attachment, Currency, EntryKind, Posting, subscription};
 use rusqlite::types::Value;
-use rusqlite::{Row, params_from_iter};
+use rusqlite::{Row, params, params_from_iter};
 use time::Date;
 use uuid::Uuid;
 
@@ -22,8 +22,6 @@ pub enum Categories {
     None,
     /// Entries or parts in one of these.
     In(Vec<Uuid>),
-    /// Entries or parts in none of these, those without a category included.
-    Without(Vec<Uuid>),
 }
 
 /// Which entries the list shows.
@@ -33,8 +31,6 @@ pub struct Selection {
     pub from: Option<Date>,
     pub to: Option<Date>,
     pub account: Option<Uuid>,
-    /// Only these accounts; empty for all.
-    pub accounts: Vec<Uuid>,
     /// Only what this import made, edited versions included.
     pub import_run: Option<Uuid>,
     pub categories: Categories,
@@ -61,6 +57,7 @@ pub struct DaySum {
 /// The expenses under one name, as written, in one currency.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PayeeSum {
+    pub date: Date,
     pub currency: Currency,
     /// The counterparty, else the description.
     pub name: String,
@@ -106,6 +103,8 @@ pub struct ListRow {
     pub cancelled_by: Option<Uuid>,
     /// The account on the other side of a transfer.
     pub other_account: Option<Uuid>,
+    /// What the transfer changes there, in that account's currency.
+    pub other_amount: Option<i64>,
     pub attachments: usize,
 }
 
@@ -151,10 +150,6 @@ impl Sql {
         if let Some(id) = s.account {
             all.push(format!("e.account_id = {}", self.id(id)));
         }
-        if !s.accounts.is_empty() {
-            let ids = self.ids(&s.accounts);
-            all.push(format!("e.account_id IN ({ids})"));
-        }
         match &s.categories {
             Categories::Any => {}
             Categories::None => all.push(
@@ -163,14 +158,6 @@ impl Sql {
                     .into(),
             ),
             Categories::In(ids) => all.push(self.in_categories(ids)),
-            Categories::Without(ids) => {
-                let own = self.outside("e.category_id", ids);
-                let part = self.outside("p.category_id", ids);
-                all.push(format!(
-                    "((NOT EXISTS (SELECT 1 FROM split p WHERE p.entry_id = e.id) AND {own}) \
-                     OR EXISTS (SELECT 1 FROM split p WHERE p.entry_id = e.id AND {part}))"
-                ));
-            }
         }
         if !s.terms.is_empty() {
             let text = self.text(&s.terms);
@@ -183,12 +170,6 @@ impl Sql {
         let own = self.ids(ids);
         let part = self.ids(ids);
         format!("(e.category_id IN ({own}) OR EXISTS (SELECT 1 FROM split p WHERE p.entry_id = e.id AND p.category_id IN ({part})))")
-    }
-
-    /// That `column` names none of `ids`.
-    fn outside(&mut self, column: &str, ids: &[Uuid]) -> String {
-        let ids = self.ids(ids);
-        format!("({column} IS NULL OR {column} NOT IN ({ids}))")
     }
 
     /// Terms of three characters and more come from the FTS5 trigram index; it cannot answer
@@ -222,11 +203,6 @@ impl Sql {
                 let own = self.ids(ids);
                 let part = self.ids(ids);
                 format!("CASE WHEN e.category_id IN ({own}) THEN e.amount_cents ELSE {parts} IN ({part})) END")
-            }
-            // An entry the filter lets through counts whole unless it is split.
-            Categories::Without(ids) => {
-                let part = self.outside("p.category_id", ids);
-                format!("coalesce((SELECT sum(p.amount_cents) FROM split p WHERE p.entry_id = e.id AND {part}), e.amount_cents)")
             }
         }
     }
@@ -263,7 +239,7 @@ impl Tx<'_> {
 
     /// Sums by category and currency, of expenses only or of everything but transfers; a split counts
     /// with each of its parts, and the category filter picks parts.
-    pub fn category_sums(&mut self, selection: &Selection, kind: Option<EntryKind>) -> RepoResult<Vec<CategorySum>> {
+    pub fn category_sums(&mut self, selection: &Selection, kind: Option<EntryKind>) -> RepoResult<Vec<(Date, CategorySum)>> {
         let mut sql = Sql::default();
         let filter = sql.filter(selection);
         let part = "coalesce(s.category_id, e.category_id)";
@@ -274,16 +250,15 @@ impl Tx<'_> {
                 let ids = sql.ids(ids);
                 format!("{part} IN ({ids})")
             }
-            Categories::Without(ids) => sql.outside(part, ids),
         };
         let kinds = kind.map_or_else(|| "<> 'transfer'".to_owned(), |k| format!("= '{}'", k.as_str()));
         let query = format!(
-            "SELECT coalesce(s.category_id, e.category_id) AS category, e.currency, sum(coalesce(s.amount_cents, e.amount_cents)) \
+            "SELECT coalesce(s.category_id, e.category_id) AS category, e.currency, sum(coalesce(s.amount_cents, e.amount_cents)), e.date \
              FROM posting e LEFT JOIN split s ON s.entry_id = e.id \
-             WHERE e.kind {kinds} AND {filter} AND {counted} GROUP BY category, e.currency"
+             WHERE e.kind {kinds} AND {filter} AND {counted} GROUP BY category, e.currency, e.date"
         );
         self.all(&query, params_from_iter(sql.values), |r| {
-            Ok(CategorySum { category: parse_opt(r, 0)?, currency: parse(r, 1)?, cents: r.get(2)? })
+            Ok((parse_date(r, 3)?, CategorySum { category: parse_opt(r, 0)?, currency: parse(r, 1)?, cents: r.get(2)? }))
         })
     }
 
@@ -315,18 +290,54 @@ impl Tx<'_> {
     }
 
     /// The expenses from `from` to `to` summed by name, in the order the names were first written.
-    pub fn payee_sums(&mut self, from: Date, to: Date) -> RepoResult<Vec<PayeeSum>> {
+    pub fn payee_sums(&mut self, from: Date, to: Date, account: Option<Uuid>) -> RepoResult<Vec<PayeeSum>> {
         let query = "SELECT currency, trim(CASE WHEN trim(coalesce(counterparty, '')) <> '' THEN counterparty ELSE description END) AS name, \
              count(*) FILTER (WHERE cancels IS NULL AND NOT EXISTS (SELECT 1 FROM entry n WHERE n.cancels = p.id)), \
-             sum(amount_cents) FROM posting p WHERE kind = 'expense' AND date BETWEEN ?1 AND ?2 GROUP BY currency, name ORDER BY min(seq)";
-        self.all(query, [from.to_julian_day(), to.to_julian_day()], |r| {
+             sum(amount_cents), date FROM posting p WHERE kind = 'expense' AND date BETWEEN ?1 AND ?2 AND (?3 IS NULL OR account_id = ?3) GROUP BY currency, name, date ORDER BY min(seq)";
+        self.all(query, params![from.to_julian_day(), to.to_julian_day(), account], |r| {
             Ok(PayeeSum {
                 currency: parse(r, 0)?,
                 name: r.get(1)?,
                 payments: usize::try_from(r.get::<_, i64>(2)?).unwrap_or(0),
                 cents: r.get(3)?,
+                date: parse_date(r, 4)?,
             })
         })
+    }
+
+    /// The names money was paid to or came from, the most used first.
+    pub fn payee_names(&mut self) -> RepoResult<Vec<String>> {
+        let query = format!(
+            "SELECT name FROM (SELECT trim(CASE WHEN trim(coalesce(counterparty, '')) <> '' THEN counterparty ELSE description END) AS name \
+             FROM posting e WHERE kind <> 'transfer' AND {VISIBLE}) WHERE name <> '' GROUP BY name ORDER BY count(*) DESC, name"
+        );
+        self.all(&query, [], |r| r.get(0))
+    }
+
+    /// The ids of the selected rows of `payee` that are neither split nor reversed and filed under `from`
+    /// or nothing. Read row by row.
+    pub fn same_payee(&mut self, selection: &Selection, payee: &str, kind: EntryKind, from: Option<Uuid>) -> RepoResult<Vec<Uuid>> {
+        let mut sql = Sql::default();
+        let filter = sql.filter(selection);
+        let kind = sql.value(Value::Text(kind.as_str().to_owned()));
+        let from = sql.value(from.map_or(Value::Null, |id| Value::Blob(id.as_bytes().to_vec())));
+        let query = format!(
+            "SELECT e.id, e.counterparty FROM posting e WHERE {filter} AND e.kind = {kind} AND e.cancels IS NULL \
+             AND NOT EXISTS (SELECT 1 FROM entry n WHERE n.cancels = e.id) \
+             AND NOT EXISTS (SELECT 1 FROM split p WHERE p.entry_id = e.id) \
+             AND (e.category_id IS NULL OR e.category_id = {from}) ORDER BY e.date DESC, e.id DESC"
+        );
+        let payee = payee.to_lowercase();
+        let mut stmt = self.tx.prepare_cached(&query).map_err(repo)?;
+        let mut rows = stmt.query(params_from_iter(sql.values)).map_err(repo)?;
+        let mut found = Vec::new();
+        while let Some(r) = rows.next().map_err(repo)? {
+            let name: Option<String> = r.get(1).map_err(repo)?;
+            if name.is_some_and(|n| n.to_lowercase() == payee) {
+                found.push(parse(r, 0).map_err(repo)?);
+            }
+        }
+        Ok(found)
     }
 
     /// The import runs, newest first. Both halves of a transfer are one imported row; edits and
@@ -366,6 +377,21 @@ impl Tx<'_> {
         )
     }
 
+    /// (id, date, currency, cents) of the `take` largest expenses of each day and currency that were not
+    /// reversed: the largest of all are among them, whatever the rate of each day.
+    pub fn expense_candidates(&mut self, selection: &Selection, take: usize) -> RepoResult<Vec<(Uuid, Date, Currency, i64)>> {
+        let mut sql = Sql::default();
+        let filter = sql.filter(selection);
+        let take = sql.value(Value::Integer(i64::try_from(take).unwrap_or(i64::MAX)));
+        let standing = "e.kind = 'expense' AND e.cancels IS NULL AND NOT EXISTS (SELECT 1 FROM entry n WHERE n.cancels = e.id)";
+        let query = format!(
+            "SELECT id, date, currency, amount_cents FROM (SELECT e.id, e.date, e.currency, e.amount_cents, \
+             row_number() OVER (PARTITION BY e.date, e.currency ORDER BY e.amount_cents, e.id) AS place \
+             FROM posting e WHERE {filter} AND {standing}) WHERE place <= {take}"
+        );
+        self.all(&query, params_from_iter(sql.values), |r| Ok((r.get(0)?, parse_date(r, 1)?, parse(r, 2)?, r.get(3)?)))
+    }
+
     /// The row of one entry, listed or not: the one on `account`, else a transfer's receiving side.
     pub fn entry_row(&mut self, id: Uuid, account: Option<Uuid>) -> RepoResult<Option<ListRow>> {
         let mut rows = self.rows("e.id = ? ORDER BY e.position", vec![Value::Blob(id.as_bytes().to_vec())])?;
@@ -387,7 +413,8 @@ impl Tx<'_> {
             "SELECT {columns}, \
              (SELECT c.id FROM entry c WHERE c.cancels = e.id), \
              (SELECT o.account_id FROM line o WHERE o.entry_id = e.id AND o.account_id IS NOT NULL AND o.position <> e.position), \
-             (SELECT count(*) FROM attachment a WHERE a.entry_id = e.id) \
+             (SELECT count(*) FROM attachment a WHERE a.entry_id = e.id), \
+             (SELECT o.quantity FROM line o WHERE o.entry_id = e.id AND o.account_id IS NOT NULL AND o.position <> e.position) \
              FROM posting e WHERE {tail}"
         );
         let mut stmt = self.tx.prepare_cached(&query).map_err(repo)?;
@@ -396,13 +423,24 @@ impl Tx<'_> {
         while let Some(r) = found.next().map_err(repo)? {
             let n = POSTING_COLUMNS.split(", ").count();
             entries.push(posting_from_row(r).map_err(repo)?);
-            extras.push((parse_opt(r, n).map_err(repo)?, parse_opt(r, n + 1).map_err(repo)?, count_of(r, n + 2).map_err(repo)?));
+            extras.push((
+                parse_opt(r, n).map_err(repo)?,
+                parse_opt(r, n + 1).map_err(repo)?,
+                count_of(r, n + 2).map_err(repo)?,
+                r.get(n + 3).map_err(repo)?,
+            ));
         }
         attach_splits(&self.tx, &mut entries).map_err(repo)?;
         Ok(entries
             .into_iter()
             .zip(extras)
-            .map(|(entry, (cancelled_by, other_account, attachments))| ListRow { entry, cancelled_by, other_account, attachments })
+            .map(|(entry, (cancelled_by, other_account, attachments, other_amount))| ListRow {
+                entry,
+                cancelled_by,
+                other_account,
+                other_amount,
+                attachments,
+            })
             .collect())
     }
 }

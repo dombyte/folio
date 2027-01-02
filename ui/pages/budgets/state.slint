@@ -1,5 +1,7 @@
 // What the budgets page shows. Rust passes values, never texts of its own.
 
+import { MonthBar } from "../../design/index.slint";
+
 export enum BudgetsState { loading, ready, failed }
 
 // Amounts are formatted; `state`: 0 within, 1 close, 2 over.
@@ -10,8 +12,6 @@ export struct BudgetItem {
     sub: string,
     colour: color,
     coloured: bool,
-    // Its top category's: 0 none, else one past its place in `CategoryIcons.all`.
-    icon: int,
     // Sub-categories over their budget, on a top category's row.
     overs: int,
     budgeted: bool,
@@ -25,12 +25,18 @@ export struct BudgetItem {
     // 2 raised from `note-amount`, 3 only their sum.
     note: int,
     note-amount: string,
+    // Spent in each of the last six months, the shown one last.
+    history: [MonthBar],
+    // What a typical month spends; empty without enough to say.
+    usual: string,
 }
 
 // A top category with its sub-categories.
 export struct BudgetGroup { head: BudgetItem, open: bool, subs: [BudgetItem] }
 
 export global Budgets {
+    // What the side panel shows, empty for the page's summary.
+    in-out property <string> picked;
     in property <BudgetsState> state;
     in property <string> error;
     // The month on screen.
@@ -39,12 +45,12 @@ export global Budgets {
     // Families with a budget in them, and those without one.
     in property <[BudgetGroup]> rows;
     in property <[BudgetGroup]> unbudgeted;
-    // Some category has sub-categories, so rows leave room for the fold buttons.
-    in property <bool> folding;
     in property <string> total;
     in property <string> spent;
     in property <string> rest;
     in property <bool> over;
+    // Currencies the figures leave out for want of a rate.
+    in property <string> left-out;
 
     // The popover that sets one category's budget.
     in property <bool> open;
@@ -59,16 +65,20 @@ export global Budgets {
     // Empty if there is nothing to suggest.
     in property <string> suggestion;
     in property <bool> valid;
-    in property <length> anchor-x;
-    in property <length> anchor-y;
 
     callback shown();
     callback step(int);
     callback toggle(string);
-    callback edit(string, length, length);
+    callback edit(string);
     callback typed();
     callback use-suggestion();
     callback save();
     callback remove();
+    // Ends one category's budget from the side panel, and lists its transactions of the month.
+    callback remove-for(string);
+    callback show(string);
+    // The categories without a budget, to set one from the strip.
+    in property <[string]> free-names;
+    in property <[string]> free-ids;
     callback cancel();
 }

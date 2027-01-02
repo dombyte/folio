@@ -1,0 +1,204 @@
+// SPDX-FileCopyrightText: 2026 dombyte
+// SPDX-License-Identifier: Apache-2.0
+
+// The one table: a head, rows and group lines, each told its columns, so that head and rows stay in line.
+
+import { Theme } from "tokens.slint";
+import { Body, Caption } from "text.slint";
+import { Press } from "press.slint";
+import { Meter, Hint } from "chart.slint";
+import { MonthBar } from "side.slint";
+import { Dates } from "dates.slint";
+import { Button } from "button.slint";
+import { Icons } from "icons.slint";
+
+// `width` 0 shares what the fixed columns leave, by `grow`. `end` puts figures at the right.
+export struct Column { name: string, width: length, grow: float, end: bool, hidden: bool }
+
+// `tone`: 0 plain, 1 muted, 2 positive, 3 negative, 4 warning. `dot` draws the category's dot (`coloured`
+// false: a grey one). `bars` draws months, the last one the shown one, and names the one under the pointer; `meter` a share of `fraction`.
+export struct Cell {
+    text: string,
+    note: string,
+    // The note asks to act rather than says something went wrong.
+    note-warn: bool,
+    tone: int,
+    strong: bool,
+    indent: bool,
+    dot: bool,
+    // A planned one: the dot is a ring.
+    ring: bool,
+    coloured: bool,
+    tint: color,
+    bars: [MonthBar],
+    meter: bool,
+    fraction: float,
+}
+
+component Slot inherits HorizontalLayout {
+    in property <Column> column;
+    // A hidden column leaves its room to the others.
+    property <length> width-of: root.column.hidden ? 0px : root.column.width;
+    min-width: self.width-of;
+    max-width: root.column.hidden ? 0px : root.column.width > 0 ? root.column.width : 100000px;
+    preferred-width: self.width-of;
+    horizontal-stretch: root.column.hidden || root.column.width > 0 ? 0 : root.column.grow;
+}
+
+export component TableHead inherits VerticalLayout {
+    in property <[Column]> columns;
+    HorizontalLayout {
+        height: Theme.row-sub;
+        padding-left: Theme.space-m - Theme.space-xs;
+        padding-right: Theme.space-m - Theme.space-xs;
+        spacing: Theme.space-l;
+        for column in root.columns: Slot {
+            column: column;
+            visible: !column.hidden;
+            if !column.hidden: Body {
+                text: column.name;
+                color: Theme.mut;
+                min-width: 0;
+                horizontal-stretch: 1;
+                horizontal-alignment: column.end ? right : left;
+                vertical-alignment: center;
+                wrap: no-wrap;
+                overflow: elide;
+            }
+        }
+    }
+    Rectangle { height: Theme.stroke; background: Theme.line; }
+}
+
+export component TableRow inherits Rectangle {
+    in property <[Column]> columns;
+    // One per column, in the same order.
+    in property <[Cell]> cells;
+    in property <string> name;
+    in property <string> description;
+    in property <bool> current;
+    in property <bool> last;
+    // A group's line: bold by its cells, and nothing to click.
+    in property <bool> heading;
+    // A fold button before the first cell: 0 none, 1 open, 2 closed.
+    in property <int> fold;
+    in property <string> fold-label;
+    callback clicked();
+    callback folded();
+    // The month bar under the pointer, its words and where its right edge is.
+    property <int> bar-over: -1;
+    property <string> bar-words;
+    property <length> bar-end;
+    height: Theme.row-table;
+    background: root.current ? Theme.accent-soft : ((touch.has-hover || root.bar-over >= 0) && !root.heading) || press.has-focus ? Theme.nav-hover : transparent;
+    border-width: press.has-focus ? Theme.focus : 0;
+    border-color: Theme.accent;
+    accessible-role: button;
+    accessible-enabled: !root.heading;
+    accessible-label: root.name;
+    accessible-description: root.description;
+    accessible-checked: root.current;
+    accessible-action-default => { root.clicked(); }
+    forward-focus: press;
+    touch := TouchArea {
+        enabled: !root.heading;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+    press := Press { enabled: !root.heading; press => { root.clicked(); } }
+    if !root.last: Rectangle { y: parent.height - self.height; height: Theme.stroke; background: Theme.line; }
+    HorizontalLayout {
+        padding-left: Theme.space-m - Theme.space-xs;
+        padding-right: Theme.space-m - Theme.space-xs;
+        spacing: Theme.space-l;
+        for cell[index] in root.cells: slot := Slot {
+            property <color> ink: cell.tone == 1 ? Theme.mut : cell.tone == 2 ? Theme.pos : cell.tone == 3 ? Theme.neg
+                : cell.tone == 4 ? Theme.warn : Theme.fg;
+            column: root.columns[index];
+            visible: !root.columns[index].hidden;
+            spacing: Theme.space-s + Theme.space-xs;
+            if index == 0 && root.fold != 0: Button {
+                width: Theme.chip;
+                icon: root.fold == 1 ? Icons.chev : Icons.chev-right;
+                label: root.fold-label;
+                kind: ghost;
+                clicked => { root.folded(); }
+            }
+            if cell.indent && !root.columns[index].hidden: Rectangle { width: Theme.sub-indent; }
+            if cell.dot && !root.columns[index].hidden: VerticalLayout {
+                alignment: center;
+                Rectangle {
+                    width: Theme.row-dot;
+                    height: self.width;
+                    border-radius: self.width / 2;
+                    background: cell.ring ? transparent : cell.coloured ? Theme.category(cell.tint) : Theme.faint;
+                    border-width: cell.ring ? Theme.focus : 0;
+                    border-color: Theme.warn;
+                }
+            }
+            if cell.bars.length > 0 && !root.columns[index].hidden: HorizontalLayout {
+                alignment: root.columns[index].end ? end : start;
+                spacing: Theme.stroke * 3;
+                padding-top: Theme.space-s + Theme.space-xs;
+                padding-bottom: self.padding-top;
+                for bar[month] in cell.bars: column := Rectangle {
+                    width: Theme.spark-bar;
+                    Rectangle {
+                        y: parent.height - self.height;
+                        height: max(Theme.stroke * 2, parent.height * bar.fraction);
+                        border-radius: Theme.stroke * 2;
+                        background: month == cell.bars.length - 1 ? Theme.accent : Theme.spent;
+                    }
+                    TouchArea {
+                        clicked => { if !root.heading { root.clicked(); } }
+                        changed has-hover => {
+                            if self.has-hover {
+                                root.bar-over = month;
+                                root.bar-words = Dates.short-month(bar.month) + " · " + bar.value;
+                                root.bar-end = column.absolute-position.x + column.width - root.absolute-position.x;
+                            } else if root.bar-over == month {
+                                root.bar-over = -1;
+                            }
+                        }
+                    }
+                }
+            }
+            if cell.meter && !root.columns[index].hidden: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Meter { fraction: cell.fraction; ink: cell.tone == 3 ? Theme.neg : cell.tone == 0 ? Theme.spent : Theme.accent; }
+            }
+            if cell.text != "" && !root.columns[index].hidden: VerticalLayout {
+                alignment: center;
+                horizontal-stretch: cell.meter ? 0 : 1;
+                min-width: cell.meter ? Theme.col-share : 0;
+                Body {
+                    text: cell.text;
+                    color: cell.meter ? Theme.mut : slot.ink;
+                    font-weight: cell.strong ? Theme.semibold : Theme.regular;
+                    horizontal-alignment: root.columns[index].end || cell.meter ? right : left;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+                if cell.note != "": Caption {
+                    text: cell.note;
+                    color: cell.note-warn ? Theme.warn : Theme.neg;
+                    font-weight: Theme.semibold;
+                    horizontal-alignment: root.columns[index].end ? right : left;
+                    wrap: no-wrap;
+                    overflow: elide;
+                    accessible-role: none;
+                }
+            }
+        }
+        // A control at the end of the row, under a column without a name.
+        @children
+    }
+    // Beside the bars and inside the row, so that no other row covers it.
+    if root.bar-over >= 0: Hint {
+        x: root.bar-end + Theme.space-s;
+        y: (root.height - self.height) / 2;
+        lines: [root.bar-words];
+    }
+}

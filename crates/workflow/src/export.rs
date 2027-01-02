@@ -118,7 +118,13 @@ pub fn export_workspace(workspace: &mut Workspace, path: &Path, style: &CsvStyle
     let names: HashMap<_, _> = data.accounts.iter().map(|a| (a.id, a.name.as_str())).collect();
     let qualified: HashMap<_, String> = data.categories.iter().map(|c| (c.id, qualified(&data.categories, c.id))).collect();
     // A split entry is one CSV row per part, so sums by category come out right.
-    let postings: Vec<Posting> = data.entries.iter().flat_map(Entry::postings).collect();
+    let currencies: HashMap<_, _> = data.accounts.iter().map(|a| (a.id, a.currency)).collect();
+    // Each side of an exchange in its account's own currency, not the entry's.
+    let own = |mut p: Posting| {
+        p.currency = currencies.get(&p.account_id).copied().unwrap_or(p.currency);
+        p
+    };
+    let postings: Vec<Posting> = data.entries.iter().flat_map(Entry::postings).map(own).collect();
     let lines: Vec<Posting> = postings.iter().flat_map(csv_lines).collect();
     let rows: Vec<CsvRow<'_>> = lines
         .iter()

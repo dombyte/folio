@@ -261,7 +261,7 @@ pub(crate) fn full_check(conn: &Connection) -> Result<(), Error> {
 }
 
 const UNBALANCED: &str = "SELECT 1 FROM line GROUP BY entry_id HAVING sum(value) <> 0 OR count(*) < 2 LIMIT 1";
-const DRIFTED: &str = "SELECT 1 FROM line l JOIN entry e ON e.id = l.entry_id WHERE l.date <> e.date OR l.currency <> e.currency LIMIT 1";
+const DRIFTED: &str = "SELECT 1 FROM line l JOIN entry e ON e.id = l.entry_id WHERE l.date <> e.date OR l.currency <> coalesce((SELECT currency FROM account WHERE id = l.account_id), e.currency) LIMIT 1";
 
 /// Page checksums are switched on by one header byte (8 reserved bytes per page). A database
 /// without it is damaged or not Folio's; a new, still empty one has no page to tell.

@@ -12,11 +12,6 @@ export component Caption inherits Body {
     font-size: Theme.text-caption;
 }
 
-export component Heading inherits Body {
-    font-size: Theme.text-heading;
-    font-weight: Theme.bold;
-}
-
 export component Title inherits Body {
     font-size: Theme.text-title;
     font-weight: Theme.bold;
@@ -27,12 +22,11 @@ export component Display inherits Body {
     font-weight: Theme.bold;
 }
 
-/// A small heading in capitals; screen readers get it as written.
+/// A small heading over a group of fields or rows.
 export component Eyebrow inherits Caption {
     in property <string> name;
-    text: root.name.to-uppercase();
+    text: root.name;
     accessible-label: root.name;
-    font-size: Theme.text-group;
     font-weight: Theme.semibold;
 }
 

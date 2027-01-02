@@ -1,0 +1,37 @@
+import { Button, Caption, DetailRow, PanelRow, Theme } from "../../design/index.slint";
+
+export struct Short { id: string, name: string, amount: string, date: string }
+export struct Covered { name: string, amount: string }
+
+// Which everyday accounts do not cover what is planned on them; filled by the page on screen.
+export global Cover {
+    in property <[Short]> short;
+    in property <[Covered]> accounts;
+    in-out property <bool> open;
+    callback transfer(string);
+}
+
+// One line per account that runs short; picking one lists every account and offers the transfer.
+export component ShortAccounts inherits VerticalLayout {
+    spacing: Theme.space-s;
+    VerticalLayout {
+        for item in Cover.short: PanelRow {
+            title: @tr("{0} is {1} short", item.name, item.amount);
+            meta: @tr("Its planned payments are not covered on {}", item.date);
+            divided: true;
+            clickable: true;
+            clicked => { Cover.open = !Cover.open; }
+        }
+    }
+    if Cover.short.length > 0 && Cover.open: VerticalLayout {
+        Caption { text: @tr("Balance in 30 days, with what is planned"); }
+        for item in Cover.accounts: DetailRow { label: item.name; value: item.amount; }
+    }
+    if Cover.open: VerticalLayout {
+        spacing: Theme.space-s;
+        for item in Cover.short: HorizontalLayout {
+            alignment: start;
+            Button { text: @tr("Record a transfer"); label: @tr("Record a transfer to {}", item.name); clicked => { Cover.transfer(item.id); } }
+        }
+    }
+}

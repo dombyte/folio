@@ -1,17 +1,22 @@
-import { PlainExport } from "../shared/types.slint";
-import { BarPair, ChartTick, Slice, LinePlot } from "../../design/index.slint";
+import { Lead } from "../../design/index.slint";
+import { PlainExport, PeriodAt } from "../shared/types.slint";
+import { BarPair, ChartTick, MonthBar } from "../../design/index.slint";
 
 // What the reports show. Rust passes values and codes, never texts of its own.
 
 export enum ReportsState { loading, ready, failed }
 
-// A month (`date` is its first day) or a year of the period; `tone` of the net: 1 good, 2 bad.
-export struct PeriodRow { date: int, yearly: bool, income: string, expense: string, net: string, tone: int }
+// A sub-category's share; `name` empty for the category's own entries.
+export struct ReportPart { name: string, amount: string }
 
-// `kind`: 0 a category, 1 none, 2 the rest.
-export struct ReportShare { id: string, kind: int, name: string, percent: string, amount: string, coloured: bool, color: color, slice: int }
+// `kind`: 0 a category, 1 none.
+export struct ReportShare {
+    id: string, kind: int, name: string, percent: string, fraction: float, amount: string, coloured: bool, color: color,
+    // The last months of the period, and what is below the category.
+    history: [MonthBar], parts: [ReportPart],
+}
 
-export struct PayeeRow { name: string, payments: string, amount: string, share: string }
+export struct PayeeRow { name: string, amount: string }
 
 // What the printed report says beyond the page: comparisons with the period before and the facts of its
 // sentences. `year` is 0 unless the period is a calendar year, dates are 0 without anything to say,
@@ -74,47 +79,45 @@ export global Reports {
     in property <string> error;
     // As `PeriodNames` numbers them, then a picked range.
     in property <int> period: 4;
+    in property <PeriodAt> period-at;
     in property <int> custom-from;
     in property <int> custom-to;
-    in property <[string]> currencies;
-    in property <int> currency;
-    in property <string> main-currency;
-    // 0 there is something, 1 nothing in the period, 2 nothing in this currency.
+    // The main currency's code, which the report counts in.
+    in property <string> currency;
+    // 0 is all accounts, then `accounts`.
+    in property <[string]> accounts;
+    in property <[Lead]> account-leads;
+    in property <int> account;
+    callback pick-account(int);
+    // 0 there is something, 1 nothing in the period.
     in property <int> empty;
 
-    in property <string> income;
-    in property <string> expense;
-    in property <string> net;
-    in property <int> net-tone;
+    // The sentence's figures, without signs.
+    in property <string> earned;
+    in property <string> used;
+    in property <string> kept;
+    in property <bool> overspent;
+    in property <bool> nothing-earned;
+    // The year when the period is one from January to December, else 0.
+    in property <int> whole-year;
+    // The category in the side panel.
+    in-out property <string> picked;
     // Empty without income.
     in property <string> rate;
-    in property <bool> yearly;
     in property <[BarPair]> columns;
     in property <[ChartTick]> ticks;
-    in property <[PeriodRow]> rows;
-    in property <[Slice]> slices;
-    in property <string> spent;
-    // Every category, and what the ring shows: the largest ones and the rest.
+    // Every category with expenses, the largest first.
     in property <[ReportShare]> shares;
-    in property <[ReportShare]> ring;
-    // The slice under the pointer, in the ring or the list, and the list row if it is there.
-    in-out property <int> hovered: -1;
-    in-out property <int> pointed: -1;
     in property <[PayeeRow]> payees;
-    // Where zero is on the cash flow's axis, and the line through the net.
-    in property <float> zero;
-    in property <string> net-line;
-    // The balance day by day, and the first and last day of the period.
-    in property <LinePlot> worth;
+    // The first and last day of the period.
     in property <int> from;
     in property <int> to;
-    in property <string> balance;
-    // The currencies it leaves out for want of a rate; empty with none.
+    // The currencies the figures leave out for want of a rate; empty with none.
     in property <string> missing;
 
     callback shown();
     callback pick-period(int);
-    callback pick-currency(int);
+    callback step-period(int);
     callback reset();
     callback apply-range();
     callback open-category(string);

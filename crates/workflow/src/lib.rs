@@ -217,10 +217,7 @@ pub fn save_transaction(workspace: &mut Workspace, save: SaveTransaction) -> Res
     let SaveTransaction { draft, editing, due, add, remove } = save;
     // Blobs go first; one that ends up without a row goes with the next cleanup.
     let added = add.iter().map(|f| store_blob(workspace, &f.name, &f.content)).collect::<Result<Vec<_>>>()?;
-    let recorded = match &draft {
-        TransactionDraft::Entry(draft) => due.map(|due| (due, draft.clone())),
-        TransactionDraft::Transfer(_) => None,
-    };
+    let recorded = due.map(|due| (due, draft.clone()));
     let (entry, before) = entry::save(workspace, draft, editing, due, &added, &remove)?;
     // With files on it the recording cannot be taken back, so that is not offered.
     let undo = match (recorded, before) {
@@ -256,14 +253,15 @@ mod source;
 mod testing;
 pub use source::{Imported, SourceInfo, SourceKind, check_source, import_workspace};
 mod entry;
+mod exchange;
 mod export;
 mod goal;
 mod import;
 pub mod jobs;
 mod list;
-mod overview;
 mod profile;
 mod recurring;
+mod search;
 mod undo;
 mod worth;
 pub use copies::{
@@ -272,12 +270,12 @@ pub use copies::{
 };
 pub use entry::{
     Look, TransactionDraft, account_balances, accounts, cancel_entry, categories, create_account, create_categories, create_category,
-    delete_entry, edit_account, edit_category, set_account_archived, set_category_archived,
+    delete_entry, edit_account, edit_category, set_account_archived, set_balance, set_category_archived,
 };
+pub use exchange::in_main;
 pub use export::{export_transactions_csv, export_workspace, transaction_lines, write_report_csv};
 pub use folio_core::worth::DayWorth;
 pub use folio_export::archive::{CsvStyle, ReportCell, ReportTable};
-pub use folio_export::cards::Card;
 pub use folio_export::profile::{AppProfile, Settings};
 pub use folio_storage::version::{Reason, Version as VersionInfo};
 pub use folio_storage::{CategoryCount, CategorySum, DaySum, ImportSummary, ListRow};
@@ -287,19 +285,20 @@ pub use import::{
     read_records, rule_matches, rule_test, sample_rows, save_bank_profile, save_global_rules,
 };
 pub use list::{
-    CategoryFilter, Detail, ListFilter, Payee, budget_suggestion, category_counts, category_expenses, category_income, category_spending,
-    goal_savings, import_history, top_payees, transaction_days, transaction_detail, transaction_page,
+    Behind, CategoryFilter, Detail, ListFilter, Payee, budget_suggestion, category_counts, category_expenses, category_spending,
+    goal_savings, goal_savings_at, import_history, largest_expenses, monthly_expenses, records_behind, same_payee, top_payees,
+    transaction_days, transaction_detail, transaction_page,
 };
-pub use overview::{overview_cards, set_overview_cards};
-pub use profile::{OWN_CARDS, Parts, export_app_profile, import_app_profile, read_app_profile, write_app_profile};
+pub use profile::{Parts, export_app_profile, import_app_profile, read_app_profile, write_app_profile};
 pub use recurring::{
-    Hints, Ticked, contract_reminders, delete_recurring, due_draft, recurring, reserve_accounts, save_recurring, set_reserve_account,
-    subscription_hints, ticked_off, today,
+    COVER_DAYS, Cover, Hints, Ticked, account_cover, contract_reminders, delete_recurring, due_draft, due_transaction, recurring,
+    reserve_accounts, save_recurring, set_reserve_account, subscription_hints, ticked_off, today,
 };
-pub use undo::{Command, budgets, uncancel_command};
+pub use search::{Hits, name_matches, search};
+pub use undo::{Command, budgets, payee_rule, uncancel_command};
 pub use worth::{
     FirstValue, NetWorth, OLD_VALUE, Worth, account_values, create_valued_account, edit_valued_account, main_currency, net_worth, rates,
-    save_downloaded_rates, set_main_currency, valuations, wanted_rates,
+    save_downloaded_rates, set_main_currency, valuations, value_history, wanted_rates,
 };
 
 /// Deletes an account with all its entries and their attachments after a safety version;

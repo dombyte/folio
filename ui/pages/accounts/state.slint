@@ -1,6 +1,6 @@
 // What the accounts page shows. Rust passes values, codes and formatted amounts, never texts.
 
-import { Month, LinePlot } from "../../design/index.slint";
+import { Month, LinePlot, MonthBar } from "../../design/index.slint";
 
 export enum AccountsState { loading, ready, failed }
 
@@ -10,37 +10,38 @@ export enum AccountDialog { none, form, archive, delete, values, update }
 // account on the other side, empty without. `key`: a value's day; `first`: the oldest value.
 export struct ValueRow { key: int, date: string, value: string, first: bool, moved: int, other: string }
 
-// `kind`: 0 checking, 1 credit card, 2 savings, 3 cash, 4 investment, 5 asset, 6 loan. `tail`: the last digits
-// of its number. `balance`: what it is worth. `valued-on` and `rate`: the day of the value and an asset's yearly
+// `kind`: 0 checking, 1 credit card, 2 savings, 3 cash, 4 investment, 5 asset, 6 loan.
+// `balance`: what it is worth. `valued-on` and `rate`: the day of the value and an asset's yearly
 // change, empty without. `note`: 0 none, 1 a gain, 2 a loss, 3 `figure` in the main currency, 4 an estimate,
 // 5 no value yet, 6 a value `months` old.
 export struct AccountRow {
-    id: string, name: string, kind: int, currency: string, tail: string, balance: string, negative: bool,
+    id: string, name: string, kind: int, balance: string,
     valued-on: string, rate: string, note: int, figure: string, months: int,
+    // The change since last month ended, what an investment had paid in and gained, and six months of value.
+    month: string, month-tone: int, paid: string, gain: string, bars: [MonthBar],
 }
 
-// Accounts in another currency, counted with its rate of `date`.
-export struct Converted { currency: string, count: int, date: string }
+// A group of the table: its value and this month's change in the main currency, empty over one account.
+export struct GroupSum { value: string, month: string, tone: int }
 
 export global Accounts {
+    // What the side panel shows, empty for the page's summary.
+    in-out property <string> picked;
     in property <AccountsState> state;
     in property <string> error;
-    // Totals in the main currency; `missing` lists currencies left out for want of a rate.
-    in property <string> main-currency;
-    // Money accounts: what is in them, what is owed and the two together.
-    in property <string> in-accounts;
-    in property <string> debts;
+    // Everything owned less everything owed, how it moved in twelve months and its line.
+    in property <string> net-worth;
+    in property <string> year-change;
+    in property <bool> year-down;
+    in property <LinePlot> plot;
+    // Everyday, savings, investments, assets, loans.
+    in property <[GroupSum]> groups;
+    // Money accounts less what is owed, in the main currency.
     in property <string> balance;
-    // Investments and assets: what they are worth, what was paid into them and the difference.
+    // What investments and assets are worth.
     in property <string> worth-now;
-    in property <string> paid-total;
-    in property <string> change-total;
-    in property <int> change-tone;
-    in property <bool> in-debt;
-    in property <bool> below-zero;
-    in property <[Converted]> converted;
+    // Currencies left out of the totals for want of a rate.
     in property <[string]> missing;
-    in property <[Converted]> converted-assets;
     in property <[string]> missing-assets;
     in property <[AccountRow]> cards;
     in property <[AccountRow]> savings;
@@ -74,6 +75,8 @@ export global Accounts {
     // The account a question is about, and what deleting it takes along.
     in property <string> target;
     in property <int> doomed;
+    // Archived already: there is nothing gentler to offer.
+    in property <bool> doomed-archived;
     in-out property <string> typed-name;
 
     // The value-over-time dialog of an investment or asset.
@@ -86,8 +89,6 @@ export global Accounts {
     in property <string> yearly;
     in property <bool> estimated;
     // Where the popover for a new value opens, the day of the last one and what the typed one changes.
-    in-out property <length> anchor-x;
-    in-out property <length> anchor-y;
     in property <string> since;
     // The typed value replaces the first one, and what was paid in with it.
     in property <bool> corrects;
@@ -99,9 +100,9 @@ export global Accounts {
     in-out property <bool> entering;
     // Two values make a line.
     in property <bool> charted;
-    // Paying in and out: offered for an asset in use with money of its currency, else `lacking` names that currency.
+    // Paying in and out: offered for an asset in use once there is money to move, else `lacking` says what to add.
     in property <bool> movable;
-    in property <string> lacking;
+    in property <bool> lacking;
 
     callback show-values(string);
     callback update-value(string);
@@ -114,7 +115,9 @@ export global Accounts {
     callback keep-value();
     callback remove-value(int);
     callback shown();
+    // A money account, and an investment or asset.
     callback add();
+    callback add-asset();
     callback edit(string);
     callback show-transactions(string);
     callback ask-archive(string);
@@ -128,5 +131,6 @@ export global Accounts {
     callback pick-date(int);
     callback save();
     callback confirm();
+    callback archive-instead();
     callback cancel();
 }

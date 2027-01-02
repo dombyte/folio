@@ -2,7 +2,7 @@ import { TextBlock, LicenseRow, Month } from "../../design/index.slint";
 
 // What the settings show. Theme and language are the start screens' (`Gate`); Rust passes values and codes.
 
-export enum SettingsSection { appearance, workspace, currencies, backups, export, shortcuts, about }
+export enum SettingsSection { appearance, workspace, currencies, backups, export, updates, shortcuts, about }
 
 // An exchange rate of a day. `value`: what one unit is worth in euros.
 export struct RateRow { title: string, by-hand: bool, value: string }
@@ -80,6 +80,25 @@ export global Settings {
     // Today in each date style, and the one in use.
     in property <[string]> date-styles;
     in property <int> date-style;
+    // The system's families, and the picks: of the app font 0 is Folio's own; of the PDF font 0 is the app's
+    // and 1 Folio's own. The families follow. Text size: 0 small, 1 normal, 2 large.
+    in property <[string]> fonts;
+    in property <int> font;
+    in property <int> pdf-font;
+    in property <int> text-size: 1;
+    // The page is on screen.
+    callback opened();
+    callback pick-font(int);
+    callback pick-pdf-font(int);
+    callback pick-text-size(int);
+    // 0 Home, 1 Month, 2 Transactions, 3 Plan, 4 Wealth.
+    in property <int> start-page;
+    callback pick-start-page(int);
+    // A total and two rows that show the chosen colours, font, size and dates.
+    in property <string> preview-total;
+    in property <string> preview-spent;
+    in property <string> preview-earned;
+    in property <[string]> preview-days;
     // Shortcuts name the Command key.
     in property <bool> mac;
     in property <DataCheck> check;
@@ -128,11 +147,9 @@ export global Settings {
     in property <bool> importing;
     in-out property <bool> with-categories;
     in-out property <bool> with-banks;
-    in-out property <bool> with-overview;
     in-out property <bool> with-settings;
     in property <bool> has-categories;
     in property <bool> has-banks;
-    in property <bool> has-overview;
     in property <bool> has-settings;
 
     // Only when Folio runs from an AppImage: whether it can be added to the app menu (or its copy there updated),

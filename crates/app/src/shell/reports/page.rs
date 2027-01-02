@@ -34,6 +34,8 @@ pub struct Part {
 
 #[derive(Default)]
 pub struct Page {
+    /// The family to write in; empty for the default font.
+    pub font: String,
     pub german: bool,
     pub title: String,
     pub subtitle: String,
@@ -248,7 +250,7 @@ fn payees(pdf: &mut Pdf, page: &Page) {
 }
 
 fn layout(page: &Page) -> std::io::Result<Pdf> {
-    let mut pdf = Pdf::new()?;
+    let mut pdf = Pdf::new(&page.font)?;
     pdf.rect(MARGIN, pdf.y, 28., 28., 8., ACCENT);
     pdf.text(MARGIN + 14., pdf.y + 19.5, Style::new(15.).bold().colour(WHITE), Align::Middle, "F");
     pdf.text(MARGIN + 38., pdf.y + 14., Style::new(17.).bold(), Align::Left, &page.title);

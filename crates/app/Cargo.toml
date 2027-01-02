@@ -14,6 +14,7 @@ folio-online.workspace = true
 folio-ui.workspace = true
 folio-workflow.workspace = true
 harfrust.workspace = true
+fontique.workspace = true
 krilla.workspace = true
 rfd.workspace = true
 serde.workspace = true

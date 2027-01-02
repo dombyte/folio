@@ -65,6 +65,7 @@ fn crash_child() {
                     to_account_id: b,
                     date: date!(2026 - 11 - 23),
                     amount_cents: 500,
+                    received_cents: None,
                     description: "Umbuchung".into(),
                 },
             )

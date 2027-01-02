@@ -1,5 +1,5 @@
-import { Theme, Icons, Body, Caption, Button, ButtonKind, Card, RowList, ListRow, FormDialog, Field, Labelled, DateField, SelectMenu, SettingCard, SettingRow, Segmented } from "../../design/index.slint";
-import { Rates, RateRow } from "state.slint";
+import { Theme, Icons, Body, Caption, Button, Card, RowList, ListRow, FormDialog, Field, Labelled, DateField, SelectMenu, SettingCard, SettingRow, Segmented } from "../../design/index.slint";
+import { Rates } from "state.slint";
 
 export component RatesSection inherits VerticalLayout {
     in property <bool> narrow;
@@ -117,6 +117,7 @@ export component RatesSection inherits VerticalLayout {
 
 /// A new or changed rate: currency and day side by side, then what one unit is worth.
 export component RateForm inherits FormDialog {
+    panel: true;
     title: Rates.editing ? @tr("Edit rate") : @tr("Add rate");
     save-enabled: Rates.valid;
     dismissed => { Rates.cancel(); }

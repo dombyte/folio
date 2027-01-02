@@ -1,0 +1,46 @@
+import { LinePlot } from "../../design/index.slint";
+
+// Everything as it stands today. Rust passes values and codes, never texts of its own.
+
+export enum HomeState { loading, ready, failed }
+
+// Where the money is. `kind`: 0 everyday accounts, 1 savings, 2 investments, 3 assets, 4 loans.
+export struct HomeGroup { kind: int, amount: string, negative: bool }
+
+export struct HomeGoal { name: string, saved: string, target: string, fraction: float }
+
+// A budget of this month that is over.
+export struct HomeOver { name: string, over: string }
+
+// A rate or a value the net worth rests on although it is old.
+export struct HomeDated { name: string, date: string }
+
+export global Home {
+    in property <HomeState> state;
+    in property <string> error;
+    // No account that counts: nothing to sum up.
+    in property <bool> no-accounts;
+    in property <string> worth;
+    // Over the last twelve months; `tone` 0 plain, 1 positive, 2 negative.
+    in property <string> change;
+    in property <int> tone;
+    in property <LinePlot> plot;
+    // Currencies left out for want of a rate.
+    in property <[string]> missing;
+    in property <[HomeDated]> old-rates;
+    in property <[HomeDated]> old-values;
+    in property <[HomeGroup]> groups;
+    in property <[HomeGoal]> goals;
+    in property <[HomeOver]> over;
+    // This month, as its summary has it.
+    in property <string> left;
+    in property <bool> short;
+    in property <int> days-left;
+    // Today, 1 for Monday, and whether a month's records are behind.
+    in property <int> weekday;
+    in property <int> day;
+    in property <int> month;
+    in property <bool> behind;
+    in property <string> recorded;
+    callback shown();
+}

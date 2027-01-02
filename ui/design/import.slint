@@ -1,12 +1,11 @@
 // The import wizard's own pieces.
-import { Dot } from "surface.slint";
 import { Press } from "press.slint";
 import { Theme } from "tokens.slint";
 import { Icons } from "icons.slint";
 import { Icon } from "icon.slint";
 import { Body, Caption } from "text.slint";
 import { Checkbox } from "form.slint";
-import { Button, ButtonKind } from "button.slint";
+import { Button } from "button.slint";
 import { MenuButton } from "menu.slint";
 
 /// Where the wizard stands: a numbered step each; the ones behind are checked off. When `narrow` only the current one is named.
@@ -90,67 +89,6 @@ export component FilePick inherits Rectangle {
         clicked => { root.clicked(); }
     }
     focus := Press { press => { root.clicked(); } }
-}
-
-/// One of several things to choose, with a second line; its own buttons go in the children.
-export component RadioRow inherits Rectangle {
-    in property <string> title;
-    in property <string> meta;
-    in property <bool> on;
-    callback clicked();
-    min-width: 0;
-    height: Theme.row;
-    border-radius: Theme.radius-row;
-    border-width: Theme.stroke;
-    border-color: root.on ? Theme.accent : Theme.line;
-    background: root.on ? Theme.accent.with-alpha(Theme.tint) : transparent;
-    HorizontalLayout {
-        padding-right: Theme.space-s;
-        spacing: Theme.space-s;
-        body := Rectangle {
-            horizontal-stretch: 1;
-            min-width: 0;
-            border-radius: Theme.radius-row;
-            border-width: focus.has-focus ? Theme.focus : 0;
-            border-color: Theme.fg;
-            forward-focus: focus;
-            accessible-role: button;
-            accessible-label: root.title;
-            accessible-description: root.meta;
-            accessible-checkable: true;
-            accessible-checked: root.on;
-            accessible-action-default => { root.clicked(); }
-            TouchArea {
-                mouse-cursor: pointer;
-                clicked => { root.clicked(); }
-            }
-            focus := Press { press => { root.clicked(); } }
-            HorizontalLayout {
-                padding-left: Theme.space-m;
-                spacing: Theme.space-m;
-                VerticalLayout {
-                    alignment: center;
-                    Dot {
-                        width: Theme.check-box;
-                        border-width: Theme.stroke;
-                        border-color: root.on ? Theme.accent : Theme.c2;
-                        background: Theme.card;
-                        if root.on: Dot {
-                            width: Theme.row-dot;
-                            background: Theme.accent;
-                        }
-                    }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    horizontal-stretch: 1;
-                    Body { text: root.title; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
-                    Caption { text: root.meta; wrap: no-wrap; overflow: elide; min-width: 0; accessible-role: none; }
-                }
-            }
-        }
-        @children
-    }
 }
 
 /// A row of a statement: whether it is taken, what it says and its amount. Its category and menu go in the children,

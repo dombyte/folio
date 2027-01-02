@@ -2,7 +2,7 @@ import { Labelled } from "form.slint";
 import { Shadowed } from "surface.slint";
 import { Press } from "press.slint";
 import { Theme } from "tokens.slint";
-import { Body } from "text.slint";
+import { Body, Caption } from "text.slint";
 import { Icon } from "icon.slint";
 import { Button, ButtonKind } from "button.slint";
 import { Icons } from "icons.slint";
@@ -35,10 +35,11 @@ component MenuItem inherits Rectangle {
     // Long names wrap: cut off, two sub-categories of one parent would read the same.
     min-height: max(Theme.control, row.preferred-height);
     border-radius: Theme.radius;
-    background: touch.has-hover || focus.has-focus ? Theme.nav-hover : transparent;
+    background: touch.has-hover || focus.has-focus ? Theme.nav-hover : root.current ? Theme.accent-soft : transparent;
     forward-focus: focus;
     accessible-role: button;
     accessible-label: root.text;
+    accessible-description: root.lead.value;
     accessible-action-default => { root.clicked(); }
     row := HorizontalLayout {
         padding-left: Theme.space-m;
@@ -61,6 +62,14 @@ component MenuItem inherits Rectangle {
             font-weight: root.current ? Theme.semibold : Theme.regular;
             vertical-alignment: center;
             wrap: word-wrap;
+            horizontal-stretch: 1;
+            accessible-role: none;
+        }
+        if root.lead.value != "": Body {
+            text: root.lead.value;
+            color: Theme.mut;
+            vertical-alignment: center;
+            wrap: no-wrap;
             accessible-role: none;
         }
     }
@@ -80,6 +89,8 @@ component MenuPanel inherits Shadowed {
     // What leads each of the `items`, in their order.
     in property <[Lead]> leads;
     in property <int> current;
+    // Said above the entries, such as where what they act on lives.
+    in property <string> note;
     callback picked(int);
     property <string> query;
     private property <image> none;
@@ -97,6 +108,12 @@ component MenuPanel inherits Shadowed {
     VerticalLayout {
         padding: Theme.space-xs;
         spacing: Theme.space-xs;
+        if root.note != "": HorizontalLayout {
+            padding-left: Theme.space-m;
+            padding-right: Theme.space-m;
+            padding-top: Theme.space-xs;
+            Caption { text: root.note; overflow: elide; min-width: 0; }
+        }
         if root.long: SearchField {
             min-width: 0;
             label: @tr("Search");
@@ -120,6 +137,17 @@ component MenuPanel inherits Shadowed {
                     }
                 }
                 for item[index] in root.items: VerticalLayout {
+                    property <int> head: index < root.leads.length ? root.leads[index].head : 0;
+                    // A search lists its finds without headings.
+                    if self.head > 0 && root.query == "": VerticalLayout {
+                        padding-left: Theme.space-m;
+                        padding-top: Theme.space-s;
+                        padding-bottom: Theme.space-xs;
+                        Caption {
+                            text: head == 1 ? @tr("Everyday") : head == 2 ? @tr("Savings") : head == 3 ? @tr("Investments")
+                                : head == 4 ? @tr("Assets") : @tr("Loans");
+                        }
+                    }
                     if root.shown(item): MenuItem {
                         property <Lead> own: index < root.leads.length ? root.leads[index] : root.no-lead;
                         text: item;
@@ -156,6 +184,7 @@ export component MenuButton inherits Rectangle {
     in property <bool> wide;
     // No search however long: the same entries every time.
     in property <bool> known;
+    in property <string> note;
     // The pick opens another popup, which keeps the keyboard.
     in property <bool> onward;
     property <length> across: root.wide || root.text-limit > 0 ? Theme.menu-wide : Theme.menu;
@@ -188,6 +217,7 @@ export component MenuButton inherits Rectangle {
         close-policy: PopupClosePolicy.close-on-click-outside;
         MenuPanel {
             known: root.known;
+            note: root.note;
             fixed: root.fixed;
             items: root.items;
             leads: root.leads;

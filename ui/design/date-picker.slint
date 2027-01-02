@@ -181,11 +181,16 @@ export component RangePanel inherits Shadowed {
     }
 }
 
-/// The period menu: named periods, then a range picked in a popup. `period` past the named ones is that
-/// range, from `custom-from` to `custom-to`.
+/// The period between its two arrows, and behind its name the menu: named periods, then a range picked in a
+/// popup. `period` past the named ones is that range, from `custom-from` to `custom-to`. `unit` says what the
+/// arrows step (1 month, 2 quarter, 3 year, starting at `month` and `year`); 0 is a period they leave alone.
 export component PeriodButton inherits Rectangle {
     in property <[string]> periods;
     in property <int> period;
+    in property <int> unit;
+    in property <int> month;
+    in property <int> year;
+    callback step(int);
     in property <int> custom-from;
     in property <int> custom-to;
     in property <bool> two-months;
@@ -206,8 +211,18 @@ export component PeriodButton inherits Rectangle {
     property <bool> open: range.is-open;
     // The picker ends where the button ends, but stays inside the window.
     property <length> across: (root.two-months ? 14 : 7) * Theme.day-cell + (root.two-months ? Theme.space-l : 0) + 2 * Theme.space-m;
-    width: pick.width;
+    property <string> name: root.unit == 1 ? Dates.month-year(root.month, root.year)
+        : root.unit == 2 ? @tr("Q{0} {1}", floor((root.month - 1) / 3) + 1, root.year)
+        : root.unit == 3 ? "" + root.year
+        : root.period >= 0 && root.period < root.periods.length ? root.periods[root.period]
+        : Dates.span(root.custom-from, root.custom-to);
+    width: row.preferred-width;
     height: Theme.control;
+    // One box with its arrows, as the month stepper is.
+    border-width: Theme.stroke;
+    border-color: Theme.line;
+    border-radius: Theme.radius;
+    background: Theme.card;
     changed wanted => {
         if self.wanted {
             self.wanted = false;
@@ -218,20 +233,26 @@ export component PeriodButton inherits Rectangle {
     changed open => {
         if !self.open { KeyReturn.wanted += 1; }
     }
-    pick := MenuButton {
-        kind: secondary;
-        chevron: true;
-        icon: Icons.calendar;
-        label: @tr("Period");
-        text: root.period < root.periods.length ? root.periods[root.period] : Dates.span(root.custom-from, root.custom-to);
-        known: true;
-        fixed: root.periods;
-        items: [@tr("Custom range…")];
-        current: root.period;
-        onward: root.wanted || range.is-open;
-        picked(index) => {
-            if index == root.periods.length { root.wanted = true; } else { root.picked(index); }
+    row := HorizontalLayout {
+        // Kept, only disabled, where there is nothing to step: the name must not move.
+        Button { width: Theme.control; icon: Icons.chev-left; label: @tr("Previous period"); kind: ghost; enabled: root.unit != 0; clicked => { root.step(-1); } }
+        MenuButton {
+            // The arrows keep their places whatever the period is called.
+            min-width: Theme.month-label;
+            kind: ButtonKind.bare;
+            chevron: true;
+            label: @tr("Period");
+            text: root.name;
+            known: true;
+            fixed: root.periods;
+            items: [@tr("Custom range…")];
+            current: root.period;
+            onward: root.wanted || range.is-open;
+            picked(index) => {
+                if index == root.periods.length { root.wanted = true; } else { root.picked(index); }
+            }
         }
+        Button { width: Theme.control; icon: Icons.chev-right; label: @tr("Next period"); kind: ghost; enabled: root.unit != 0; clicked => { root.step(1); } }
     }
     range := PopupWindow {
         x: max(-parent.absolute-position.x, min(parent.width - parent.across, root.edge - parent.absolute-position.x - parent.across));

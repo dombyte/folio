@@ -7,13 +7,11 @@
 
 use std::path::Path;
 
-use folio_core::ports::{CategoryRepository, ImportRepository, SettingRepository, UnitOfWork};
+use folio_core::ports::{CategoryRepository, ImportRepository, UnitOfWork};
 use folio_core::{BankProfile, Category, DATE_FORMATS, ImportRule};
-use folio_export::cards::{self, Card};
-use folio_export::profile::{AppProfile, BankProfileEntry, CardEntry, CategoryEntry, ChildEntry, RuleEntry};
+use folio_export::profile::{AppProfile, BankProfileEntry, CategoryEntry, ChildEntry, RuleEntry};
 use uuid::Uuid;
 
-use crate::overview::KEY;
 use crate::{Error, Result};
 
 /// Which workspace parts an export or import covers. Settings are the app's own business.
@@ -21,11 +19,7 @@ use crate::{Error, Result};
 pub struct Parts {
     pub categories: bool,
     pub bank_profiles: bool,
-    pub overview: bool,
 }
-
-/// The first number of the cards the user adds; those below are the standard ones.
-pub const OWN_CARDS: u8 = cards::FIRST_OWN;
 
 fn same(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
@@ -43,22 +37,6 @@ pub fn export_app_profile<U: UnitOfWork>(uow: &mut U, parts: Parts) -> Result<Ap
             })
         };
         let mut profile = AppProfile::default();
-        if parts.overview {
-            let kept = cards::decode(&tx.read_setting(KEY)?.unwrap_or_default());
-            let paths = |ids: &[Uuid]| ids.iter().filter_map(|id| path(Some(*id))).collect();
-            let entries: Vec<CardEntry> = kept
-                .into_iter()
-                .filter(|c| !c.removed)
-                .map(|c| CardEntry {
-                    left_out: paths(&c.categories_off),
-                    counted: if c.by_category { paths(&c.picked) } else { Vec::new() },
-                    // Accounts stay at home.
-                    card: Card { accounts_off: Vec::new(), categories_off: Vec::new(), picked: Vec::new(), ..c },
-                })
-                .collect();
-            // The standard arrangement is no part to hand on.
-            profile.overview = (!entries.is_empty()).then_some(entries);
-        }
         if parts.categories {
             profile.categories = Some(
                 all.iter()
@@ -115,9 +93,8 @@ pub fn export_app_profile<U: UnitOfWork>(uow: &mut U, parts: Parts) -> Result<Ap
     })
 }
 
-/// Merges the chosen parts in one transaction: missing categories, profiles and own cards are added,
-/// taken names are skipped; the arrangement of the cards is only taken where there is none. A rule or
-/// card whose category does not exist after the merge goes without it.
+/// Merges the chosen parts in one transaction: missing categories and profiles are added, taken names are
+/// skipped. A rule whose category does not exist after the merge goes without it.
 pub fn import_app_profile<U: UnitOfWork>(uow: &mut U, profile: &AppProfile, parts: Parts) -> Result<Vec<Uuid>> {
     let probe = |e: &BankProfileEntry| -> Result<()> {
         if !DATE_FORMATS.contains(&e.date_format.as_str()) {
@@ -170,34 +147,6 @@ pub fn import_app_profile<U: UnitOfWork>(uow: &mut U, profile: &AppProfile, part
                 None => Some(top.id),
             }
         };
-        if parts.overview
-            && let Some(entries) = &profile.overview
-        {
-            let ids = |paths: &[Vec<String>]| paths.iter().filter_map(|p| find(p)).collect::<Vec<_>>();
-            let mut kept = cards::decode(&tx.read_setting(KEY)?.unwrap_or_default());
-            let arranged = !kept.is_empty();
-            for e in entries {
-                let own = e.card.card >= OWN_CARDS || cards::is_old_own(&e.card);
-                if arranged && (!own || kept.iter().any(|c| !c.removed && c.card >= OWN_CARDS && same(&c.name, &e.card.name))) {
-                    continue;
-                }
-                let mut card = Card {
-                    accounts_off: Vec::new(),
-                    categories_off: ids(&e.left_out),
-                    picked: ids(&e.counted),
-                    removed: false,
-                    ..e.card.clone()
-                };
-                if own {
-                    let most = kept.iter().map(|c| c.card).max().unwrap_or(0).max(OWN_CARDS - 1);
-                    let Some(next) = most.checked_add(1) else { continue };
-                    card.card = next;
-                }
-                kept.push(card);
-            }
-            let text = cards::encode(&kept).map_err(Error::Export)?;
-            tx.write_setting(KEY, &text)?;
-        }
         let rule = |r: &RuleEntry, bank_profile_id, position| ImportRule {
             id: Uuid::now_v7(),
             bank_profile_id,
@@ -273,39 +222,7 @@ mod tests {
     use crate::entry::tests::Mem;
     use crate::{bank_profiles, create_account, create_category, global_rules, save_bank_profile, save_global_rules};
 
-    const ALL: Parts = Parts { categories: true, bank_profiles: true, overview: true };
-
-    #[test]
-    fn cards_travel_without_accounts_and_keep_a_set_up_overview() {
-        let mut a = Mem::default();
-        let food = create_category(&mut a, "Food", None, Default::default()).unwrap();
-        let account = Uuid::now_v7();
-        let own = |card, name: &str| Card { card, name: name.into(), by_category: true, picked: vec![food], ..Card::default() };
-        let spending = Card { card: 5, accounts_off: vec![account], categories_off: vec![food], ..Card::default() };
-        let giro = Card { card: 10, name: "Giro".into(), picked: vec![account], ..Card::default() };
-        let gone = Card { removed: true, ..own(9, "Gone") };
-        let text = cards::encode(&[own(8, "Food"), spending, gone, giro]).unwrap();
-        a.settings.insert(KEY.into(), text);
-        let exported = export_app_profile(&mut a, ALL).unwrap();
-        assert!(!format!("{exported:?}").contains(&format!("{account:?}")), "no account leaves the workspace");
-
-        let read = |m: &Mem| cards::decode(m.settings.get(KEY).unwrap());
-        let mut fresh = Mem::default();
-        import_app_profile(&mut fresh, &exported, ALL).unwrap();
-        let new_food = fresh.categories[0].id;
-        let got = read(&fresh);
-        assert_eq!(got.iter().map(|c| c.card).collect::<Vec<_>>(), [9, 5, 10], "the order stays, own cards are numbered anew");
-        assert_eq!((&got[0].picked, &got[1].categories_off), (&vec![new_food], &vec![new_food]));
-        assert!(got[1].accounts_off.is_empty() && got[2].picked.is_empty());
-
-        // A set-up overview keeps its arrangement and only gets the cards it does not have.
-        let mut set_up = Mem::default();
-        let mine = Card { card: 12, name: "food".into(), ..Card::default() };
-        set_up.settings.insert(KEY.into(), cards::encode(std::slice::from_ref(&mine)).unwrap());
-        import_app_profile(&mut set_up, &exported, ALL).unwrap();
-        let got = read(&set_up);
-        assert_eq!(got.iter().map(|c| (c.card, c.name.as_str())).collect::<Vec<_>>(), [(12, "food"), (13, "Giro")]);
-    }
+    const ALL: Parts = Parts { categories: true, bank_profiles: true };
 
     #[test]
     fn profile_moves_setup_between_workspaces_and_never_overwrites() {
@@ -364,7 +281,7 @@ mod tests {
         assert_eq!(global_rules(&mut b).unwrap().len(), 1);
 
         let mut only_categories = Mem::default();
-        import_app_profile(&mut only_categories, &exported, Parts { categories: true, bank_profiles: false, overview: false }).unwrap();
+        import_app_profile(&mut only_categories, &exported, Parts { categories: true, bank_profiles: false }).unwrap();
         assert!(only_categories.profiles.is_empty() && only_categories.categories.len() == 2);
         assert!(only_categories.categories.iter().any(|c| c.icon.as_deref() == Some("cart")), "the icon travels");
 

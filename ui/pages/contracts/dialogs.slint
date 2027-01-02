@@ -1,4 +1,4 @@
-import { Theme, Icons, Body, Button, ButtonKind, FormDialog, ConfirmDialog, Field, AmountField, Segmented, SelectMenu, Switch, Labelled, LabelledMenu, DateField, Lead, KeyReturn } from "../../design/index.slint";
+import { Theme, Icons, Caption, Button, FormDialog, ConfirmDialog, Field, AmountField, Segmented, Switch, Labelled, LabelledMenu, DateField, KeyReturn } from "../../design/index.slint";
 import { Contracts, PickedDate } from "state.slint";
 
 component Day inherits Labelled {
@@ -23,47 +23,30 @@ component Day inherits Labelled {
 }
 
 export component ContractForm inherits FormDialog {
+    panel: true;
     title: Contracts.editing ? @tr("Edit regular payment") : @tr("New regular payment");
-    across: Theme.goal-dialog;
-    save-text: Contracts.editing ? @tr("Save") : @tr("Add payment");
     save-enabled: Contracts.valid && !Contracts.saving;
     dismissed => { Contracts.cancel(); }
     save => { Contracts.save(); }
-    Field {
-        label: @tr("Name");
-        placeholder: @tr("Rent, streaming, salary");
-        text <=> Contracts.description;
-        autofocus: true;
-        edited => { Contracts.typed(); }
-        accepted => { root.submit(); }
-    }
-    Field {
-        label: Contracts.kind == 1 ? @tr("Payer (optional)") : @tr("Payee (optional)");
-        text <=> Contracts.payee;
-        edited => { Contracts.typed(); }
-        accepted => { root.submit(); }
-    }
     Segmented {
         label: @tr("Type");
-        options: [@tr("Expense"), @tr("kind" => "Income")];
+        options: [@tr("Expense"), @tr("kind" => "Income"), @tr("Transfer")];
         current: Contracts.kind;
         picked(index) => { Contracts.pick-kind(index); }
     }
-    Labelled {
-        label: @tr("Amount");
-        AmountField {
-            label: @tr("Amount");
-            currency: Contracts.currency;
-            sign: Contracts.kind == 1 ? 1 : 2;
-            text <=> Contracts.amount;
-            edited => { Contracts.typed(); }
-            accepted => { root.submit(); }
-        }
-    }
     GridLayout {
         spacing: Theme.space-m;
-        LabelledMenu { row: 0; col: 0; label: @tr("Account"); items: Contracts.accounts; leads: Contracts.account-leads; current: Contracts.account; picked(i) => { Contracts.pick-account(i); } }
-        LabelledMenu {
+        LabelledMenu { row: 0; col: 0; label: Contracts.kind == 2 ? @tr("From account") : @tr("Account"); items: Contracts.accounts; leads: Contracts.account-leads; current: Contracts.account; picked(i) => { Contracts.pick-account(i); } }
+        if Contracts.kind == 2: LabelledMenu {
+            row: root.slim ? 1 : 0;
+            col: root.slim ? 0 : 1;
+            label: @tr("To account");
+            items: Contracts.to-accounts;
+            leads: Contracts.to-account-leads;
+            current: Contracts.to-account;
+            picked(i) => { Contracts.pick-to(i); }
+        }
+        if Contracts.kind != 2: LabelledMenu {
             row: root.slim ? 1 : 0;
             col: root.slim ? 0 : 1;
             label: @tr("Category");
@@ -73,16 +56,43 @@ export component ContractForm inherits FormDialog {
             current: Contracts.category;
             picked(i) => { Contracts.pick-category(i); }
         }
+    }
+    Labelled {
+        label: @tr("Amount");
+        AmountField {
+            label: @tr("Amount");
+            autofocus: true;
+            currency: Contracts.currency;
+            text <=> Contracts.amount;
+            edited => { Contracts.typed(); }
+            accepted => { root.submit(); }
+        }
+    }
+    GridLayout {
+        spacing: Theme.space-m;
         LabelledMenu {
-            row: root.slim ? 2 : 1;
+            row: 0;
             col: 0;
             label: @tr("Interval");
             fixed: [@tr("Monthly"), @tr("Quarterly"), @tr("Half-yearly"), @tr("Yearly")];
             current: Contracts.interval;
             picked(i) => { Contracts.pick-interval(i); }
         }
-        Day { row: root.slim ? 3 : 1; col: root.slim ? 0 : 1; which: 0; label: @tr("First due date"); none: @tr("Choose a date"); }
-        Day { row: root.slim ? 4 : 2; col: 0; which: 1; label: @tr("Last due date (optional)"); none: @tr("No end date"); clearable: true; }
+        Day { row: root.slim ? 1 : 0; col: root.slim ? 0 : 1; which: 0; label: @tr("First due date"); none: @tr("Choose a date"); }
+        Day { row: root.slim ? 2 : 1; col: 0; which: 1; label: @tr("Last due date (optional)"); none: @tr("No end date"); clearable: true; }
+    }
+    Field {
+        label: @tr("Name");
+        placeholder: @tr("Rent, streaming, salary");
+        text <=> Contracts.description;
+        edited => { Contracts.typed(); }
+        accepted => { root.submit(); }
+    }
+    if Contracts.kind != 2: Field {
+        label: Contracts.kind == 1 ? @tr("Payer (optional)") : @tr("Payee (optional)");
+        text <=> Contracts.payee;
+        edited => { Contracts.typed(); }
+        accepted => { root.submit(); }
     }
     Field {
         label: @tr("Description (optional)");
@@ -91,14 +101,16 @@ export component ContractForm inherits FormDialog {
         edited => { Contracts.typed(); }
         accepted => { root.submit(); }
     }
-    Switch {
+    Caption { text: @tr("Folio expects it on this day. It becomes a transaction when you record it or import a statement that has it."); wrap: word-wrap; min-width: 0; }
+    if Contracts.kind == 2 && Contracts.to-accounts.length == 0: Caption { text: @tr("A transfer needs a second account in the same currency."); wrap: word-wrap; min-width: 0; }
+    if Contracts.kind != 2: Switch {
         text: @tr("It’s a contract with a minimum term and notice period");
         checked: Contracts.contract;
         toggled => { Contracts.toggle-contract(); }
         clicked => { KeyReturn.wanted += 1; }
     }
-    if Contracts.contract: Day { which: 2; label: @tr("Minimum term ends"); none: @tr("Choose a date"); }
-    if Contracts.contract: HorizontalLayout {
+    if Contracts.contract && Contracts.kind != 2: Day { which: 2; label: @tr("Minimum term ends"); none: @tr("Choose a date"); }
+    if Contracts.contract && Contracts.kind != 2: HorizontalLayout {
         spacing: Theme.space-m;
         Field {
             label: @tr("Notice period");
@@ -108,13 +120,13 @@ export component ContractForm inherits FormDialog {
         }
         LabelledMenu { label: @tr("Unit"); fixed: [@tr("days"), @tr("weeks"), @tr("months")]; current: Contracts.unit; picked(i) => { Contracts.pick-unit(i); } }
     }
-    if Contracts.contract: Field {
+    if Contracts.contract && Contracts.kind != 2: Field {
         label: @tr("Renews for (months, empty = doesn’t renew)");
         text <=> Contracts.renewal;
         edited => { Contracts.typed(); }
         accepted => { root.submit(); }
     }
-    if Contracts.contract: Field {
+    if Contracts.contract && Contracts.kind != 2: Field {
         label: @tr("Remind me (days before the deadline)");
         text <=> Contracts.reminder;
         edited => { Contracts.typed(); }

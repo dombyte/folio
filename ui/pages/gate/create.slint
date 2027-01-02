@@ -1,8 +1,9 @@
-import { Icons, Caption, Button, ActionRow, Callout, Field, GateCard, GateHead, Spinner } from "../../design/index.slint";
-import { Gate, Screen } from "state.slint";
+import { Theme, Icons, Body, Caption, Button, Field, Spinner, GateColumn, GateHeading, GateNote, GateLocation } from "../../design/index.slint";
+import { Gate } from "state.slint";
 import { Back, Problem } from "shared.slint";
 
-export component CreatePage inherits GateCard {
+export component CreatePage inherits GateColumn {
+    column-width: Theme.gate-form;
     property <bool> ready: Gate.target(Gate.folder, name.text) != "" && !Gate.busy;
     function submit() {
         if root.ready {
@@ -10,19 +11,25 @@ export component CreatePage inherits GateCard {
         }
     }
 
-    Back { text: @tr("Back"); clicked => { Gate.go(Screen.start); } }
-    GateHead { icon: Icons.plus; title: @tr("Create new workspace"); }
-    ActionRow {
-        icon: Icons.folder;
-        title: @tr("Folder");
-        text: Gate.folder;
+    Back { }
+    GateHeading { text: @tr("New workspace"); }
+    Body { text: @tr("A workspace is a folder that holds your accounts, transactions and receipts."); color: Theme.mut; min-width: 0; }
+    name := Field { label: @tr("Name"); placeholder: @tr("e.g. Household"); autofocus: true; accepted => { root.submit(); } }
+    GateLocation {
+        label: @tr("Location");
+        path: Gate.folder;
+        change-text: @tr("action" => "Change");
+        change-label: @tr("Change location");
         enabled: !Gate.busy;
-        clicked => { Gate.choose-folder(); }
+        change => { Gate.choose-folder(); }
     }
-    name := Field { label: @tr("Workspace name"); placeholder: @tr("e.g. Household"); autofocus: true; accepted => { root.submit(); } }
-    if Gate.target(Gate.folder, name.text) != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); }
-    Callout { text: @tr("The workspace is not encrypted. Use disk encryption to protect it."); }
+    if Gate.target(Gate.folder, name.text) != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); min-width: 0; }
+    GateNote { icon: Icons.lock; text: @tr("The workspace is not encrypted. Use disk encryption to protect it."); }
     Problem { }
-    if Gate.busy: HorizontalLayout { alignment: center; Spinner { } }
-    Button { text: @tr("Create"); enabled: root.ready; clicked => { root.submit(); } }
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-s;
+        Button { text: @tr("Create workspace"); enabled: root.ready; clicked => { root.submit(); } }
+        if Gate.busy: VerticalLayout { alignment: center; Spinner { } }
+    }
 }

@@ -1,8 +1,8 @@
 import { Words } from "../shared/words.slint";
 import { DateParts } from "../shared/types.slint";
 import { Editor } from "../editor/state.slint";
-import { Theme, Icons, Body, Caption, Title, BigAmount, Dates, Icon, Button, ButtonKind, Callout, Tone, Checkbox, DetailRow, FileRow, Selectable, Eyebrow, ConfirmDialog } from "../../design/index.slint";
-import { Detail, TxDetail, DetailPart, Question } from "state.slint";
+import { Theme, Icons, Body, Caption, BigAmount, Dates, Icon, Button, Callout, Tone, Checkbox, DetailRow, FileRow, Selectable, Eyebrow, ConfirmDialog, Card } from "../../design/index.slint";
+import { Detail, TxDetail, Question } from "state.slint";
 
 // "Wednesday, 12 November 2026", from the parts.
 component LongDate inherits DetailRow {
@@ -13,10 +13,49 @@ component LongDate inherits DetailRow {
         : Dates.long(date.day, date.month, date.year);
 }
 
+/// What can be done with the picked transaction.
+export component DetailActions inherits VerticalLayout {
+    in property <bool> slim;
+    property <TxDetail> tx: Detail.data;
+    property <bool> inactive: tx.row.reversed || tx.row.reversal;
+    property <bool> current: tx.row.id == Detail.selected;
+    spacing: Theme.space-s;
+    HorizontalLayout {
+                spacing: Theme.space-s;
+        Button {
+            icon: Icons.edit;
+            text: @tr("Edit");
+            kind: secondary;
+            // A reversed transaction and its reversal stay as they are.
+            enabled: root.current && !Detail.data.row.reversed && !Detail.data.row.reversal;
+            clicked => { Editor.edit(); }
+        }
+        Button {
+            icon: Icons.undo;
+            text: root.inactive ? @tr("Undo reversal") : @tr("Reverse");
+            kind: secondary;
+            enabled: root.current;
+            clicked => {
+                Detail.question = root.inactive ? Question.undo-reversal : Question.reverse;
+            }
+        }
+        if !root.slim: Button { icon: Icons.copy; text: @tr("Duplicate"); kind: secondary; enabled: root.current && !root.tx.row.reversal; clicked => { Editor.duplicate(); } }
+        Rectangle { horizontal-stretch: 1; }
+        if !root.slim: Button { icon: Icons.trash; text: @tr("Delete"); kind: danger; clicked => { Detail.ask-delete(); } }
+    }
+    if root.slim: HorizontalLayout {
+        spacing: Theme.space-s;
+        Button { icon: Icons.copy; text: @tr("Duplicate"); kind: secondary; enabled: root.current && !root.tx.row.reversal; clicked => { Editor.duplicate(); } }
+        Rectangle { horizontal-stretch: 1; }
+        Button { icon: Icons.trash; text: @tr("Delete"); kind: danger; clicked => { Detail.ask-delete(); } }
+    }
+}
+
 /// The details of the picked transaction, in the panel beside the list or in a dialog.
 export component DetailView inherits VerticalLayout {
-    // The panel beside the list is too narrow for all actions in one row.
+    // The panel beside the list is too narrow for all actions in one row, and pins them below the details.
     in property <bool> slim;
+    in property <bool> pinned;
     property <TxDetail> tx: Detail.data;
     property <string> kind: Words.entry-kind(tx.row.entry-kind);
     property <bool> inactive: tx.row.reversed || tx.row.reversal;
@@ -24,6 +63,28 @@ export component DetailView inherits VerticalLayout {
     property <bool> current: tx.row.id == Detail.selected;
     alignment: start;
     spacing: Theme.space-s;
+
+    if Detail.offer-payee != "" && root.current: Card {
+        VerticalLayout {
+            spacing: Theme.space-s;
+            Body { text: @tr("Use “{0}” for {1} from now on?", Detail.offer-category, Detail.offer-payee); wrap: word-wrap; min-width: 0; }
+            if Detail.offer-count > 0: Checkbox {
+                text: @tr("Move {n} earlier transaction too" | "Move {n} earlier transactions too" % Detail.offer-count);
+                checked <=> Detail.offer-earlier;
+            }
+            Checkbox { text: @tr("Use it for new imports"); checked <=> Detail.offer-rule; }
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                alignment: end;
+                Button { text: @tr("Not now"); kind: ghost; clicked => { Detail.dismiss-offer(); } }
+                Button {
+                    text: @tr("Apply");
+                    enabled: Detail.offer-rule || (Detail.offer-earlier && Detail.offer-count > 0);
+                    clicked => { Detail.apply-offer(); }
+                }
+            }
+        }
+    }
 
     HorizontalLayout {
         spacing: Theme.space-m;
@@ -113,33 +174,7 @@ export component DetailView inherits VerticalLayout {
             }
         }
     }
-    HorizontalLayout {
-        padding-top: Theme.space-m;
-        spacing: Theme.space-s;
-        Button {
-            icon: Icons.edit;
-            text: @tr("Edit");
-            kind: secondary;
-            // A reversed transaction and its reversal stay as they are.
-            enabled: root.current && !Detail.data.row.reversed && !Detail.data.row.reversal;
-            clicked => { Editor.edit(); }
-        }
-        Button {
-            icon: Icons.undo;
-            text: root.inactive ? @tr("Undo reversal") : @tr("Reverse");
-            kind: secondary;
-            enabled: root.current;
-            clicked => {
-                Detail.question = root.inactive ? Question.undo-reversal : Question.reverse;
-            }
-        }
-        Rectangle { horizontal-stretch: 1; }
-        if !root.slim: Button { icon: Icons.trash; text: @tr("Delete"); kind: danger; clicked => { Detail.ask-delete(); } }
-    }
-    if root.slim: HorizontalLayout {
-        alignment: start;
-        Button { icon: Icons.trash; text: @tr("Delete"); kind: danger; clicked => { Detail.ask-delete(); } }
-    }
+    if !root.pinned: DetailActions { slim: root.slim; }
     Caption { text: @tr("Edits are saved as a reversal plus a new transaction, so the history stays."); }
 }
 

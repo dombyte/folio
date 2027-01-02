@@ -96,7 +96,7 @@ export global CategoryIcons {
 // What leads an entry of a list: an account's kind (0 for none, else one past it), or a category's icon
 // (one past its place in `CategoryIcons.all`, 0 for a dot) in its colour. `under` is the own name of a
 // sub-category, which stands indented below its parent.
-export struct Lead { account: int, category: bool, icon: int, coloured: bool, color: color, under: string }
+export struct Lead { account: int, category: bool, icon: int, coloured: bool, color: color, under: string, value: string, head: int }
 
 export component LeadMark inherits Rectangle {
     in property <Lead> lead;

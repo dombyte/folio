@@ -3,6 +3,7 @@ import { Categories, CategoryDialog } from "state.slint";
 
 /// A new or edited category.
 export component CategoryForm inherits FormDialog {
+    panel: true;
     property <bool> own-colour: !Categories.child && (Categories.editing || Categories.parent == 0);
     title: Categories.editing ? @tr("Edit category") : @tr("New category");
     save-text: Categories.editing ? @tr("Save") : @tr("Create category");

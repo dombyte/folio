@@ -6,6 +6,7 @@ import { PeriodNames } from "periods.slint";
 // `current` 0 is all accounts, then `items`.
 export component AccountFilter inherits MenuButton {
     kind: secondary;
+    wide: true;
     chevron: true;
     label: @tr("Account");
     text: self.current == 0 ? @tr("All accounts") : self.items[self.current - 1];

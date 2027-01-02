@@ -18,7 +18,7 @@ Folio operates on Linux, macOS and Windows. The user interface is in English and
 7. [Categories](#7-categories)
 8. [Transactions](#8-transactions)
 9. [Import a bank statement](#9-import-a-bank-statement)
-10. [Overview and reports](#10-overview-and-reports)
+10. [Reports](#10-reports)
 11. [Planning](#11-planning)
 12. [Undo, redo and keyboard shortcuts](#12-undo-redo-and-keyboard-shortcuts)
 13. [Settings](#13-settings)
@@ -134,11 +134,11 @@ install it as before. If Folio cannot replace itself on macOS, a window with the
 A workspace is a folder that contains your accounts, transactions and attachments. Only your user
 account can read it (on Linux and macOS).
 
-1. On the start screen, click **Create new workspace**.
-2. In the field **Workspace name**, type a name.
-3. Click **Folder** and select the folder that will contain the workspace. Folio makes a new
+1. On the start screen, click **New workspace** (at the first start: **Create a workspace**).
+2. In the field **Name**, type a name.
+3. Click **Change** and select the folder that will contain the workspace. Folio makes a new
    folder with the workspace name in it. A folder with this name must not exist, or it must be empty.
-4. Click **Create**.
+4. Click **Create workspace**.
 
 ## 4. Open and close a workspace
 
@@ -146,45 +146,50 @@ account can read it (on Linux and macOS).
 
 Do one of these steps:
 
-- Below **Recently used**, click the workspace.
-- Click **Open another workspace …** and select the workspace folder.
+- Below **Your workspaces**, click the workspace.
+- Click **Open folder…** and select the workspace folder.
 
-To remove a workspace from the list **Recently used**, click **Remove from list**. Folio does not
+To remove a workspace from the list **Your workspaces**, click **Remove from list**. Folio does not
 delete the workspace folder.
 
 **NOTE:** Only one Folio window can open a workspace at a time.
 
 ### 4.2 Close the workspace
 
-Click **Close workspace** at the bottom of the navigation bar. When you close the Folio window, Folio
+Open the menu with the workspace name and click **Close workspace**. When you close the Folio window, Folio
 also closes the workspace.
 
 ## 5. The main window
 
-The navigation bar on the left side opens the pages:
+The tabs at the top open the pages:
 
-- **Overview**, **Transactions**, **Import** and **Reports**
-- **Money**: **Accounts**, **Assets** and **Categories**
-- **Planning**: **Calendar**, **Budgets**, **Goals** and **Regular payments**
-- **Settings** and **Close workspace**.
+- **Home**
+- **Month**: **Summary**, **Timeline** and **Calendar**
+- **Transactions**: **List** and **Import**
+- **Plan**: **Budgets**, **Goals** and **Regular payments**
+- **Wealth**: **Accounts and assets** and **Reports**
 
-To add a transaction from all pages, click **New transaction** at the top of the navigation bar.
+The menu with the workspace name opens **Settings** and closes the workspace. **Categories** and
+**Bank profiles and rules** are in **Settings**.
+
+To add a transaction from all pages, click **New transaction**.
 
 To close a dialog and discard the changes, click **Cancel** or **X**, or push `Esc`.
 
 ## 6. Accounts and assets
 
-The page **Accounts** shows the money you spend from and owe: bank accounts, cards, savings, cash
-and loans. The page **Assets** shows what changes in value: investments, property and valuables.
+The page **Accounts and assets** shows the money you spend from and owe (bank accounts, cards,
+savings, cash and loans) and what changes in value (investments, property and valuables).
 Each has one currency. The totals are in the **Main currency**. A different currency counts only when the workspace has an exchange rate
 for it. Archived accounts do not count. To select the main currency, go to **Settings**, then
 **Currencies and rates**.
 
 ### 6.1 Add an account, investment, asset or loan
 
-1. Go to **Accounts** and click **Add account**, or go to **Assets** and click **Add asset**.
-2. Select the **Type**. On **Accounts**: **Checking**, **Credit card**, **Savings**, **Cash** or
-   **Loan**. On **Assets**: **Investment** or **Asset**. When you edit one, you can select any type.
+1. Go to **Accounts and assets**, click **Add account or asset** and then **Add account** or
+   **Add asset**.
+2. Select the **Type**. For an account: **Checking**, **Credit card**, **Savings**, **Cash** or
+   **Loan**. For an asset: **Investment** or **Asset**. When you edit one, you can select any type.
 3. Type a **Name**.
 4. Select the **Currency**.
 5. Type the amount:
@@ -205,7 +210,7 @@ automatically. Payments to this account become transfers.
 **NOTE:** To put money into an investment or to repay a loan, add a transfer. It does not count as
 an expense.
 
-**New value:** on the page **Assets**, click **Update value**, type the value and click
+**New value:** click an investment or an asset, click **Update value**, type the value and click
 **Save value**. Folio shows a note when a value is more than 90 days old.
 
 **Value over time:** click an investment or an asset to see its history. There you can also change
@@ -485,30 +490,11 @@ To undo an import:
 Folio removes all transactions of this import, also their reversals and their changes. You can then
 import the same file again.
 
-## 10. Overview and reports
+## 10. Reports
 
-The page **Overview** shows cards, for example **Net worth**, **Savings rate** and
-**Recent**. The **Net worth** card shows how your net worth changed. It names
-currencies without an exchange rate, and rates and values that are old. The card **What you own**
-shows a ring of the cash and accounts, investments and assets you have today, and lists your debts. Point at a part
-to see its amount. The savings rate is the part of your income that stays after your expenses.
-
-The **Get started** steps lead you through a new workspace. Click **X** to hide them on this computer.
-To show them again, go to **Settings**, then **Workspace**, and click **Show again**.
-
-To change the overview:
-
-1. Click **Customize overview**.
-2. Drag a card by its grip to move it. Drag its bottom right corner to change its size.
-3. Click the eye icon to remove a card.
-4. Open the settings of a card (the three dots) to set its period and currencies.
-5. Click **Done**.
-
-Each workspace keeps its own overview layout.
-
-The page **Reports** shows **Cash flow**, **Spending by category**, **Net worth**
-and **Largest payees** for the period and the currency that you select. Click **Print as PDF** or **Export CSV**
-to print or save the reports.
+The page **Reports** shows your income and expenses, **Spending by category** and **Largest payees**
+for the period that you select, for all accounts or for one. Click **Print as PDF** or **Export CSV** to print
+or save the report, which also contains your net worth.
 
 ## 11. Planning
 
@@ -686,15 +672,15 @@ a new workspace from it. Go to **Settings** › **Export and app profile** and c
 The ZIP file contains `README.txt`, the folder `data/` (all records as JSON), `transactions.csv` for
 spreadsheets and the folder `attachments/`.
 
-### 15.1 Import into a new workspace
+### 15.1 Restore into a new workspace
 
 You can make a new workspace from a `.zip` export or a backup folder. The source does not change.
 
-1. On the start screen, click **Import a workspace**.
-2. Click **Choose a file** and select the `.zip` file, or click **Choose a backup folder** and
+1. On the start screen, click **Restore** (at the first start: **Restore a workspace**).
+2. Click **Choose an export** and select the `.zip` file, or click **Choose a backup folder** and
    select the folder of the workspace in your second location.
 3. Type a name and select the folder that will contain the new workspace.
-4. Click **Import**.
+4. Click **Restore workspace**.
 
 The new workspace has no second location. Set one again.
 
@@ -761,7 +747,7 @@ last changes without a message.
 | **This folder holds no workspace.** | The folder is not a workspace folder. | Select the folder that contains `folio.db`. |
 | **This file was imported before.** | You imported this file before. | To import the file again, undo the first import. |
 | **Folio can’t read this file with this profile.** | The CSV file has a different layout. | Select the correct bank profile or edit the profile. |
-| **Database damaged** | Folio cannot read the database. | Click **Restore the last version**. |
+| **… can’t be opened** | The database is damaged. | Click **Restore this version**. |
 | **The data check found damage in the workspace** | The check after opening found a damaged database. | Go back to a recent version. Refer to [section 14.1](#141-local-versions). |
 | **Check your backup folder** | Folio went back to a version and could not read the backup settings. | Go to the settings and select the backup folder again. |
 | **… attachment is missing.** | The file of an attachment is not in the workspace. | Restore a version or a backup that contains the file. |

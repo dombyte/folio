@@ -13,16 +13,16 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use folio_core::{Account, Category, Currency};
-use folio_ui::{App, ListState, Page, RangePick, RowKind, Transactions, TxRow};
+use folio_ui::{App, Expense, ListState, Page, RangePick, RowKind, Transactions, TxRow};
 use folio_workflow as wf;
 use folio_workflow::jobs::Priority;
-use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString, Timer, TimerMode};
+use slint::{ComponentHandle, Model, ModelNotify, ModelRc, ModelTracker, SharedString};
 use time::Date;
 use uuid::Uuid;
 
 use super::dates::{Period, day, key, today};
-use super::figures;
-use super::rows::{account_leads, category, category_filter, category_leads, category_names, category_place, entry_row};
+use super::figures::{self, marked};
+use super::rows::{category, category_filter, category_leads, category_names, category_place, entry_row};
 use super::{Shared, back, detail, lock, showing};
 use crate::format;
 
@@ -30,7 +30,7 @@ use crate::format;
 const PAGE: usize = 100;
 const KEPT: usize = 6;
 /// How long typing pauses before a search runs.
-const DEBOUNCE: Duration = Duration::from_millis(250);
+pub(super) const DEBOUNCE: Duration = Duration::from_millis(250);
 
 /// What the user picked; kept while the workspace is open.
 #[derive(Debug, Clone, Default)]
@@ -38,20 +38,18 @@ pub struct Picked {
     account: Option<Uuid>,
     category: wf::CategoryFilter,
     period: Period,
+    /// Set by the search in the top bar; it covers all history.
     search: String,
-    /// Search without a period. Only with a search.
-    all_history: bool,
     /// Only what one import made, over all history, with what the page calls it.
     import: Option<(Uuid, String)>,
 }
 
 impl Picked {
     fn filter(&self, today: Date) -> wf::ListFilter {
-        let everywhere = self.all_history && !self.search.trim().is_empty();
-        let (from, to) = if everywhere || self.import.is_some() { (None, None) } else { self.period.bounds(today) };
+        let (from, to) = if !self.search.trim().is_empty() || self.import.is_some() { (None, None) } else { self.period.bounds(today) };
         let (account, category, search) = (self.account, self.category, self.search.clone());
         let import_run = self.import.as_ref().map(|(id, _)| *id);
-        wf::ListFilter { from, to, account, category, search, import_run, ..wf::ListFilter::default() }
+        wf::ListFilter { from, to, account, category, search, import_run }
     }
 }
 
@@ -92,6 +90,16 @@ pub(super) fn pick_only(shared: &Shared, app: &App, account: Option<Uuid>, categ
     start_over(shared, app, picked);
 }
 
+/// Starts the list afresh on the days `from` to `to`, narrowed to an account and categories.
+pub(super) fn pick_within(shared: &Shared, app: &App, account: Option<Uuid>, category: wf::CategoryFilter, from: Date, to: Date) {
+    start_over(shared, app, Picked { account, category, period: Period::Custom(from, to), ..Picked::default() });
+}
+
+/// Starts the list afresh on what `term` finds in all history.
+pub(super) fn pick_search(shared: &Shared, app: &App, term: String) {
+    start_over(shared, app, Picked { search: term, ..Picked::default() });
+}
+
 /// Starts the list afresh on what one import made; `label` names it.
 pub(super) fn pick_import(shared: &Shared, app: &App, run: Uuid, label: String) {
     start_over(shared, app, Picked { import: Some((run, label)), ..Picked::default() });
@@ -116,14 +124,6 @@ struct Day {
     /// Rows of the day, and of all days before it in the list.
     entries: usize,
     before: usize,
-    net: Vec<(Currency, i64)>,
-}
-
-impl Day {
-    /// The list row of the day's head.
-    fn row(&self, index: usize) -> usize {
-        self.before + index
-    }
 }
 
 fn days_of(sums: &[wf::DaySum]) -> Vec<Day> {
@@ -131,11 +131,10 @@ fn days_of(sums: &[wf::DaySum]) -> Vec<Day> {
     for s in sums {
         if days.last().is_none_or(|d| d.date != s.date) {
             let before = days.last().map_or(0, |d| d.before + d.entries);
-            days.push(Day { date: s.date, entries: 0, before, net: Vec::new() });
+            days.push(Day { date: s.date, entries: 0, before });
         }
         if let Some(day) = days.last_mut() {
             day.entries += s.count;
-            figures::add(&mut day.net, s.currency, s.income_cents.saturating_add(s.expense_cents));
         }
     }
     days
@@ -166,14 +165,22 @@ impl Totals {
     }
 }
 
+/// Expenses the panel names while nothing is selected.
+const LARGEST: usize = 3;
+
 /// What the worker read for one filter.
 struct Loaded {
     sums: Vec<wf::DaySum>,
     first: Vec<wf::ListRow>,
     accounts: Vec<Account>,
+    /// Beside `accounts`, for the filter.
+    balances: Vec<i64>,
     categories: Vec<Category>,
+    largest: Vec<wf::ListRow>,
     /// The workspace holds no transaction at all.
     empty: bool,
+    /// The totals hold converted amounts.
+    converted: bool,
 }
 
 fn load(workspace: &mut wf::Workspace, filter: &wf::ListFilter) -> wf::Result<Loaded> {
@@ -183,7 +190,18 @@ fn load(workspace: &mut wf::Workspace, filter: &wf::ListFilter) -> wf::Result<Lo
         None => Vec::new(),
     };
     let empty = sums.is_empty() && wf::transaction_page(workspace, &wf::ListFilter::default(), Date::MAX, 0, 1)?.is_empty();
-    Ok(Loaded { sums, first, accounts: wf::accounts(workspace)?, categories: wf::categories(workspace)?, empty })
+    let largest = wf::largest_expenses(workspace, filter, LARGEST)?;
+    let converted = converted(workspace, filter)?;
+    let mut with_balances = wf::account_balances(workspace)?;
+    super::rows::by_group(&mut with_balances, |(a, _)| a);
+    let (accounts, balances): (Vec<_>, Vec<_>) = with_balances.into_iter().unzip();
+    Ok(Loaded { sums, first, largest, accounts, balances, categories: wf::categories(workspace)?, empty, converted })
+}
+
+/// Whether the totals under `filter` are in the main currency only by converting.
+fn converted(workspace: &mut wf::Workspace, filter: &wf::ListFilter) -> wf::Result<bool> {
+    let main = wf::main_currency(workspace)?;
+    Ok(filter.account.is_none() && wf::accounts(workspace)?.iter().any(|a| a.currency != main))
 }
 
 #[derive(Default)]
@@ -192,16 +210,18 @@ struct Cache {
     pending: HashSet<usize>,
 }
 
-/// The list as flat rows: each day's head, then its transactions.
+/// The list as flat rows, one per transaction, read a page at a time.
 pub struct ListModel {
     /// The query it answers; pages of an earlier one are not asked for.
     query: u64,
     days: Vec<Day>,
     totals: Totals,
+    converted: bool,
     accounts: Vec<Account>,
+    /// Beside `accounts`, for the filter.
+    balances: Vec<i64>,
     categories: Vec<(Category, String)>,
     filter: wf::ListFilter,
-    today: Date,
     german: Cell<bool>,
     cache: RefCell<Cache>,
     /// Asks for a page: its number, and where it starts.
@@ -242,27 +262,9 @@ impl ListModel {
             }
         }
         for n in page * PAGE..page * PAGE + count {
-            self.notify.row_changed(n + self.day_of(n) + 1);
+            self.notify.row_changed(n);
         }
         true
-    }
-
-    fn day_row(&self, day: &Day) -> TxRow {
-        let relative = match (self.today - day.date).whole_days() {
-            0 => 1,
-            1 => 2,
-            _ => 0,
-        };
-        TxRow {
-            kind: RowKind::Day,
-            relative,
-            weekday: day.date.weekday().number_from_monday().into(),
-            day: day.date.day().into(),
-            month: u8::from(day.date.month()).into(),
-            year: if day.date.year() == self.today.year() { 0 } else { day.date.year() },
-            net: joined(&day.net, " · ", self.german.get()),
-            ..TxRow::default()
-        }
     }
 
     /// `Parent › Child` and the colour of the top category.
@@ -282,24 +284,13 @@ impl ListModel {
     fn publish(&self, app: &App) {
         let ui = app.global::<Transactions>();
         let german = self.german.get();
-        // A tile is too narrow for two amounts side by side.
-        ui.set_income(joined(&self.totals.income, "\n", german));
-        ui.set_expenses(joined(&self.totals.expenses, "\n", german));
-        ui.set_net(joined(&self.totals.net, "\n", german));
-        ui.set_currencies(i32::try_from(self.totals.net.len()).unwrap_or(1));
-        let all = |f: fn(i64) -> bool| !self.totals.net.is_empty() && self.totals.net.iter().all(|(_, c)| f(*c));
-        ui.set_net_tone(if all(|c| c > 0) {
-            1
-        } else if all(|c| c < 0) {
-            2
-        } else {
-            0
-        });
-        ui.set_count(format::count(self.totals.count, german).into());
+        ui.set_income(marked(joined(&self.totals.income, " · ", german).into(), self.converted));
+        ui.set_expenses(marked(joined(&self.totals.expenses, " · ", german).into(), self.converted));
+        ui.set_net(marked(joined(&self.totals.net, " · ", german).into(), self.converted));
         ui.set_total(i32::try_from(self.totals.count).unwrap_or(i32::MAX));
         let accounts: Vec<SharedString> = self.accounts.iter().map(|a| a.name.as_str().into()).collect();
         ui.set_accounts(model(accounts));
-        ui.set_account_leads(account_leads(self.accounts.iter().map(|a| a.kind)));
+        ui.set_account_leads(super::rows::filter_leads(self.accounts.iter().zip(self.balances.iter().copied()), self.german.get()));
         let categories: Vec<SharedString> = self.menu_categories().map(|(_, name)| name.as_str().into()).collect();
         ui.set_categories(model(categories));
         let all = self.categories.iter().map(|(c, _)| c);
@@ -317,30 +308,18 @@ impl Model for ListModel {
     type Data = TxRow;
 
     fn row_count(&self) -> usize {
-        self.days.last().map_or(0, |d| d.row(self.days.len() - 1) + 1 + d.entries)
+        self.days.last().map_or(0, |d| d.before + d.entries)
     }
 
     fn row_data(&self, row: usize) -> Option<TxRow> {
         if row >= self.row_count() {
             return None;
         }
-        // The last day whose head is at or before `row`; heads sit at `before + index`.
-        let (mut low, mut high) = (0, self.days.len());
-        while high - low > 1 {
-            let middle = usize::midpoint(low, high);
-            if self.days[middle].row(middle) <= row { low = middle } else { high = middle }
-        }
-        let day = &self.days[low];
-        let offset = row - day.row(low);
-        if offset == 0 {
-            return Some(self.day_row(day));
-        }
-        let n = day.before + offset - 1;
-        let last = offset == day.entries;
-        let page = n / PAGE;
+        let last = row + 1 == self.row_count();
+        let page = row / PAGE;
         let found = {
             let cache = self.cache.borrow();
-            cache.pages.iter().find(|(p, _)| *p == page).and_then(|(_, rows)| rows.get(n % PAGE)).map(|r| self.entry_row(r, last))
+            cache.pages.iter().find(|(p, _)| *p == page).and_then(|(_, rows)| rows.get(row % PAGE)).map(|r| self.entry_row(r, last))
         };
         Some(found.unwrap_or_else(|| {
             self.request(page);
@@ -389,7 +368,7 @@ pub fn reload(shared: &Shared, app: &App) {
                 }
                 app.global::<Transactions>().set_busy(false);
                 match outcome {
-                    Ok(Some(loaded)) => show(shared, app, query, filter, today, loaded),
+                    Ok(Some(loaded)) => show(shared, app, query, filter, loaded),
                     Ok(None) => {}
                     Err(e) => fail(app, &e),
                 }
@@ -404,10 +383,22 @@ fn fail(app: &App, error: &wf::Error) {
     ui.set_state(ListState::Failed);
 }
 
-fn show(shared: &Shared, app: &App, query: u64, filter: wf::ListFilter, today: Date, loaded: Loaded) {
+fn show(shared: &Shared, app: &App, query: u64, filter: wf::ListFilter, loaded: Loaded) {
     let (s, weak, asked) = (Arc::clone(shared), app.as_weak(), filter.clone());
     let fetch = move |page, newest, skip| fetch_page(&s, &weak, query, asked.clone(), page, newest, skip);
     let days = days_of(&loaded.sums);
+    let de = german(app);
+    let largest = loaded.largest.iter().map(|r| {
+        let e = &r.entry;
+        let title = e.counterparty.as_deref().filter(|p| !p.is_empty()).unwrap_or(&e.description);
+        Expense {
+            id: e.id.to_string().into(),
+            title: title.into(),
+            date: format::date(e.date).into(),
+            amount: format::money(e.amount_cents, e.currency, de).into(),
+        }
+    });
+    app.global::<Transactions>().set_largest(model(largest.collect()));
     let state = match (days.is_empty(), loaded.empty) {
         (false, _) => ListState::Ready,
         (true, false) => ListState::NothingFound,
@@ -416,11 +407,12 @@ fn show(shared: &Shared, app: &App, query: u64, filter: wf::ListFilter, today: D
     let model = ListModel {
         query,
         totals: Totals::of(&loaded.sums),
+        converted: loaded.converted,
         categories: category_names(&loaded.categories),
         accounts: loaded.accounts,
+        balances: loaded.balances,
         days,
         filter,
-        today,
         german: Cell::new(german(app)),
         cache: RefCell::new(Cache { pages: VecDeque::from([(0, loaded.first)]), pending: HashSet::new() }),
         fetch: Box::new(fetch),
@@ -478,9 +470,10 @@ pub fn retranslate(app: &App) {
 }
 
 /// Income and expenses as the tiles total them, one line per currency.
-pub(super) fn sums(days: &[wf::DaySum], german: bool) -> [String; 2] {
-    let t = Totals::of(days);
-    [t.income, t.expenses].map(|s| joined(&s, "\n", german).into())
+pub(super) fn sums(workspace: &mut wf::Workspace, filter: &wf::ListFilter, german: bool) -> wf::Result<[String; 2]> {
+    let converted = converted(workspace, filter)?;
+    let t = Totals::of(&wf::transaction_days(workspace, filter)?);
+    Ok([t.income, t.expenses].map(|s| marked(joined(&s, "\n", german).into(), converted).into()))
 }
 
 /// The account the list is filtered to.
@@ -505,6 +498,7 @@ pub fn reset(app: &App) {
     ui.set_account_leads(ModelRc::default());
     ui.set_categories(ModelRc::default());
     ui.set_category_leads(ModelRc::default());
+    ui.set_largest(ModelRc::default());
     show_picked(app, &Picked::default());
     ui.set_account(0);
     ui.set_category(0);
@@ -513,13 +507,15 @@ pub fn reset(app: &App) {
 fn show_picked(app: &App, picked: &Picked) {
     let ui = app.global::<Transactions>();
     ui.set_period(picked.period.index());
+    ui.set_period_at(picked.period.at(today()));
     let (from, to) = match picked.period {
         Period::Custom(from, to) => (key(from), key(to)),
+        // The picker marks what has passed of it.
+        Period::Since(from) => (key(from), key(today())),
         _ => (0, 0),
     };
     ui.set_custom_from(from);
     ui.set_custom_to(to);
-    ui.set_all_history(picked.all_history);
     ui.set_search(picked.search.as_str().into());
     ui.set_import(picked.import.as_ref().map(|(_, label)| label.as_str()).unwrap_or_default().into());
 }
@@ -527,13 +523,9 @@ fn show_picked(app: &App, picked: &Picked) {
 pub fn wire(shared: &Shared, app: &App) {
     let ui = app.global::<Transactions>();
     callbacks!($ ui, shared, app);
-    // Changes what is picked, then reads the list for it. Text still waiting for its pause counts.
-    fn pick(shared: &Shared, app: &App, typing: &Timer, change: impl FnOnce(&mut Picked)) {
-        typing.stop();
-        let search = String::from(app.global::<Transactions>().get_search());
+    // Changes what is picked, then reads the list for it.
+    fn pick(shared: &Shared, app: &App, change: impl FnOnce(&mut Picked)) {
         let mut state = lock(shared);
-        state.picked.all_history &= !search.trim().is_empty();
-        state.picked.search = search;
         change(&mut state.picked);
         let picked = state.picked.clone();
         drop(state);
@@ -542,56 +534,55 @@ pub fn wire(shared: &Shared, app: &App) {
         ui.set_epoch(ui.get_epoch().wrapping_add(1));
         reload(shared, app);
     }
-    let typing = Rc::new(Timer::default());
-    let t = Rc::clone(&typing);
     on!(on_shown, |s, app| {
-        pick(s, &app, &t, |_| {});
+        pick(s, &app, |_| {});
         // The details name accounts and categories as the list does.
         detail::refresh(s, &app);
     });
-    let t = Rc::clone(&typing);
     on!(on_pick_account, |s, app, index| {
         let at = usize::try_from(index - 1).ok();
         let id = with_list(&app, |list| at.and_then(|i| list.accounts.get(i)).map(|a| a.id)).flatten();
-        pick(s, &app, &t, |p| p.account = id);
+        pick(s, &app, |p| p.account = id);
     });
-    let t = Rc::clone(&typing);
     on!(on_pick_category, |s, app, index| {
         let listed = with_list(&app, |list| category_filter(index, list.menu_categories().map(|(c, _)| c.id)));
         // Before the first list there are only the two fixed places.
         let category = listed.unwrap_or_else(|| category_filter(index, []));
-        pick(s, &app, &t, |p| p.category = category);
+        pick(s, &app, |p| p.category = category);
     });
-    let t = Rc::clone(&typing);
     on!(on_pick_period, |s, app, index| {
         let period = usize::try_from(index).ok().and_then(|i| Period::ALL.get(i).copied()).unwrap_or_default();
         // A picked period is meant, also the one already set: it ends the look at one import.
-        pick(s, &app, &t, |p| (p.period, p.import) = (period, None));
+        pick(s, &app, |p| {
+            (p.period, p.import) = (period, None);
+            p.search.clear();
+        });
     });
-    let t = Rc::clone(&typing);
+    on!(on_step_period, |s, app, by| pick(s, &app, |p| {
+        (p.period, p.import) = (p.period.step(by), None);
+        p.search.clear();
+    }));
+    on!(on_include_earlier, |s, app| pick(s, &app, |p| {
+        let today = today();
+        let (from, to) = (p.period.step(-1).bounds(today).0, p.period.bounds(today).1);
+        // The running month has no end.
+        if let Some(from) = from {
+            p.period = to.map_or(Period::Since(from), |to| Period::Custom(from, to));
+        }
+    }));
     on!(on_apply_range, |s, app| {
         let range = app.global::<RangePick>();
         let (from, to) = (range.get_from(), range.get_to());
         // One click alone means that day.
         if let (Some(from), Some(to)) = (day(from), day(if to == 0 { from } else { to })) {
-            pick(s, &app, &t, |p| (p.period, p.import) = (Period::Custom(from, to), None));
+            pick(s, &app, |p| {
+                (p.period, p.import) = (Period::Custom(from, to), None);
+                p.search.clear();
+            });
         }
     });
-    let t = Rc::clone(&typing);
-    on!(on_search_everywhere, |s, app, everywhere| pick(s, &app, &t, |p| p.all_history = everywhere && !p.search.trim().is_empty()));
-    let t = Rc::clone(&typing);
-    on!(on_clear, |s, app| {
-        app.global::<Transactions>().set_search(SharedString::new());
-        pick(s, &app, &t, |p| *p = Picked::default());
-    });
-    on!(on_search_edited, |s, app| {
-        let (s, weak, t) = (Arc::clone(s), app.as_weak(), Rc::downgrade(&typing));
-        typing.start(TimerMode::SingleShot, DEBOUNCE, move || {
-            if let (Some(app), Some(t)) = (weak.upgrade(), t.upgrade()) {
-                pick(&s, &app, &t, |_| {});
-            }
-        });
-    });
+    on!(on_clear, |s, app| pick(s, &app, |p| *p = Picked::default()));
+    on!(on_clear_search, |s, app| pick(s, &app, |p| p.search.clear()));
 }
 
 #[cfg(test)]
@@ -606,21 +597,22 @@ mod tests {
         let counted = Rc::clone(&asked);
         let list = ListModel {
             query: 1,
-            days: vec![Day { date: date!(2026 - 01 - 15), entries: 150, before: 0, net: Vec::new() }],
+            days: vec![Day { date: date!(2026 - 01 - 15), entries: 150, before: 0 }],
             totals: Totals { count: 150, ..Totals::default() },
+            converted: false,
             accounts: Vec::new(),
+            balances: Vec::new(),
             categories: Vec::new(),
             filter: wf::ListFilter::default(),
-            today: date!(2026 - 01 - 15),
             german: Cell::new(false),
             cache: RefCell::default(),
             fetch: Box::new(move |_, _, _| counted.set(counted.get() + 1)),
             notify: ModelNotify::default(),
         };
-        assert!(list.row_data(1).unwrap().kind == RowKind::Loading);
+        assert!(list.row_data(0).unwrap().kind == RowKind::Loading);
         assert!(!list.insert(0, Vec::new()), "fewer rows than the day holds");
         for _ in 0..3 {
-            assert!(list.row_data(1).unwrap().kind == RowKind::Loading);
+            assert!(list.row_data(0).unwrap().kind == RowKind::Loading);
         }
         assert_eq!(asked.get(), 1);
     }

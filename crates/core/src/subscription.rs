@@ -32,7 +32,7 @@ pub struct Candidate {
 }
 
 /// Amounts within 10 % of each other.
-fn similar(a: i64, b: i64) -> bool {
+pub(crate) fn similar(a: i64, b: i64) -> bool {
     let (a, b) = (i128::from(a).abs(), i128::from(b).abs());
     (a - b).abs() * 10 <= a.max(b)
 }
@@ -42,7 +42,7 @@ fn normalise(s: &str) -> String {
 }
 
 /// Days a payment may move from its due date (weekends, bank holidays, short months).
-fn tolerance(i: Interval) -> i64 {
+pub(crate) fn tolerance(i: Interval) -> i64 {
     match i {
         Interval::Monthly => 5,
         Interval::Quarterly => 8,
@@ -130,7 +130,8 @@ impl Index {
             });
             let Some((interval, (first, count, last, latest))) = found else { continue };
             let covered = known.iter().any(|k| {
-                k.account_id == *account_id
+                k.to_account_id.is_none()
+                    && k.account_id == *account_id
                     && ((k.interval == interval && similar(k.amount_cents, latest.amount_cents))
                         || normalise(&k.description) == *name_key
                         || k.payee.as_deref().is_some_and(|p| normalise(p) == *name_key))
@@ -224,6 +225,7 @@ mod tests {
 
         // Covered by a recurring entry, it is gone.
         let known = Recurring {
+            to_account_id: None,
             payee: None,
             note: String::new(),
             id: Uuid::nil(),

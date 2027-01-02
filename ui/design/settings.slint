@@ -6,22 +6,13 @@ import { AboutSlint, ListView } from "std-widgets.slint";
 import { Theme } from "tokens.slint";
 import { Icons } from "icons.slint";
 import { Body, Caption, Title } from "text.slint";
-import { Button, ButtonKind } from "button.slint";
+import { Button } from "button.slint";
 import { ListRow } from "rows.slint";
 
 /// A card of settings; its rows rule themselves off.
-export component SettingCard inherits Rectangle {
-    background: Theme.card;
-    border-color: Theme.line;
-    border-width: Theme.stroke;
-    border-radius: Theme.radius-card;
-    VerticalLayout {
-        padding-left: Theme.space-l;
-        padding-right: Theme.space-l;
-        padding-top: Theme.space-xs;
-        padding-bottom: Theme.space-xs;
-        @children
-    }
+export component SettingCard inherits VerticalLayout {
+    @children
+    Rectangle { height: Theme.stroke; background: Theme.line; }
 }
 
 /// One setting: what it is, a hint and its controls, which go below when `narrow`.

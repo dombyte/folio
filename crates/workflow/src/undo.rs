@@ -6,15 +6,16 @@
 //! budget changes, values and exchange rates. Every run is one transaction. A command whose entries or
 //! categories were changed elsewhere in the meantime fails and changes nothing.
 
-use folio_core::ports::{BudgetRepository, CategoryRepository, CategoryUse, EntryRepository, Ledger, UnitOfWork};
-use folio_core::{Budget, Category, Currency, DomainError, EntryDraft, GoalSource, budget};
-use folio_export::cards;
+use folio_core::ports::{
+    AttachmentRepository, BudgetRepository, CategoryRepository, CategoryUse, EntryRepository, ImportRepository, Ledger, UnitOfWork,
+};
+use folio_core::{Budget, Category, Currency, DomainError, Entry, EntryKind, GoalSource, ImportRule, RuleField, RuleOperator, budget};
 use std::collections::HashSet;
 use time::Date;
 use uuid::Uuid;
 
-use crate::entry::{cancel_entry, category_of, delete_all};
-use crate::overview::KEY;
+use crate::entry::{TransactionDraft, cancel_entry, category_of, delete_all, live, store};
+use crate::import::ordered;
 use crate::recurring::{hide_hint, settle, unsettle};
 use crate::worth::{Opening, set_rate, set_values};
 use crate::{Error, Result};
@@ -34,9 +35,9 @@ pub enum Command {
     /// Puts back all budget rows of a category, which takes a budget change back.
     Budgets { category_id: Uuid, rows: Vec<Budget> },
     /// Settles a due date of a recurring item, recording `draft` or only ticking it off.
-    Settle { id: Uuid, due: Date, draft: Option<Box<EntryDraft>> },
+    Settle { id: Uuid, due: Date, draft: Option<Box<TransactionDraft>> },
     /// Takes that back; `recorded` is the transaction it made and what it was made from.
-    Unsettle { id: Uuid, due: Date, before: Option<Date>, recorded: Option<(Uuid, Box<EntryDraft>)> },
+    Unsettle { id: Uuid, due: Date, before: Option<Date>, recorded: Option<(Uuid, Box<TransactionDraft>)> },
     /// Values of an investment or asset by day, in this order; none removes one.
     Values { account_id: Uuid, set: Vec<(Date, Option<i64>)> },
     /// Takes that back, with the opening balance it moved, if it did.
@@ -45,6 +46,10 @@ pub enum Command {
     Rate { currency: Currency, date: Date, rate: Option<(i64, bool)> },
     /// Dismisses a subscription hint, or shows it again.
     Hint { key: String, hide: bool },
+    /// Corrects the category of these transactions as an edit does, and adds `rule` for new imports.
+    Recategorise { ids: Vec<Uuid>, category: Uuid, rule: Option<Box<ImportRule>> },
+    /// Takes that back: `versions` are the ones it wrote.
+    Revert { versions: Vec<Uuid>, category: Uuid, rule: Option<Box<ImportRule>> },
 }
 
 /// What a merge changed, so it can be reversed exactly.
@@ -64,8 +69,6 @@ pub struct Merged {
     pub goals: Vec<Uuid>,
     /// Recurring entries that were in `from`.
     pub recurring: Vec<Uuid>,
-    /// Overview cards that counted `from`, and whether each counted `into` before.
-    pub cards: Vec<(u8, bool)>,
 }
 
 impl Command {
@@ -73,6 +76,14 @@ impl Command {
     pub(crate) fn run<U: UnitOfWork>(&self, uow: &mut U) -> Result<Command> {
         match self {
             Self::Cancel(id) => Ok(Self::Uncancel(cancel_entry(uow, *id)?)),
+            Self::Recategorise { ids, category, rule } => {
+                let versions = recategorise(uow, ids, *category, rule.as_deref())?;
+                Ok(Self::Revert { versions, category: *category, rule: rule.clone() })
+            }
+            Self::Revert { versions, category, rule } => {
+                let ids = revert(uow, versions, rule.as_deref())?;
+                Ok(Self::Recategorise { ids, category: *category, rule: rule.clone() })
+            }
             Self::Uncancel(id) => uncancel(uow, *id),
             Self::Merge { from, into } => Ok(Self::Unmerge(Box::new(merge_categories(uow, *from, *into)?))),
             Self::Unmerge(m) => {
@@ -160,6 +171,74 @@ fn uncancel<U: UnitOfWork>(uow: &mut U, id: Uuid) -> Result<Command> {
     })
 }
 
+/// A global rule that files what `payee` sends or gets under `category`.
+pub fn payee_rule(payee: &str, kind: EntryKind, category: Uuid) -> ImportRule {
+    ImportRule {
+        id: Uuid::now_v7(),
+        bank_profile_id: None,
+        position: 0,
+        field: RuleField::Counterparty,
+        operator: RuleOperator::Equals,
+        pattern: payee.to_owned(),
+        description: None,
+        category_id: Some(category),
+        transfer_account_id: None,
+        kind: Some(kind),
+    }
+}
+
+/// The ids of the new versions.
+fn recategorise<U: UnitOfWork>(uow: &mut U, ids: &[Uuid], category: Uuid, rule: Option<&ImportRule>) -> Result<Vec<Uuid>> {
+    uow.transaction(|tx| {
+        if category_of(tx, category)?.archived {
+            return Err(DomainError::CategoryArchived(category).into());
+        }
+        let mut versions = Vec::with_capacity(ids.len());
+        for id in ids {
+            let old = live(tx, *id)?;
+            let mut new = Entry { id: Uuid::now_v7(), cancels: None, replaces: None, ..old.clone() };
+            // Only an income or expense with one category: a split or a transfer has none to correct.
+            let [_, line] = new.lines.as_mut_slice() else { return Err(Error::Invalid("category")) };
+            if line.account_id.is_some() {
+                return Err(Error::Invalid("category"));
+            }
+            line.category_id = Some(category);
+            versions.push(store(tx, Some(old), new)?);
+        }
+        if let Some(rule) = rule {
+            // First, so that it wins over an older one.
+            // shortcut: a bank profile's own rules still come before it.
+            let mut rules = vec![rule.clone()];
+            rules.extend(tx.import_rules(None)?);
+            tx.replace_import_rules(None, &ordered(rules, None))?;
+        }
+        Ok(versions)
+    })
+}
+
+/// Removes the versions and their reversals, which brings the originals back; their ids.
+fn revert<U: UnitOfWork>(uow: &mut U, versions: &[Uuid], rule: Option<&ImportRule>) -> Result<Vec<Uuid>> {
+    uow.transaction(|tx| {
+        let mut originals = Vec::with_capacity(versions.len());
+        for id in versions {
+            // Edited or reversed since: it stays.
+            let new = live(tx, *id).map_err(|_| Error::from(DomainError::RecordedChanged))?;
+            let original = new.replaces.ok_or(DomainError::RecordedChanged)?;
+            let reversal = tx.cancelled_by(original)?.ok_or(Error::NotFound(original))?;
+            let reversal = tx.entry(reversal)?.ok_or(Error::NotFound(reversal))?;
+            tx.move_attachments(new.id, original)?;
+            delete_all(tx, vec![reversal, new])?;
+            originals.push(original);
+        }
+        if let Some(rule) = rule {
+            let mut rules = tx.import_rules(None)?;
+            rules.retain(|r| r.id != rule.id);
+            tx.replace_import_rules(None, &ordered(rules, None))?;
+        }
+        Ok(originals)
+    })
+}
+
 /// Merges category `from` into `into` in one transaction: its entries and import rules
 /// move to `into`, its sub-categories become sub-categories of `into`, and `from` is removed.
 pub fn merge_categories<U: UnitOfWork>(uow: &mut U, from: Uuid, into: Uuid) -> Result<Merged> {
@@ -187,52 +266,9 @@ pub fn merge_categories<U: UnitOfWork>(uow: &mut U, from: Uuid, into: Uuid) -> R
         let budgets = tx.budgets()?.into_iter().filter(|b| b.category_id == from).collect();
         let goals = move_goals(tx, from, into, None)?;
         let recurring = move_recurring(tx, from, into, None)?;
-        let cards = move_cards(tx, from, into)?;
         tx.delete_category(from)?;
-        Ok(Merged {
-            from: source,
-            into,
-            children: children.iter().map(|c| c.id).collect(),
-            entries,
-            rules,
-            budgets,
-            goals,
-            recurring,
-            cards,
-        })
+        Ok(Merged { from: source, into, children: children.iter().map(|c| c.id).collect(), entries, rules, budgets, goals, recurring })
     })
-}
-
-/// Lets the overview cards that count category `from` count `to`. A left-out one needs nothing: `to` keeps its own say.
-fn move_cards(tx: &mut impl Ledger, from: Uuid, to: Uuid) -> Result<Vec<(u8, bool)>> {
-    let mut all = cards::decode(&tx.read_setting(KEY)?.unwrap_or_default());
-    let mut moved = Vec::new();
-    for card in all.iter_mut().filter(|c| c.picked.contains(&from)) {
-        let had = card.picked.contains(&to);
-        card.picked.retain(|c| *c != from);
-        if !had {
-            card.picked.push(to);
-        }
-        moved.push((card.card, had));
-    }
-    if !moved.is_empty() {
-        tx.write_setting(KEY, &cards::encode(&all).map_err(Error::Export)?)?;
-    }
-    Ok(moved)
-}
-
-/// Takes [`move_cards`] back.
-fn restore_cards(tx: &mut impl Ledger, from: Uuid, to: Uuid, moved: &[(u8, bool)]) -> Result<()> {
-    if moved.is_empty() {
-        return Ok(());
-    }
-    let mut all = cards::decode(&tx.read_setting(KEY)?.unwrap_or_default());
-    for card in &mut all {
-        let Some(&(_, had)) = moved.iter().find(|(number, _)| *number == card.card) else { continue };
-        card.picked.retain(|c| (had || *c != to) && *c != from);
-        card.picked.push(from);
-    }
-    Ok(tx.write_setting(KEY, &cards::encode(&all).map_err(Error::Export)?)?)
 }
 
 /// Points savings goals from category `from` to `to`; with `only`, just those. Returns what moved.
@@ -303,7 +339,7 @@ fn unmerge<U: UnitOfWork>(uow: &mut U, m: &Merged) -> Result<()> {
         }
         move_goals(tx, m.into, m.from.id, Some(&m.goals))?;
         move_recurring(tx, m.into, m.from.id, Some(&m.recurring))?;
-        restore_cards(tx, m.from.id, m.into, &m.cards)
+        Ok(())
     })
 }
 
@@ -317,27 +353,9 @@ mod tests {
     use crate::entry::tests::Mem;
     use crate::testing::{create_entry, edit_entry};
     use crate::{create_account, create_category, save_bank_profile, set_category_archived};
-    use folio_core::ports::SettingRepository;
 
     fn balance(m: &Mem) -> i64 {
         m.rows().iter().map(|b| b.amount_cents).sum()
-    }
-
-    #[test]
-    fn an_overview_card_follows_a_merged_category_and_back() {
-        let mut m = Mem::default();
-        let food = create_category(&mut m, "Food", None, Default::default()).unwrap();
-        let groceries = create_category(&mut m, "Groceries", None, Default::default()).unwrap();
-        let card = cards::Card { card: 9, picked: vec![food], ..cards::Card::default() };
-        m.transaction(|tx| Ok::<_, Error>(tx.write_setting(KEY, &cards::encode(&[card]).unwrap())?)).unwrap();
-        let picked = |m: &mut Mem| {
-            let text = m.transaction(|tx| Ok::<_, Error>(tx.read_setting(KEY)?)).unwrap().unwrap();
-            cards::decode(&text)[0].picked.clone()
-        };
-        let undo = Command::Merge { from: food, into: groceries }.run(&mut m).unwrap();
-        assert_eq!(picked(&mut m), [groceries]);
-        undo.run(&mut m).unwrap();
-        assert_eq!(picked(&mut m), [food]);
     }
 
     #[test]
@@ -437,6 +455,7 @@ mod tests {
         assert_eq!(m.budgets.len(), 1);
         assert_eq!(m.goals[0].source, GoalSource::Category(rent));
         let r = folio_core::Recurring {
+            to_account_id: None,
             payee: None,
             note: String::new(),
             id: Uuid::now_v7(),

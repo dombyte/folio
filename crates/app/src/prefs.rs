@@ -31,14 +31,14 @@ pub struct Prefs {
     pub theme: i32,
     /// 0 follows the system, 1 German, 2 English.
     pub language: i32,
-    /// The sidebar: 0 follows the window's width, 1 open, 2 collapsed.
-    pub sidebar: i32,
+    /// The app's font family; empty for the one that comes with Folio.
+    pub font: String,
+    /// The family PDFs are written in; empty for the app's.
+    pub pdf_font: String,
+    /// -1 small, 0 normal, 1 large.
+    pub text_size: i8,
     /// How dates written in numbers look; below `format::DATE_STYLES`.
     pub date_style: u8,
-    /// The overview's period: 0 not picked, 1 month, 2 quarter, 3 year, 4 30 days, 5 6 months, 6 2 years.
-    pub overview_period: u8,
-    /// The setup reminder on the overview was dismissed.
-    pub overview_steps_hidden: bool,
     /// Recently opened workspace folders, newest first.
     pub recent: Vec<Recent>,
     /// Where exchange rates are downloaded from: 0 nowhere, 1 Frankfurter, 2 a custom address.
@@ -56,8 +56,13 @@ pub struct Prefs {
     pub update_tried: u64,
     /// The version an install was started for; the next start says so if it is not running.
     pub update_to: String,
-    /// The AppImage was offered for the app menu.
+    /// The AppImage in the app menu: 0 not asked yet, 1 yes, 2 no.
+    pub app_menu: u8,
+    /// Up to 0.5: the question was answered. Read once into `app_menu`.
+    #[serde(skip_serializing)]
     pub menu_asked: bool,
+    /// Where an opened workspace starts: 0 Home, 1 Month, 2 Transactions, 3 Plan, 4 Wealth.
+    pub start_page: u8,
 }
 
 pub fn now() -> u64 {
@@ -86,6 +91,12 @@ impl Prefs {
         prefs.recent.retain(|r| r.path.join("folio.db").exists() || !r.path.parent().is_some_and(Path::exists));
         // Edited by hand: the date controls and the written dates must agree.
         prefs.date_style = prefs.date_style.min(crate::format::DATE_STYLES - 1);
+        prefs.text_size = prefs.text_size.clamp(-1, 1);
+        prefs.start_page = prefs.start_page.min(4);
+        if prefs.menu_asked && prefs.app_menu == 0 {
+            // Whether it was added or declined does not matter: either way it is not asked again.
+            prefs.app_menu = 2;
+        }
         prefs
     }
 
@@ -95,6 +106,20 @@ impl Prefs {
         }
         let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
         Ok(wf::write_atomic(file, &bytes)?)
+    }
+
+    /// The family PDFs are written in; empty for the default font.
+    pub fn pdf_family(&self) -> &str {
+        if self.pdf_font.is_empty() { &self.font } else { &self.pdf_font }
+    }
+
+    /// How much larger than normal the app's text is.
+    pub fn text_scale(&self) -> f32 {
+        match self.text_size {
+            -1 => 0.9,
+            1 => 1.15,
+            _ => 1.,
+        }
     }
 
     pub fn remember(&mut self, path: &Path) {
@@ -116,6 +141,14 @@ impl Prefs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answered_app_menu_question_of_an_older_version_stays_answered() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("preferences.json");
+        std::fs::write(&file, br#"{"menu_asked":true}"#).unwrap();
+        assert_eq!(Prefs::load(&file).app_menu, 2);
+    }
 
     #[test]
     fn saved_preferences_come_back_without_vanished_workspaces() {

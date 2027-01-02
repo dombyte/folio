@@ -70,6 +70,19 @@ pub fn edit_account<U: UnitOfWork>(
     })
 }
 
+/// Sets the opening balance so that the account holds `balance_cents` at the end of `on`: after importing
+/// a history, what the bank showed on the statement's last day.
+pub fn set_balance<U: UnitOfWork>(uow: &mut U, id: Uuid, balance_cents: i64, on: Date) -> Result<Uuid> {
+    folio_core::check_amount(balance_cents)?;
+    uow.transaction(|tx| {
+        let account = account_of(tx, id)?;
+        let opening_balance_cents = balance_cents.checked_sub(tx.amount_until(id, on)?).ok_or(DomainError::Overflow)?;
+        folio_core::check_amount(opening_balance_cents)?;
+        tx.update_account(&Account { opening_balance_cents, ..account })?;
+        Ok(id)
+    })
+}
+
 /// Archives or restores an account. Archived accounts keep their entries and balance but
 /// take no new entries.
 pub fn set_account_archived<U: UnitOfWork>(uow: &mut U, id: Uuid, archived: bool) -> Result<Uuid> {
@@ -132,7 +145,7 @@ pub(crate) fn save<U: UnitOfWork>(
     remove: &[Uuid],
 ) -> Result<(Uuid, Option<Option<Date>>)> {
     // Only a new income or expense records a due date.
-    if due.is_some() && (editing.is_some() || matches!(draft, TransactionDraft::Transfer(_))) {
+    if due.is_some() && editing.is_some() {
         return Err(Error::Invalid("due date"));
     }
     uow.transaction(|tx| {
@@ -141,7 +154,7 @@ pub(crate) fn save<U: UnitOfWork>(
             remove_from(tx, old.id, remove)?;
         }
         let (id, before) = match (draft, old, due) {
-            (TransactionDraft::Entry(draft), None, Some((item, due))) => {
+            (draft, None, Some((item, due))) => {
                 let (entry, before) = settle(tx, item, due, Some(draft))?;
                 (entry.ok_or(Error::NotFound(item))?, Some(before))
             }
@@ -161,7 +174,7 @@ pub(crate) fn save<U: UnitOfWork>(
 }
 
 /// Records `new`, or puts it in place of `old` with a reversal; attachments stay with the transaction.
-fn store(tx: &mut impl Ledger, old: Option<Entry>, new: Entry) -> Result<Uuid> {
+pub(crate) fn store(tx: &mut impl Ledger, old: Option<Entry>, new: Entry) -> Result<Uuid> {
     let Some(old) = old else {
         tx.insert_entry(&new)?;
         return Ok(new.id);
@@ -203,7 +216,7 @@ pub fn cancel_entry<U: UnitOfWork>(uow: &mut U, entry_id: Uuid) -> Result<Uuid> 
 }
 
 /// The entry with `id`, refused if it is a reversal or reversed already: only live entries edit.
-fn live(tx: &mut impl Ledger, id: Uuid) -> Result<Entry> {
+pub(crate) fn live(tx: &mut impl Ledger, id: Uuid) -> Result<Entry> {
     let b = tx.entry(id)?.ok_or(Error::NotFound(id))?;
     if b.cancels.is_some() {
         return Err(DomainError::CannotCancelReversal.into());
@@ -630,7 +643,7 @@ pub(crate) mod tests {
             self.accounts.retain(|a| a.id != id);
             self.valuations.retain(|v| v.account_id != id);
             self.goals.retain(|g| g.source != GoalSource::Account(id));
-            self.recurring.retain(|r| r.account_id != id);
+            self.recurring.retain(|r| r.account_id != id && r.to_account_id != Some(id));
             Ok(())
         }
         fn accounts(&mut self) -> RepoResult<Vec<Account>> {
@@ -783,7 +796,14 @@ pub(crate) mod tests {
     }
 
     fn transfer(from: Uuid, to: Uuid, amount_cents: i64) -> TransferDraft {
-        TransferDraft { from_account_id: from, to_account_id: to, date: date!(2026 - 11 - 23), amount_cents, description: "x".into() }
+        TransferDraft {
+            from_account_id: from,
+            to_account_id: to,
+            date: date!(2026 - 11 - 23),
+            amount_cents,
+            received_cents: None,
+            description: "x".into(),
+        }
     }
 
     fn balances(m: &mut Mem) -> Vec<i64> {
@@ -830,6 +850,7 @@ pub(crate) mod tests {
             to_account_id,
             date: date!(2026 - 11 - 23),
             amount_cents,
+            received_cents: None,
             description: String::new(),
         };
         let (a, b) = (account(&mut m, "A"), account(&mut m, "B"));

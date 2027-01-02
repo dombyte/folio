@@ -4,13 +4,15 @@
 //! The accounts page: its rows and totals, the form, and archiving and deleting.
 
 use super::chart::{self, model};
+use super::figures;
 use super::german;
 use super::showing;
 
 use folio_core::{Account, AccountKind, Currency, Rate, Valuation, worth};
-use folio_ui::{AccountDialog, AccountRow, Accounts, AccountsState, App, Converted, Editor, Main, Page, ToastKind, ValueRow};
+use folio_ui::{AccountDialog, AccountRow, Accounts, AccountsState, App, Editor, GroupSum, Main, MonthBar, Page, ToastKind, ValueRow};
 use folio_workflow as wf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
+use std::collections::HashMap;
 use time::Date;
 use uuid::Uuid;
 
@@ -52,6 +54,8 @@ pub(super) fn kind_code(kind: AccountKind) -> i32 {
 pub struct Kept {
     rows: Vec<wf::Worth>,
     rates: Vec<Rate>,
+    /// Each account's value at the end of the last months and today, the oldest first.
+    series: HashMap<Uuid, Vec<i64>>,
     /// The sums of the page, as everywhere else net worth is shown.
     net: Option<wf::NetWorth>,
     /// The account of the open form or question; none for a new one.
@@ -89,12 +93,6 @@ impl Default for Form {
     }
 }
 
-/// The last four characters of a number.
-fn tail(number: &str) -> String {
-    let digits: Vec<char> = number.chars().filter(|c| !c.is_whitespace()).collect();
-    digits[digits.len().saturating_sub(4)..].iter().collect()
-}
-
 /// A yearly rate in basis points as percent: "+2.0", "−15.0", "+2.25".
 fn rate_text(bp: i32, german: bool) -> String {
     let text = format::amount_input(i64::from(bp), german);
@@ -120,17 +118,46 @@ fn converted(cents: i64, from: Currency, to: Currency, rates: &[Rate], today: Da
     Some((worth::convert(cents, from, to)?, a.min(b)))
 }
 
-/// The other currencies counted in `main`: how many accounts have each, and the day of the rate used.
-fn converted_from(rows: &[wf::Worth], main: Currency, rates: &[Rate], today: Date) -> Vec<(Currency, usize, Date)> {
-    let mut found: Vec<(Currency, usize, Date)> = Vec::new();
-    for currency in rows.iter().filter(|w| !w.account.archived && w.account.currency != main).map(|w| w.account.currency) {
-        if let Some(c) = found.iter_mut().find(|c| c.0 == currency) {
-            c.1 += 1;
-        } else if let Some((_, date)) = converted(0, currency, main, rates, today) {
-            found.push((currency, 1, date));
-        }
+/// How many months the side panel shows, this one included.
+const BARS: i32 = 6;
+
+/// The ends of the months before this one, oldest first, then `today`.
+fn month_ends(today: Date) -> Vec<Date> {
+    let month = today.replace_day(1).unwrap_or(today);
+    let ends = (0..BARS).rev().filter_map(|back| dates::month_from(month, -back).and_then(Date::previous_day));
+    ends.skip(1).chain([today]).collect()
+}
+
+/// What each account was worth at each of [`month_ends`] and at the end of the month before them.
+fn read_series(workspace: &mut wf::Workspace, rows: &[wf::Worth], today: Date) -> wf::Result<HashMap<Uuid, Vec<i64>>> {
+    let ends = month_ends(today);
+    let Some(&from) = ends.first() else { return Ok(HashMap::new()) };
+    let ids: Vec<Uuid> = rows.iter().map(|w| w.account.id).collect();
+    let held = wf::value_history(workspace, from, today, &ids)?;
+    let at = |days: &[i64], end: &Date| usize::try_from((*end - from).whole_days()).ok().and_then(|i| days.get(i).copied()).unwrap_or(0);
+    Ok(held.into_iter().map(|(id, days)| (id, ends.iter().map(|end| at(&days, end)).collect())).collect())
+}
+
+/// The value's change since the month before ended.
+fn month_change(w: &wf::Worth, series: &HashMap<Uuid, Vec<i64>>) -> i64 {
+    // Both from the history: the value beside it also counts what is dated ahead.
+    match series.get(&w.account.id).map(Vec::as_slice) {
+        Some([.., before, today]) => today.saturating_sub(*before),
+        _ => 0,
     }
-    found
+}
+
+/// The bars of the side panel: the value at each month's end, the last one today's.
+fn bars(w: &wf::Worth, series: &HashMap<Uuid, Vec<i64>>, today: Date, german: bool) -> Vec<MonthBar> {
+    let values = series.get(&w.account.id).map(Vec::as_slice).unwrap_or_default();
+    let most = values.iter().map(|v| v.unsigned_abs()).max().unwrap_or(0).max(1);
+    let ends = month_ends(today);
+    let bar = |(cents, end): (&i64, &Date)| {
+        #[allow(clippy::cast_precision_loss)] // a bar height, not money
+        let fraction = cents.unsigned_abs() as f32 / most as f32;
+        MonthBar { month: u8::from(end.month()).into(), fraction, value: format::balance(*cents, w.account.currency, german).into() }
+    };
+    values.iter().zip(&ends).map(bar).collect()
 }
 
 fn row(w: &wf::Worth, main: Currency, rates: &[Rate], today: Date, german: bool) -> AccountRow {
@@ -157,13 +184,15 @@ fn row(w: &wf::Worth, main: Currency, rates: &[Rate], today: Date, german: bool)
         (note, 0)
     };
     AccountRow {
+        paid: if a.kind == AccountKind::Investment { shown(w.balance, currency).into() } else { SharedString::new() },
+        gain: if a.kind == AccountKind::Investment { format::money(gain, currency, german).into() } else { SharedString::new() },
+        month: SharedString::new(),
+        month_tone: 0,
+        bars: ModelRc::default(),
         id: a.id.to_string().into(),
         name: a.name.as_str().into(),
         kind: kind_code(a.kind),
-        currency: currency.to_string().into(),
-        tail: a.number.as_deref().map(tail).unwrap_or_default().into(),
         balance: shown(w.value, currency).into(),
-        negative: w.value < 0,
         valued_on: w.valued_on.map(format::date).unwrap_or_default().into(),
         rate: rate.map(|r| rate_text(r, german)).unwrap_or_default().into(),
         note,
@@ -211,9 +240,9 @@ fn publish_values(kept: &Kept, app: &App) {
     if kept.history.last().is_some_and(|v| v.date < today && v.value_cents != w.value) {
         points.push(point(today, w.value));
     }
-    let money = kept.rows.iter().any(|m| !m.account.archived && m.account.currency == currency && editor::spends(m.account.kind));
+    let money = kept.rows.iter().any(|m| !m.account.archived && editor::spends(m.account.kind));
     ui.set_movable(!w.account.archived && money);
-    ui.set_lacking(if w.account.archived || money { SharedString::default() } else { currency.to_string().into() });
+    ui.set_lacking(!w.account.archived && !money);
     publish_correction(kept, &ui);
     ui.set_charted(points.len() > 1);
     ui.set_value_plot(chart::plot(points, 100, false, german));
@@ -252,7 +281,6 @@ struct Totals {
     /// Zero or negative.
     debts: i64,
     worth: i64,
-    paid: i64,
 }
 
 /// From the rows the pages list, archived ones aside; what has no rate is left out, and named below them.
@@ -264,7 +292,6 @@ fn totals(rows: &[wf::Worth], main: Currency, rates: &[Rate], today: Date) -> To
         let Some(value) = in_main(w.value, w.account.currency) else { continue };
         if w.account.kind.is_valued() {
             sum.worth = sum.worth.saturating_add(value);
-            sum.paid = sum.paid.saturating_add(in_main(w.balance, w.account.currency).unwrap_or(0));
         } else if value < 0 {
             sum.debts = sum.debts.saturating_add(value);
         } else {
@@ -284,8 +311,26 @@ fn publish(shared: &Shared, app: &App) {
     let ui = app.global::<Accounts>();
     let of = |archived: bool, kinds: &[AccountKind]| {
         let listed = rows.iter().filter(|w| w.account.archived == archived && kinds.contains(&w.account.kind));
-        model(listed.map(|w| row(w, main, rates, today, german)).collect())
+        let series = &state.accounts.series;
+        model(
+            listed
+                .map(|w| {
+                    let change = month_change(w, series);
+                    AccountRow {
+                        month: format::money(change, w.account.currency, german).into(),
+                        month_tone: tone(change),
+                        bars: model(bars(w, series, today, german)),
+                        ..row(w, main, rates, today, german)
+                    }
+                })
+                .collect(),
+        )
     };
+    // A pick that is gone or archived would leave the side panel empty.
+    let picked = ui.get_picked();
+    if !rows.iter().any(|w| !w.account.archived && picked == w.account.id.to_string().as_str()) {
+        ui.set_picked(SharedString::default());
+    }
     ui.set_cards(of(false, &KINDS[..2]));
     ui.set_savings(of(false, &KINDS[2..4]));
     ui.set_investments(of(false, &KINDS[4..5]));
@@ -293,33 +338,54 @@ fn publish(shared: &Shared, app: &App) {
     ui.set_loans(of(false, &KINDS[6..]));
     ui.set_archived(of(true, &[&KINDS[..4], &KINDS[6..]].concat()));
     ui.set_archived_assets(of(true, &KINDS[4..6]));
-    let Totals { cash, debts, worth, paid } = totals(rows, main, rates, today);
+    // Everyday, savings, investments, assets, loans; blank over a single account, whose row says the same.
+    let groups: [&[AccountKind]; 5] = [
+        &[AccountKind::Checking, AccountKind::CreditCard, AccountKind::Cash],
+        &[AccountKind::Savings],
+        &[AccountKind::Investment],
+        &[AccountKind::Asset],
+        &[AccountKind::Loan],
+    ];
+    let sums = groups.iter().map(|kinds| {
+        let held: Vec<&wf::Worth> = rows.iter().filter(|w| !w.account.archived && kinds.contains(&w.account.kind)).collect();
+        if held.len() < 2 {
+            return GroupSum::default();
+        }
+        let in_main = |cents: i64, from: Currency| {
+            if from == main { cents } else { converted(cents, from, main, rates, today).map_or(0, |c| c.0) }
+        };
+        let (value, change) = held.iter().fold((0_i64, 0_i64), |(value, change), w| {
+            let month = month_change(w, &state.accounts.series);
+            (value.saturating_add(in_main(w.value, w.account.currency)), change.saturating_add(in_main(month, w.account.currency)))
+        });
+        GroupSum {
+            value: format::balance(value, main, german).into(),
+            month: format::money(change, main, german).into(),
+            tone: tone(change),
+        }
+    });
+    ui.set_groups(model(sums.collect()));
+    let Totals { cash, debts, worth } = totals(rows, main, rates, today);
     let total = cash.saturating_add(debts);
-    let change = worth.saturating_sub(paid);
     ui.set_worth_now(format::balance(worth, main, german).into());
-    ui.set_paid_total(format::balance(paid, main, german).into());
-    ui.set_change_total(format::money(change, main, german).into());
-    ui.set_change_tone(tone(change));
-    ui.set_main_currency(main.to_string().into());
-    ui.set_in_accounts(format::balance(cash, main, german).into());
-    ui.set_debts(format::balance(debts, main, german).into());
+    let year = net.days.last().map_or(0, |d| d.total()).saturating_sub(net.days.first().map_or(0, |d| d.total()));
+    let values: Vec<i64> = net.days.iter().map(|d| d.total()).collect();
+    let sum = format::balance(total.saturating_add(worth), main, german);
+    // Archived accounts are not counted.
+    let mixed = rows.iter().any(|w| !w.account.archived && w.account.currency != main);
+    ui.set_net_worth(figures::marked(sum, mixed));
+    // Empty for no change.
+    ui.set_year_change(if year == 0 { SharedString::default() } else { format::balance(year.saturating_abs(), main, german).into() });
+    ui.set_year_down(year < 0);
+    ui.set_plot(chart::worth_plot(&values, today.saturating_sub(time::Duration::days(365)), main, german));
     ui.set_balance(format::balance(total, main, german).into());
-    ui.set_in_debt(debts < 0);
-    ui.set_below_zero(total < 0);
     for valued in [false, true] {
         let own: Vec<wf::Worth> = rows.iter().filter(|w| w.account.kind.is_valued() == valued).cloned().collect();
-        let used = converted_from(&own, main, rates, today).into_iter().map(|(c, n, date)| Converted {
-            currency: c.to_string().into(),
-            count: i32::try_from(n).unwrap_or(i32::MAX),
-            date: format::date(date).into(),
-        });
         let lacks = |c: &&Currency| own.iter().any(|w| !w.account.archived && w.account.currency == **c);
         let missing = model(net.missing.iter().filter(lacks).map(|c| c.to_string().into()).collect::<Vec<SharedString>>());
         if valued {
-            ui.set_converted_assets(model(used.collect()));
             ui.set_missing_assets(missing);
         } else {
-            ui.set_converted(model(used.collect()));
             ui.set_missing(missing);
         }
     }
@@ -355,7 +421,7 @@ fn moves_of(workspace: &mut wf::Workspace, account: Uuid) -> wf::Result<Vec<Move
 
 /// Reads the page again if it is the one on screen.
 pub fn reload(shared: &Shared, app: &App) {
-    if !showing(app, Page::Accounts) && !showing(app, Page::Assets) {
+    if !showing(app, Page::Accounts) {
         return;
     }
     let open = app.global::<Accounts>().get_dialog() == AccountDialog::Values;
@@ -368,15 +434,17 @@ pub fn reload(shared: &Shared, app: &App) {
             let history = valued.map(|id| wf::valuations(v, id)).transpose()?.unwrap_or_default();
             let moves = valued.map(|id| moves_of(v, id)).transpose()?.unwrap_or_default();
             let today = dates::today();
-            let net = wf::net_worth(v, today, today, None, &[], true)?;
-            Ok((wf::account_values(v, today)?, wf::rates(v)?, net, history, moves))
+            let net = wf::net_worth(v, today.saturating_sub(time::Duration::days(365)), today, None, &[], true)?;
+            let rows = wf::account_values(v, today)?;
+            let series = read_series(v, &rows, today)?;
+            Ok((rows, wf::rates(v)?, net, series, history, moves))
         },
         move |shared, app, outcome| match outcome {
-            Ok((rows, rates, net, history, moves)) => {
+            Ok((rows, rates, net, series, history, moves)) => {
                 let mut state = lock(shared);
                 state.accounts.net = Some(net);
                 (state.accounts.rows, state.accounts.rates, state.accounts.history) = (rows, rates, history);
-                state.accounts.moves = moves;
+                (state.accounts.series, state.accounts.moves) = (series, moves);
                 drop(state);
                 publish(shared, app);
             }
@@ -399,22 +467,20 @@ pub fn reset(app: &App) {
     ui.set_investments(ModelRc::default());
     ui.set_assets_held(ModelRc::default());
     ui.set_loans(ModelRc::default());
-    ui.set_converted(ModelRc::default());
     ui.set_missing(ModelRc::default());
-    ui.set_converted_assets(ModelRc::default());
     ui.set_missing_assets(ModelRc::default());
     ui.set_history(ModelRc::default());
     ui.set_value_plot(Default::default());
+    ui.set_plot(Default::default());
+    ui.set_groups(ModelRc::default());
     ui.set_archived(ModelRc::default());
     ui.set_archived_assets(ModelRc::default());
     ui.set_archive_open(false);
     let texts = [
-        Accounts::set_in_accounts,
-        Accounts::set_debts,
+        Accounts::set_net_worth,
+        Accounts::set_year_change,
         Accounts::set_balance,
         Accounts::set_worth_now,
-        Accounts::set_paid_total,
-        Accounts::set_change_total,
         Accounts::set_since,
         Accounts::set_name,
         Accounts::set_change,
@@ -641,7 +707,7 @@ fn show_values(shared: &Shared, app: &App, account: Account) {
     ui.set_history(ModelRc::default());
     ui.set_charted(false);
     ui.set_movable(false);
-    ui.set_lacking(Default::default());
+    ui.set_lacking(false);
     entry_line(shared, app, None);
     let mut state = lock(shared);
     state.accounts.target = Some(account.id);
@@ -780,12 +846,6 @@ fn save(shared: &Shared, app: &App) {
     let (name, number) = (ui.get_name().to_string(), ui.get_number().to_string());
     let kind = picked_kind(&ui);
     let rate = parse_rate(&ui.get_change()).filter(|_| kind == AccountKind::Asset);
-    let page = if kind.is_valued() { Page::Assets } else { Page::Accounts };
-    let follow = move |_: &Shared, app: &App| {
-        if (showing(app, Page::Accounts) || showing(app, Page::Assets)) && !showing(app, page) {
-            app.global::<Main>().invoke_go(page);
-        }
-    };
     // The transaction that asked for this account follows, unless nothing is paid from it.
     let spends = editor::spends(kind);
     let created = move |shared: &Shared, app: &App| {
@@ -804,11 +864,11 @@ fn save(shared: &Shared, app: &App) {
             let changed = was_money || date != opened || edited_figure(shared, kind) != Some(amount);
             let value = changed.then(|| wf::FirstValue { cents: amount, date, moved_from: first.map(|_| opened) });
             let job = move |v: &mut wf::Workspace| wf::edit_valued_account(v, id, &name, kind, rate, value);
-            change(shared, app, ToastKind::AccountSaved, job, follow);
+            change(shared, app, ToastKind::AccountSaved, job, |_, _| {});
         }
         Some(id) => {
             let job = move |v: &mut wf::Workspace| wf::edit_account(v, id, &name, kind, amount, Some(&number), None);
-            change(shared, app, ToastKind::AccountSaved, job, follow);
+            change(shared, app, ToastKind::AccountSaved, job, |_, _| {});
         }
         None if kind.is_valued() => {
             let job = move |v: &mut wf::Workspace| wf::create_valued_account(v, &name, kind, currency, amount, date, rate);
@@ -839,6 +899,7 @@ fn ask_delete(shared: &Shared, app: &App, account: Account) {
                 let ui = app.global::<Accounts>();
                 ui.set_target(account.name.as_str().into());
                 ui.set_doomed(i32::try_from(n).unwrap_or(i32::MAX));
+                ui.set_doomed_archived(account.archived);
                 ui.set_typed_name(SharedString::default());
                 ui.set_saving(false);
                 ui.set_dialog(AccountDialog::Delete);
@@ -880,12 +941,11 @@ pub fn wire(shared: &Shared, app: &App) {
     let ui = app.global::<Accounts>();
     callbacks!($ ui, shared, app);
     on!(on_shown, |s, app| reload(s, &app));
-    on!(on_add, |s, app| {
+    on!(on_add, |s, app| open_form(s, &app, None, None));
+    on!(on_add_asset, |s, app| {
         open_form(s, &app, None, None);
-        if showing(&app, Page::Assets) {
-            app.global::<Accounts>().set_kind(kind_code(AccountKind::Investment));
-            check(s, &app);
-        }
+        app.global::<Accounts>().set_kind(kind_code(AccountKind::Investment));
+        check(s, &app);
     });
     on!(on_edit, |s, app, id| {
         if let Some(a) = find(s, &id) {
@@ -910,7 +970,7 @@ pub fn wire(shared: &Shared, app: &App) {
         let ui = app.global::<Accounts>();
         if let Some(id) = target {
             ui.set_dialog(AccountDialog::None);
-            super::editor::move_money(s, &app, id, out);
+            super::editor::move_money(s, &app, id, out, None);
         }
     });
     on!(on_list_money, |s, app| {
@@ -960,6 +1020,13 @@ pub fn wire(shared: &Shared, app: &App) {
             ui.set_dialog(AccountDialog::Archive);
         }
     });
+    on!(on_archive_instead, |s, app| {
+        let ui = app.global::<Accounts>();
+        if ui.get_dialog() == AccountDialog::Delete {
+            ui.set_dialog(AccountDialog::Archive);
+            confirm(s, &app);
+        }
+    });
     on!(on_ask_delete, |s, app, id| {
         if let Some(a) = find(s, &id) {
             ask_delete(s, &app, a);
@@ -997,24 +1064,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn other_currencies_are_counted_per_account_with_their_rate() {
-        let usd: Currency = "USD".parse().unwrap();
-        let chf: Currency = "CHF".parse().unwrap();
-        let worth = |currency, archived| {
-            let mut account = Account::new("A", AccountKind::Checking, currency, 0).unwrap();
-            account.archived = archived;
-            wf::Worth { account, balance: 1, value: 1, valued_on: None }
-        };
-        let rows = [worth(Currency::EUR, false), worth(usd, false), worth(usd, false), worth(usd, true), worth(chf, false)];
-        let rate = |date, per_eur| Rate { currency: usd, date, per_eur, by_hand: true };
-        let rates = [rate(date!(2026 - 01 - 01), 200_000_000), rate(date!(2027 - 01 - 01), 100_000_000)];
-        let found = converted_from(&rows, Currency::EUR, &rates, date!(2026 - 06 - 01));
-        assert_eq!(found, [(usd, 2, date!(2026 - 01 - 01))], "archived and unrated ones aside");
-        assert_eq!(tail("DE00 1234 5678 90"), "7890");
-        assert_eq!(tail("12"), "12");
-    }
-
-    #[test]
     fn a_value_is_old_after_the_overview_s_limit() {
         let account = Account::new("A", AccountKind::Investment, Currency::EUR, 0).unwrap();
         let note = |valued_on| {
@@ -1041,7 +1090,27 @@ mod tests {
             worth(AccountKind::Investment, 100, 130, false),
         ];
         let found = totals(&rows, Currency::EUR, &[], date!(2026 - 06 - 01));
-        assert_eq!(found, Totals { cash: 500, debts: -200, worth: 130, paid: 100 });
+        assert_eq!(found, Totals { cash: 500, debts: -200, worth: 130 });
+    }
+
+    #[test]
+    fn a_converted_net_worth_is_marked() {
+        i_slint_backend_testing::init_no_event_loop();
+        let app = App::new().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let mut v = wf::create_workspace(&dir.path().join("v")).unwrap();
+        wf::create_account(&mut v, "Abroad", AccountKind::Checking, "USD".parse().unwrap(), 0, None).unwrap();
+        let today = dates::today();
+        let shared = Shared::default();
+        lock(&shared).accounts.net = Some(wf::net_worth(&mut v, today, today, Some(Currency::EUR), &[], true).unwrap());
+        lock(&shared).accounts.rows =
+            vec![wf::Worth { account: wf::accounts(&mut v).unwrap().remove(0), balance: 0, value: 0, valued_on: None }];
+        publish(&shared, &app);
+        assert!(app.global::<Accounts>().get_net_worth().starts_with('\u{2248}'));
+
+        lock(&shared).accounts.rows[0].account.archived = true;
+        publish(&shared, &app);
+        assert!(!app.global::<Accounts>().get_net_worth().starts_with('\u{2248}'));
     }
 
     #[test]
@@ -1056,6 +1125,7 @@ mod tests {
             to_account_id: depot,
             date: date!(2026 - 03 - 01),
             amount_cents: 500,
+            received_cents: None,
             description: String::new(),
         };
         let draft = wf::TransactionDraft::Transfer(paid);
