@@ -58,6 +58,9 @@ pub struct Prefs {
     pub update_to: String,
     /// The AppImage in the app menu: 0 not asked yet, 1 yes, 2 no.
     pub app_menu: u8,
+    /// Up to 0.5: the question was answered. Read once into `app_menu`.
+    #[serde(skip_serializing)]
+    pub menu_asked: bool,
     /// Where an opened workspace starts: 0 Home, 1 Month, 2 Transactions, 3 Plan, 4 Wealth.
     pub start_page: u8,
 }
@@ -90,6 +93,10 @@ impl Prefs {
         prefs.date_style = prefs.date_style.min(crate::format::DATE_STYLES - 1);
         prefs.text_size = prefs.text_size.clamp(-1, 1);
         prefs.start_page = prefs.start_page.min(4);
+        if prefs.menu_asked && prefs.app_menu == 0 {
+            // Whether it was added or declined does not matter: either way it is not asked again.
+            prefs.app_menu = 2;
+        }
         prefs
     }
 
@@ -134,6 +141,14 @@ impl Prefs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_answered_app_menu_question_of_an_older_version_stays_answered() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("preferences.json");
+        std::fs::write(&file, br#"{"menu_asked":true}"#).unwrap();
+        assert_eq!(Prefs::load(&file).app_menu, 2);
+    }
 
     #[test]
     fn saved_preferences_come_back_without_vanished_workspaces() {

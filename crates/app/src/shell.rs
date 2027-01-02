@@ -587,6 +587,7 @@ fn forget_shown(state: &mut State) {
     state.budgets = Default::default();
     state.contracts = Default::default();
     state.calendar = Default::default();
+    state.month = Default::default();
     state.reports = Default::default();
     state.goals = Default::default();
     state.settings = Default::default();

@@ -3267,8 +3267,8 @@ msgstr "Markiert „{0}“ durch {1} als bezahlt. Stattdessen offen lassen"
 msgid "Not up to date"
 msgstr "Nicht auf dem Stand"
 
-msgid "Everyday spending since then is usually about {0}. That would leave about {1}."
-msgstr "Seitdem gibst du im Alltag meist etwa {0} aus. Dann blieben etwa {1}."
+msgid "From then to the end of the month, everyday spending is usually about {0}. That would leave about {1}."
+msgstr "Von da bis Monatsende gibst du im Alltag meist etwa {0} aus. Dann blieben etwa {1}."
 
 msgid "Import statement"
 msgstr "Kontoauszug importieren"
@@ -3437,9 +3437,6 @@ msgstr "Wie vor einem Jahr"
 
 msgid "Needs your attention"
 msgstr "Darum solltest du dich kümmern"
-
-msgid "Records are up to date."
-msgstr "Alles ist auf dem aktuellen Stand."
 
 msgid "Cancel {0} by {1}"
 msgstr "{0} bis {1} kündigen"

@@ -520,6 +520,13 @@ fn payees_net_reversals_and_merge_spellings() {
     let found = top_payees(&mut v, Currency::EUR, date!(2026 - 10 - 01), date!(2026 - 11 - 30), None, 10).unwrap();
     let found: Vec<(&str, usize, i64)> = found.iter().map(|p| (p.name.as_str(), p.payments, p.cents)).collect();
     assert_eq!(found, [("Landlord", 1, -90_000), ("Grocer", 2, -3000)]);
+
+    // A typo in the search never settles on a spelling an edit replaced.
+    let typo = pay(&mut v, "Rewee", 100, date!(2026 - 11 - 04));
+    let right = EntryDraft { counterparty: Some("Rewe".into()), ..expense(a, 100) };
+    edit_entry(&mut v, typo, right).unwrap();
+    let hits = search(&mut v, "rewee").unwrap();
+    assert_eq!((hits.term.as_str(), hits.rows.len()), ("Rewe", 1));
 }
 
 #[test]
@@ -872,12 +879,12 @@ fn records_that_stop_are_behind_and_usual_spending_fills_the_gap() {
     };
     spend(&mut v, date!(2026 - 10 - 05), 31_000);
     spend(&mut v, date!(2026 - 11 - 10), 31_000);
-    assert_eq!(records_behind(&mut v, date!(2026 - 11 - 17)).unwrap(), None, "a week is not behind");
-    let behind = records_behind(&mut v, date!(2026 - 11 - 20)).unwrap().unwrap();
+    assert_eq!(records_behind(&mut v, date!(2026 - 11 - 17), None).unwrap(), None, "a week is not behind");
+    let behind = records_behind(&mut v, date!(2026 - 11 - 20), None).unwrap().unwrap();
     assert_eq!(behind.accounts, [("Giro".to_owned(), date!(2026 - 11 - 10))]);
     // 20 of November's 30 days are open, of a usual 310.
     assert_eq!(behind.missing, Some(20_666));
-    assert_eq!(records_behind(&mut v, date!(2027 - 06 - 01)).unwrap(), None, "left alone for long");
+    assert_eq!(records_behind(&mut v, date!(2027 - 06 - 01), None).unwrap(), None, "left alone for long");
 }
 
 #[test]

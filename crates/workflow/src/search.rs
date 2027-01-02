@@ -4,11 +4,13 @@
 //! One search over names, regular payments and transactions of all years. Names forgive typos;
 //! free text in transactions is matched as typed.
 
+use folio_core::ports::{CategoryRepository, RecurringRepository, UnitOfWork};
 use folio_core::recurring::Recurring;
 use time::Date;
 use uuid::Uuid;
 
-use crate::{ListFilter, ListRow, Result, Workspace, categories, recurring, top_payees, transaction_page};
+use crate::list::resolve;
+use crate::{ListFilter, ListRow, Result, Workspace};
 
 /// How many of each kind a search returns.
 const SHOWN: usize = 5;
@@ -67,33 +69,32 @@ pub fn search(workspace: &mut Workspace, query: &str) -> Result<Hits> {
     if query.is_empty() {
         return Ok(Hits::default());
     }
-    let categories = categories(workspace)?;
-    let mut recurring = recurring(workspace)?;
-    let names: Vec<(Uuid, String)> =
-        categories.iter().filter(|c| !c.archived && name_matches(&c.name, query)).map(|c| (c.id, c.name.clone())).collect();
-    recurring.retain(|r| name_matches(&r.description, query));
-    let newest = |workspace: &mut Workspace, term: &str| {
-        transaction_page(workspace, &ListFilter { search: term.to_owned(), ..ListFilter::default() }, Date::MAX, 0, SHOWN)
-    };
-    let mut term = query.to_owned();
-    let mut rows = newest(workspace, &term)?;
-    if rows.is_empty() {
-        // Nothing holds the text as typed: a payee, category or payment it may mean.
-        let currency = crate::main_currency(workspace)?;
-        let payees = top_payees(workspace, currency, Date::MIN, Date::MAX, None, usize::MAX)?;
-        let found = (payees.iter().map(|p| p.name.as_str()))
-            .chain(names.iter().map(|(_, n)| n.as_str()))
-            .chain(recurring.iter().map(|r| r.description.as_str()))
-            .find_map(|name| meant(name, query));
-        if let Some(word) = found {
-            term = word.to_owned();
-            rows = newest(workspace, &term)?;
+    workspace.transaction(|tx| {
+        let categories = tx.categories()?;
+        let mut recurring = tx.recurring()?;
+        let names: Vec<(Uuid, String)> =
+            categories.iter().filter(|c| !c.archived && name_matches(&c.name, query)).map(|c| (c.id, c.name.clone())).collect();
+        recurring.retain(|r| name_matches(&r.description, query));
+        let selection = |term: &str| resolve(&ListFilter { search: term.to_owned(), ..ListFilter::default() }, &categories);
+        let mut term = query.to_owned();
+        let mut rows = tx.entry_page(&selection(&term), Date::MAX, 0, SHOWN)?;
+        if rows.is_empty() {
+            // Nothing holds the text as typed: a payee, category or payment it may mean.
+            let payees = tx.payee_names()?;
+            let found = (payees.iter().map(String::as_str))
+                .chain(names.iter().map(|(_, n)| n.as_str()))
+                .chain(recurring.iter().map(|r| r.description.as_str()))
+                .find_map(|name| meant(name, query));
+            if let Some(word) = found {
+                term = word.to_owned();
+                rows = tx.entry_page(&selection(&term), Date::MAX, 0, SHOWN)?;
+            }
         }
-    }
-    let mut names = names;
-    names.truncate(SHOWN);
-    recurring.truncate(SHOWN);
-    Ok(Hits { categories: names, recurring, rows, term })
+        let mut names = names;
+        names.truncate(SHOWN);
+        recurring.truncate(SHOWN);
+        Ok(Hits { categories: names, recurring, rows, term })
+    })
 }
 
 #[cfg(test)]

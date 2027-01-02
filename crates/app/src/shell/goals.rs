@@ -129,14 +129,16 @@ fn snapshots(workspace: &mut wf::Workspace, data: &Data, days: &[Date]) -> wf::R
     let ids: Vec<Uuid> = data.accounts.iter().filter(|(a, _)| followed(a)).map(|(a, _)| a.id).collect();
     // What each goal's account held then: `account_values` would count everything recorded since.
     let held = wf::value_history(workspace, from, today, &ids)?;
+    let ends: Vec<Option<Date>> = days.iter().copied().map(Some).collect();
+    let saved = wf::goal_savings_at(workspace, &ends)?;
     let mut out = Vec::new();
-    for &then in days {
+    for (&then, saved) in days.iter().zip(saved) {
         let at = usize::try_from((then - from).whole_days()).unwrap_or(0);
         let of = |(a, _): &(Account, i64)| Some((a.clone(), *held.get(&a.id)?.get(at)?));
         out.push(Data {
             accounts: data.accounts.iter().filter_map(of).collect(),
             categories: data.categories.clone(),
-            saved: wf::goal_savings(workspace, Some(then))?,
+            saved,
             net: Some((net.get(at).map_or(0, wf::DayWorth::total), currency)),
             ..Data::default()
         });
@@ -225,6 +227,7 @@ fn publish(state: &State, app: &App) {
     let (today, german) = (dates::today(), german(app));
     let mut cards: Vec<Goal> = data.goals.iter().map(|g| card(data, g, today, german)).collect();
     cards.sort_by_key(|c| c.done);
+    ui.set_reached(i32::try_from(cards.iter().filter(|c| c.done).count()).unwrap_or(0));
     if !cards.iter().any(|c| c.id == ui.get_picked()) {
         ui.set_picked(SharedString::default());
     }

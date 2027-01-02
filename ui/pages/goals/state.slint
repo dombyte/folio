@@ -39,6 +39,8 @@ export global Goals {
     in property <string> error;
     // Those not reached yet first.
     in property <[Goal]> cards;
+    // How many of them are reached.
+    in property <int> reached;
 
     in-out property <GoalDialog> dialog;
     in property <bool> editing;

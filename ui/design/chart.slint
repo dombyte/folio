@@ -46,7 +46,7 @@ component PlotPath inherits Path {
     fill: transparent;
 }
 
-component Hint inherits Shadowed {
+export component Hint inherits Shadowed {
     in property <[string]> lines;
     width: texts.preferred-width;
     height: texts.preferred-height;
@@ -322,6 +322,10 @@ export component BalanceChart inherits VerticalLayout {
     in property <int> days;
     in property <string> name;
     in property <string> description;
+    // A point a day for the pointer; from index `recorded` on it is planned, which `planned-name` says.
+    in property <[LinePoint]> points;
+    in property <int> recorded;
+    in property <string> planned-name;
     property <length> head: Theme.space-s;
     pure function across(day: int) -> float { return (day - 1) / max(1, root.days - 1); }
     spacing: Theme.space-xs;
@@ -343,6 +347,30 @@ export component BalanceChart inherits VerticalLayout {
                 y: (1 - root.now) * parent.height - self.height / 2;
                 width: Theme.chart-dot;
                 background: Theme.accent;
+            }
+            touch := TouchArea { }
+            // A step holds from its day to the next one.
+            property <int> over: !touch.has-hover || root.points.length == 0 ? -1
+                : max(0, min(root.points.length - 1, floor(touch.mouse-x / self.width * max(1, root.days - 1))));
+            if self.over >= 0: Rectangle {
+                property <LinePoint> point: root.points[inner.over];
+                property <length> at: root.across(inner.over + 1) * parent.width;
+                property <length> down: (1 - self.point.at) * parent.height;
+                Rectangle { x: parent.at; width: Theme.stroke; background: Theme.faint; }
+                Dot {
+                    x: parent.at - self.width / 2;
+                    y: parent.down - self.height / 2;
+                    width: Theme.chart-dot;
+                    background: Theme.card;
+                    border-color: inner.over < root.recorded ? Theme.accent : Theme.warn;
+                    border-width: Theme.focus;
+                }
+                Hint {
+                    x: max(0, min(parent.width - self.width, parent.at - self.width / 2));
+                    y: parent.down > self.height + Theme.space-s ? parent.down - self.height - Theme.space-s : parent.down + Theme.space-s;
+                    lines: inner.over < root.recorded ? [Names.of(parent.point.date, parent.point.kind), parent.point.text]
+                        : [Names.of(parent.point.date, parent.point.kind), parent.point.text, root.planned-name];
+                }
             }
         }
     }

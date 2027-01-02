@@ -126,7 +126,7 @@ fn publish_fonts(app: &App, prefs: &Prefs) {
     ui.set_start_page(prefs.start_page.into());
 }
 
-/// Reading the system's fonts takes a moment, so they arrive after the start.
+/// Reading the system's fonts takes a moment: only once the settings are opened, and beside the event loop.
 fn list_fonts(shared: &Shared, app: &App) {
     let (shared, weak) = (shared.clone(), app.as_weak());
     std::thread::spawn(move || {
@@ -606,7 +606,6 @@ pub fn wire(shared: &Shared, app: &App) {
     ui.set_date_styles(date_styles());
     publish_preview(app);
     publish_fonts(app, &lock(shared).prefs);
-    list_fonts(shared, app);
     ui.set_mac(cfg!(target_os = "macos"));
     publish_menu(app);
     let found = desktop::appimage().zip(desktop::data_dir());
@@ -614,6 +613,11 @@ pub fn wire(shared: &Shared, app: &App) {
     ui.set_components(number(licenses::components().len()));
     ui.set_licenses(model(license_rows()));
     callbacks!($ ui, shared, app);
+    on!(on_opened, |s, app| {
+        if app.global::<Settings>().get_fonts().row_count() == 0 {
+            list_fonts(s, &app);
+        }
+    });
     on!(on_pick_font, |s, app, index| {
         if let Some(family) = picked_family(&app, index, &[""]) {
             restyle(s, &app, |p| p.font = family);

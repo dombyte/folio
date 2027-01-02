@@ -502,7 +502,9 @@ fn open(shared: &Shared, app: &App, edit: Option<Uuid>, seed: Option<Seed>) {
                     return;
                 }
                 if let Some(cents) = cents {
-                    amount = format::amount_input(cents, german);
+                    // Between currencies the gap is the target's: what arrives, while what leaves is still open.
+                    let field = if !out && draft.exchange().is_some() { &mut received } else { &mut amount };
+                    *field = format::amount_input(cents, german);
                 }
             }
             if let Some(day) = day {

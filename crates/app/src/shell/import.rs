@@ -155,9 +155,13 @@ impl Kept {
         let named = rows::category_names(&self.categories);
         let targets: Vec<Uuid> = self.open().map(|(a, _)| a.id).collect();
         if let Some(preview) = &mut self.preview {
+            // A category or account deleted or archived meanwhile cannot be recorded.
+            let usable = |id: &Uuid| self.categories.iter().any(|c| c.id == *id && !c.archived);
+            for item in &mut preview.recurring {
+                item.category_id = item.category_id.filter(usable);
+            }
             for row in &mut preview.rows {
-                // A category or account deleted or archived meanwhile cannot be recorded.
-                row.category_id = row.category_id.filter(|id| self.categories.iter().any(|c| c.id == *id && !c.archived));
+                row.category_id = row.category_id.filter(usable);
                 row.transfer_account_id = row.transfer_account_id.filter(|id| targets.contains(id));
             }
         }
@@ -852,6 +856,8 @@ pub fn wire(shared: &Shared, app: &App) {
     on!(on_toggle, |s, app, index| change(s, &app, index, |_, row| row.include = !row.include));
     on!(on_pick_category, |s, app, index, picked| change(s, &app, index, |kept, row| {
         row.category_id = usize::try_from(picked - 1).ok().and_then(|i| kept.offered.get(i)).map(|(id, _)| *id);
+        row.paid_category = false;
+        row.category_chosen = true;
     }));
     on!(on_rule_from, |s, app, index| rule_from(s, &app, index));
     on!(on_run, |s, app| import(s, &app));
@@ -920,6 +926,8 @@ mod tests {
         let row = |target| ImportRow {
             pays: None,
             keep_open: false,
+            paid_category: false,
+            category_chosen: false,
             line: 1,
             date: time::macros::date!(2026 - 01 - 02),
             amount_cents: -100,

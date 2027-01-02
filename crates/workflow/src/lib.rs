@@ -286,8 +286,8 @@ pub use import::{
 };
 pub use list::{
     Behind, CategoryFilter, Detail, ListFilter, Payee, budget_suggestion, category_counts, category_expenses, category_spending,
-    goal_savings, import_history, largest_expenses, monthly_expenses, records_behind, same_payee, top_payees, transaction_days,
-    transaction_detail, transaction_page,
+    goal_savings, goal_savings_at, import_history, largest_expenses, monthly_expenses, records_behind, same_payee, top_payees,
+    transaction_days, transaction_detail, transaction_page,
 };
 pub use profile::{Parts, export_app_profile, import_app_profile, read_app_profile, write_app_profile};
 pub use recurring::{

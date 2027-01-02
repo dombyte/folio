@@ -6,7 +6,7 @@
 import { Body, Caption } from "text.slint";
 import { Theme } from "tokens.slint";
 import { Press } from "press.slint";
-import { Meter } from "chart.slint";
+import { Meter, Hint } from "chart.slint";
 
 /// The one figure a view is about.
 export component Figure inherits Body {
@@ -77,18 +77,32 @@ export component IncomeChart inherits VerticalLayout {
         Rectangle { x: 0; width: Theme.stroke; background: Theme.mut; }
         Rectangle { x: parent.width - self.width; width: Theme.stroke; background: Theme.mut; }
     }
+    // Not clipped, so that the hint may stand above the bar.
     Rectangle {
         height: Theme.income-bar;
-        border-radius: Theme.space-xs + Theme.space-xs / 2;
-        clip: true;
-        background: Theme.accent;
-        accessible-role: AccessibleRole.none;
-        Rectangle { x: 0; width: parent.width * root.spent; background: Theme.spent; }
-        Rectangle { x: parent.width * root.spent; width: parent.width * root.coming; background: Theme.coming; }
-        Rectangle { x: parent.width * (1 - root.over); width: parent.width * root.over; background: Theme.neg; }
-        // The gaps between the parts.
-        if root.spent > 0: Rectangle { x: parent.width * root.spent - self.width / 2; width: Theme.focus; background: Theme.bg; }
-        if root.coming > 0: Rectangle { x: parent.width * (root.spent + root.coming) - self.width / 2; width: Theme.focus; background: Theme.bg; }
+        Rectangle {
+            height: parent.height;
+            border-radius: Theme.space-xs + Theme.space-xs / 2;
+            clip: true;
+            background: Theme.accent;
+            accessible-role: AccessibleRole.none;
+            Rectangle { x: 0; width: parent.width * root.spent; background: Theme.spent; }
+            Rectangle { x: parent.width * root.spent; width: parent.width * root.coming; background: Theme.coming; }
+            Rectangle { x: parent.width * (1 - root.over); width: parent.width * root.over; background: Theme.neg; }
+            // The gaps between the parts.
+            if root.spent > 0: Rectangle { x: parent.width * root.spent - self.width / 2; width: Theme.focus; background: Theme.bg; }
+            if root.coming > 0: Rectangle { x: parent.width * (root.spent + root.coming) - self.width / 2; width: Theme.focus; background: Theme.bg; }
+        }
+        touch := TouchArea { }
+        if touch.has-hover: Hint {
+            property <float> at: touch.mouse-x / parent.width;
+            // 0 spent, 1 still to come, 2 what is left or missing.
+            property <int> part: root.over > 0 && self.at >= 1 - root.over ? 2 : self.at < root.spent ? 0 : self.at < root.spent + root.coming ? 1 : 2;
+            x: max(0px, min(parent.width - self.width, touch.mouse-x - self.width / 2));
+            y: -self.height - Theme.space-xs;
+            lines: self.part == 0 ? [root.spent-name, root.spent-value] : self.part == 1 ? [root.coming-name, root.coming-value]
+                : [root.left-name, root.left-value];
+        }
     }
     Rectangle {
         height: max(one.preferred-height, two.preferred-height);
@@ -146,7 +160,7 @@ export component CategoryHead inherits VerticalLayout {
         Cell { text: root.spent; width: Theme.col-money; end: true; }
         if root.short < 2: Cell { text: root.budget; min-width: 0; preferred-width: 0; horizontal-stretch: 2; }
         if root.short < 1: Cell { text: root.usual; width: Theme.col-money; end: true; }
-        Cell { text: root.left; width: Theme.col-money; end: true; }
+        Cell { text: root.left; width: Theme.col-left; end: true; }
     }
     Rectangle { height: Theme.stroke; background: Theme.line; }
 }
@@ -217,7 +231,7 @@ export component CategoryRow inherits Rectangle {
             Cell { text: root.budget; horizontal-stretch: 0; accessible-role: none; }
         }
         if root.short < 1: Cell { text: root.usual; font-size: Theme.text-body; width: Theme.col-money; end: true; accessible-role: none; }
-        Body { text: root.left; width: Theme.col-money; color: root.over ? Theme.neg : Theme.fg; font-weight: root.over ? Theme.semibold : Theme.regular; horizontal-alignment: right; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
+        Body { text: root.left; width: Theme.col-left; color: root.over ? Theme.neg : Theme.fg; font-weight: root.over ? Theme.semibold : Theme.regular; horizontal-alignment: right; vertical-alignment: center; wrap: no-wrap; accessible-role: none; }
     }
 }
 

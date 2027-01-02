@@ -5,14 +5,14 @@
 //! only: a due date becomes an entry when the user records it, or is ticked
 //! off when it came in by import.
 
-use folio_core::ports::{Ledger, RecurringRepository, SettingRepository, UnitOfWork};
+use folio_core::ports::{AccountRepository, Ledger, RecurringRepository, SettingRepository, UnitOfWork};
 use folio_core::recurring::{ContractStatus, contract_status};
 use folio_core::subscription::Candidate;
 use folio_core::{Account, AccountKind, Currency, DomainError, Entry, EntryDraft, EntryKind, Recurring, TransferDraft};
 use time::{Date, Duration, OffsetDateTime, UtcOffset};
 use uuid::Uuid;
 
-use crate::entry::{TransactionDraft, account_balances, account_of, category_of, checked_entry, delete_all, transfer};
+use crate::entry::{TransactionDraft, account_of, balance_in, category_of, checked_entry, delete_all, transfer};
 use crate::{Error, Notice, Result, Workspace};
 
 /// Workspace setting with the subscription hints the user dismissed, one key per line.
@@ -346,12 +346,13 @@ pub struct Cover {
 /// Each open checking and cash account over the next [`COVER_DAYS`] days of open due dates, overdue ones
 /// counted as today. On one day what comes in counts first.
 pub fn account_cover<U: UnitOfWork>(uow: &mut U, today: Date) -> Result<Vec<Cover>> {
-    let items = recurring(uow)?;
     let to = today.saturating_add(Duration::days(COVER_DAYS));
     let everyday = |a: &Account| !a.archived && matches!(a.kind, AccountKind::Checking | AccountKind::Cash);
-    let held = account_balances(uow)?.into_iter().filter(|(a, _)| everyday(a));
-    Ok(held
-        .map(|(account, balance)| {
+    uow.transaction(|tx| {
+        let items = tx.recurring()?;
+        let mut out = Vec::new();
+        for account in tx.accounts()?.into_iter().filter(everyday) {
+            let balance = balance_in(tx, &account)?;
             let mut moves: Vec<(Date, i64)> = Vec::new();
             for r in &items {
                 let change = if r.account_id == account.id {
@@ -372,9 +373,10 @@ pub fn account_cover<U: UnitOfWork>(uow: &mut U, today: Date) -> Result<Vec<Cove
                     short_on = Some(day);
                 }
             }
-            Cover { account, lowest, at_end, short_on }
-        })
-        .collect())
+            out.push(Cover { account, lowest, at_end, short_on });
+        }
+        Ok(out)
+    })
 }
 
 /// Contracts whose notice deadline lies within their reminder days of `today`.

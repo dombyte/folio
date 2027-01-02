@@ -417,6 +417,7 @@ export component AppearanceSide inherits SidePanel {
 }
 
 export component SettingsPage inherits VerticalLayout {
+    init => { Settings.opened(); }
     // The page's width.
     in property <length> available;
     // The list of sections stands at the left edge.

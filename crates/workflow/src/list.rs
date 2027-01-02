@@ -6,14 +6,15 @@
 use std::collections::HashMap;
 
 use folio_core::GoalSource;
-use folio_core::ports::{CategoryRepository, GoalRepository, UnitOfWork};
+use folio_core::ports::{AccountRepository, CategoryRepository, GoalRepository, RecurringRepository, UnitOfWork};
 use folio_core::{Account, AccountKind, Attachment, Category, Currency, EntryKind, budget};
 use folio_storage::blob;
-use folio_storage::{Categories, CategoryCount, CategorySum, DaySum, ImportSummary, ListRow, Selection};
+use folio_storage::{Categories, CategoryCount, CategorySum, DaySum, ImportSummary, ListRow, Selection, Tx};
 use time::Date;
 use uuid::Uuid;
 
 use crate::exchange::{Exchange, by_key};
+use crate::worth::main_of;
 use crate::{Result, Workspace};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -152,45 +153,50 @@ pub fn category_expenses(workspace: &mut Workspace, filter: &ListFilter) -> Resu
 /// A budget for `category` from the month of `month` on: a typical month of the six full
 /// months before. Months before the first transaction do not count.
 pub fn budget_suggestion(workspace: &mut Workspace, category: Uuid, currency: Currency, month: Date) -> Result<Option<i64>> {
-    Ok(budget::suggestion(&monthly_spends(workspace, Some(category), currency, month)?))
+    workspace.transaction(|tx| {
+        let months = months_of(tx, month)?;
+        Ok(budget::suggestion(&monthly_spends(tx, &months, Some(category), currency)?))
+    })
 }
 
 /// The expenses of each of the up to six full months before the month of `month`, the newest first, by
 /// category in the main or their own currency. Months before the first transaction are left out.
 pub fn monthly_expenses(workspace: &mut Workspace, month: Date) -> Result<Vec<Vec<CategorySum>>> {
-    workspace.transaction(|tx| -> Result<_> {
-        let categories = tx.categories()?;
-        let mut first = month.replace_day(1).unwrap_or(month);
-        let mut months = Vec::new();
-        let exchange = Exchange::load(tx)?;
-        for _ in 0..6 {
-            let Some(to) = first.previous_day() else { break };
-            first = to.replace_day(1).unwrap_or(to);
-            // The newest transaction up to a month's end tells whether the workspace was in use by then.
-            let until = ListFilter { to: Some(to), ..ListFilter::default() };
-            if tx.entry_page(&resolve(&until, &categories), Date::MAX, 0, 1)?.is_empty() {
-                break;
-            }
-            let month = ListFilter { from: Some(first), ..until };
-            let sums = tx.category_sums(&resolve(&month, &categories), Some(EntryKind::Expense))?;
-            months.push(converted_sums(&exchange, sums));
-        }
-        Ok(months)
-    })
+    workspace.transaction(|tx| months_of(tx, month))
 }
 
-/// What was spent, positive, in each of those months, on `category` and what is below it, or on everything.
-fn monthly_spends(workspace: &mut Workspace, category: Option<Uuid>, currency: Currency, month: Date) -> Result<Vec<i64>> {
-    let categories = crate::categories(workspace)?;
+fn months_of(tx: &mut Tx<'_>, month: Date) -> Result<Vec<Vec<CategorySum>>> {
+    let categories = tx.categories()?;
+    let mut first = month.replace_day(1).unwrap_or(month);
+    let mut months = Vec::new();
+    let exchange = Exchange::load(tx)?;
+    for _ in 0..6 {
+        let Some(to) = first.previous_day() else { break };
+        first = to.replace_day(1).unwrap_or(to);
+        // The newest transaction up to a month's end tells whether the workspace was in use by then.
+        let until = ListFilter { to: Some(to), ..ListFilter::default() };
+        if tx.entry_page(&resolve(&until, &categories), Date::MAX, 0, 1)?.is_empty() {
+            break;
+        }
+        let month = ListFilter { from: Some(first), ..until };
+        let sums = tx.category_sums(&resolve(&month, &categories), Some(EntryKind::Expense))?;
+        months.push(converted_sums(&exchange, sums));
+    }
+    Ok(months)
+}
+
+/// What was spent, positive, in each of `months`, on `category` and what is below it, or on everything.
+fn monthly_spends(tx: &mut Tx<'_>, months: &[Vec<CategorySum>], category: Option<Uuid>, currency: Currency) -> Result<Vec<i64>> {
+    let categories = tx.categories()?;
     let within = |id: Option<Uuid>| {
         let Some(wanted) = category else { return true };
         id.is_some_and(|id| id == wanted || categories.iter().any(|c| c.id == id && c.parent_id == Some(wanted)))
     };
-    let spent = |sums: Vec<CategorySum>| {
+    let spent = |sums: &Vec<CategorySum>| {
         let of = sums.iter().filter(|s| s.currency == currency && within(s.category));
         of.fold(0i64, |sum, s| sum.saturating_sub(s.cents))
     };
-    Ok(monthly_expenses(workspace, month)?.into_iter().map(spent).collect())
+    Ok(months.iter().map(spent).collect())
 }
 
 /// Records older than this many days are behind.
@@ -210,53 +216,70 @@ pub struct Behind {
 }
 
 /// Which everyday accounts have nothing recorded for over a week; `None` if all are up to date.
-pub fn records_behind(workspace: &mut Workspace, today: Date) -> Result<Option<Behind>> {
+/// `months`: [`monthly_expenses`] of the month of `today`, where the caller has it.
+pub fn records_behind(workspace: &mut Workspace, today: Date, months: Option<&[Vec<CategorySum>]>) -> Result<Option<Behind>> {
     let everyday = |a: &Account| !a.archived && matches!(a.kind, AccountKind::Checking | AccountKind::Cash | AccountKind::CreditCard);
-    let mut accounts = Vec::new();
-    let mut oldest = today;
-    for (account, _) in crate::account_balances(workspace)? {
-        if !everyday(&account) {
-            continue;
+    workspace.transaction(|tx| {
+        let categories = tx.categories()?;
+        let held = tx.accounts()?;
+        let mut accounts = Vec::new();
+        let mut oldest = today;
+        for account in held.iter().filter(|a| everyday(a)) {
+            let filter = ListFilter { account: Some(account.id), to: Some(today), ..ListFilter::default() };
+            let Some(newest) = tx.entry_page(&resolve(&filter, &categories), today, 0, 1)?.first().map(|r| r.entry.date) else { continue };
+            if (BEHIND_DAYS + 1..=IN_USE_DAYS).contains(&(today - newest).whole_days()) {
+                oldest = oldest.min(newest);
+                accounts.push((account.name.clone(), newest));
+            }
         }
-        let filter = ListFilter { account: Some(account.id), to: Some(today), ..ListFilter::default() };
-        let Some(newest) = transaction_page(workspace, &filter, today, 0, 1)?.first().map(|r| r.entry.date) else { continue };
-        let age = (today - newest).whole_days();
-        if (BEHIND_DAYS + 1..=IN_USE_DAYS).contains(&age) {
-            oldest = oldest.min(newest);
-            accounts.push((account.name, newest));
+        if accounts.is_empty() {
+            return Ok(None);
         }
-    }
-    if accounts.is_empty() {
-        return Ok(None);
-    }
-    let currency = crate::main_currency(workspace)?;
-    let typical = budget::suggestion(&monthly_spends(workspace, None, currency, today)?);
-    let planned: Vec<(Currency, i64)> = {
-        let held = crate::account_balances(workspace)?;
-        (crate::recurring(workspace)?.iter())
-            .filter(|r| r.amount_cents < 0 && r.to_account_id.is_none() && r.end.is_none_or(|e| e >= today))
-            .filter_map(|r| held.iter().find(|(a, _)| a.id == r.account_id).map(|(a, _)| (a.currency, r.per_month())))
-            .collect()
-    };
-    let planned = crate::in_main(workspace, &planned, today)?;
-    let planned = planned.iter().filter(|p| p.0 == currency).fold(0i64, |s, p| s.saturating_add(p.1.saturating_abs()));
-    let days = i64::from(today.month().length(today.year()));
-    // The days of this month after the newest record of the account furthest behind.
-    let open = if oldest.month() == today.month() && oldest.year() == today.year() { days - i64::from(oldest.day()) } else { days };
-    let missing = typical.map(|t| t.saturating_sub(planned).max(0).saturating_mul(open) / days);
-    Ok(Some(Behind { accounts, missing }))
+        let currency = main_of(tx, &held)?;
+        let loaded;
+        let months = match months {
+            Some(months) => months,
+            None => {
+                loaded = months_of(tx, today)?;
+                &loaded
+            }
+        };
+        let typical = budget::suggestion(&monthly_spends(tx, months, None, currency)?);
+        let days = today.month().length(today.year());
+        let month_end = today.replace_day(days).unwrap_or(today);
+        let exchange = Exchange::load(tx)?;
+        let planned = (tx.recurring()?.iter())
+            // One that has not started by the month's end is not part of this month's spending.
+            .filter(|r| r.amount_cents < 0 && r.to_account_id.is_none() && r.start <= month_end && r.end.is_none_or(|e| e >= today))
+            .filter_map(|r| held.iter().find(|a| a.id == r.account_id).map(|a| exchange.at(r.per_month(), a.currency, today)))
+            .filter(|p| p.0 == currency)
+            .fold(0i64, |s, p| s.saturating_add(p.1.saturating_abs()));
+        let days = i64::from(days);
+        // The days of this month after the newest record of the account furthest behind.
+        let open = if oldest.month() == today.month() && oldest.year() == today.year() { days - i64::from(oldest.day()) } else { days };
+        let missing = typical.map(|t| t.saturating_sub(planned).max(0).saturating_mul(open) / days);
+        Ok(Some(Behind { accounts, missing }))
+    })
 }
 
 pub fn goal_savings(workspace: &mut Workspace, to: Option<Date>) -> Result<HashMap<Uuid, Vec<CategorySum>>> {
+    Ok(goal_savings_at(workspace, &[to])?.pop().unwrap_or_default())
+}
+
+/// [`goal_savings`] up to each of `ends`, reading each goal's sums once.
+pub fn goal_savings_at(workspace: &mut Workspace, ends: &[Option<Date>]) -> Result<Vec<HashMap<Uuid, Vec<CategorySum>>>> {
     workspace.transaction(|tx| {
         let categories = tx.categories()?;
-        let mut saved = HashMap::new();
+        let mut saved = vec![HashMap::new(); ends.len()];
         let exchange = Exchange::load(tx)?;
         for goal in tx.goals()? {
             if let GoalSource::Category(id) = goal.source {
-                let filter = ListFilter { from: Some(goal.start), to, category: CategoryFilter::Only(id), ..ListFilter::default() };
+                let filter = ListFilter { from: Some(goal.start), category: CategoryFilter::Only(id), ..ListFilter::default() };
                 let sums = tx.category_sums(&resolve(&filter, &categories), None)?;
-                saved.insert(goal.id, converted_sums(&exchange, sums));
+                for (end, saved) in ends.iter().zip(&mut saved) {
+                    let within = sums.iter().filter(|(day, _)| end.is_none_or(|end| *day <= end)).cloned().collect();
+                    saved.insert(goal.id, converted_sums(&exchange, within));
+                }
             }
         }
         Ok(saved)
@@ -311,21 +334,10 @@ pub struct Detail {
 /// would likely apply to. Splits and reversed ones are left alone.
 pub fn same_payee(workspace: &mut Workspace, payee: &str, kind: EntryKind, from: Option<Uuid>) -> Result<Vec<Uuid>> {
     let filter = ListFilter { search: payee.to_owned(), ..ListFilter::default() };
-    let rows = transaction_page(workspace, &filter, Date::MAX, 0, usize::MAX)?;
-    let payee = payee.to_lowercase();
-    Ok(rows
-        .into_iter()
-        .filter(|r| {
-            let e = &r.entry;
-            r.cancelled_by.is_none()
-                && e.cancels.is_none()
-                && e.kind == kind
-                && e.splits.is_empty()
-                && (e.category_id.is_none() || e.category_id == from)
-                && e.counterparty.as_deref().is_some_and(|p| p.to_lowercase() == payee)
-        })
-        .map(|r| r.entry.id)
-        .collect())
+    workspace.transaction(|tx| {
+        let selection = resolve(&filter, &tx.categories()?);
+        Ok(tx.same_payee(&selection, payee, kind, from)?)
+    })
 }
 
 /// `account` picks the side of a transfer; without it the receiving one is shown.

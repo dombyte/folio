@@ -241,6 +241,7 @@ pub(super) struct Offer {
 
 /// Reads what the correction would also apply to and offers it beside the details.
 pub(super) fn offer(shared: &Shared, app: &App, offer: Offer) {
+    let beside = lock(shared).acted.selected;
     run(
         shared,
         app,
@@ -249,7 +250,9 @@ pub(super) fn offer(shared: &Shared, app: &App, offer: Offer) {
             let name = wf::categories(v)?.into_iter().find(|c| c.id == offer.category).map(|c| c.name);
             Ok((Offer { ids, ..offer }, name.unwrap_or_default()))
         },
-        |shared, app, outcome| match outcome {
+        move |shared, app, outcome| match outcome {
+            // Another transaction was picked while this was read.
+            Ok(_) if lock(shared).acted.selected != beside => {}
             Ok((offer, name)) => {
                 let ui = app.global::<Detail>();
                 ui.set_offer_payee(offer.payee.as_str().into());

@@ -133,6 +133,14 @@ impl Recurring {
         self.due_dates(from, to)
     }
 
+    /// The earliest open due date, however far ahead; one already overdue comes first.
+    pub fn next_open(&self, today: Date) -> Option<Date> {
+        // One settled ahead of time is due next a whole interval after that.
+        let after = today.max(self.start).max(self.settled_until.unwrap_or(self.start));
+        // A month to spare: from a shorter month an interval ends before the next due day.
+        self.open_dates(add_months(after, i64::from(self.interval.months()) + 1)?).first().copied()
+    }
+
     /// For a bill paid less often than monthly: its next open due date, and what should have been put aside
     /// for it by `today`, one share for each whole month since the due date before. `None` for other items.
     pub fn put_aside(&self, today: Date) -> Option<(Date, i64)> {
@@ -141,10 +149,7 @@ impl Recurring {
         if months == 1 || self.amount_cents >= 0 || self.to_account_id.is_some() {
             return None;
         }
-        // One settled ahead of time is due next a whole interval after that.
-        let after = today.max(self.start).max(self.settled_until.unwrap_or(self.start));
-        // A month to spare: from a shorter month an interval ends before the next due day.
-        let due = *self.open_dates(add_months(after, months + 1)?).first()?;
+        let due = self.next_open(today)?;
         let passed = (0..=months).rev().find(|k| add_months(due, k - months).is_some_and(|d| d <= today)).unwrap_or(0);
         let saved = i128::from(self.amount_cents.saturating_abs()) * i128::from(passed) / i128::from(months);
         Some((due, i64::try_from(saved).ok()?))
@@ -223,10 +228,14 @@ pub fn mark_paid(items: &[Recurring], account: Uuid, rows: &mut [ImportRow]) {
     // Each item with its open dates, the next one first.
     let mut open: Vec<(&Recurring, VecDeque<Date>)> = items.iter().map(|r| (r, r.open_dates(ahead).into())).collect();
     let mut order: Vec<usize> = (0..rows.len()).collect();
-    order.sort_by_key(|i| rows[*i].date);
+    // In file order within a day, however the rows are listed.
+    order.sort_by_key(|i| (rows[*i].date, rows[*i].line));
     for i in order {
         let row = &mut rows[i];
         row.pays = None;
+        if std::mem::take(&mut row.paid_category) {
+            row.category_id = None;
+        }
         if !row.include {
             continue;
         }
@@ -256,6 +265,11 @@ pub fn mark_paid(items: &[Recurring], account: Uuid, rows: &mut [ImportRow]) {
             .min_by_key(|(off, days, ..)| (*off, *days));
         if let Some((.., id, dates)) = best {
             row.pays = dates.pop_front().map(|due| (id, due));
+            // A row no rule placed takes the category of what it pays.
+            if row.category_id.is_none() && row.pays.is_some() && !row.category_chosen && !row.keep_open {
+                row.category_id = items.iter().find(|r| r.id == id).and_then(|r| r.category_id);
+                row.paid_category = row.category_id.is_some();
+            }
             // Dates are settled in order, so one left open leaves the later ones open too.
             if row.keep_open {
                 dates.clear();
@@ -310,6 +324,8 @@ mod tests {
             include: true,
             pays: None,
             keep_open: false,
+            paid_category: false,
+            category_chosen: false,
         };
         // Newest first, as banks write them; too much, too late and the wrong way pay nothing.
         let mut rows = [
@@ -328,8 +344,23 @@ mod tests {
         assert_eq!(paid(&rows), [None; 5]);
         // January left open: February is not marked behind its back.
         (rows[1].include, rows[1].keep_open) = (true, true);
-        mark_paid(&[item], account, &mut rows);
+        mark_paid(std::slice::from_ref(&item), account, &mut rows);
         assert_eq!(paid(&rows), [None, Some(date!(2026 - 01 - 01)), None, None, None]);
+        // The category follows the mark: given with it, taken back with it.
+        let item = Recurring { category_id: Some(Uuid::from_u128(7)), ..item };
+        rows[1].keep_open = false;
+        mark_paid(std::slice::from_ref(&item), account, &mut rows);
+        assert_eq!(rows[1].category_id, item.category_id);
+        rows[1].include = false;
+        mark_paid(std::slice::from_ref(&item), account, &mut rows);
+        assert_eq!((rows[1].category_id, rows[1].paid_category), (None, false));
+        // A row left open, or whose category the user cleared, keeps none.
+        (rows[1].include, rows[1].keep_open) = (true, true);
+        mark_paid(std::slice::from_ref(&item), account, &mut rows);
+        assert_eq!(rows[1].category_id, None);
+        (rows[1].keep_open, rows[1].category_chosen) = (false, true);
+        mark_paid(&[item], account, &mut rows);
+        assert_eq!((rows[1].category_id, rows[1].pays.is_some()), (None, true));
     }
 
     #[test]
@@ -352,6 +383,15 @@ mod tests {
         assert_eq!(Recurring { end: ended, ..paid }.put_aside(date!(2026 - 12 - 04)), None, "over");
         let unpaid = Recurring { end: ended, ..yearly };
         assert_eq!(unpaid.put_aside(date!(2026 - 12 - 04)), Some((date!(2026 - 03 - 01), 60_000)), "its last one stays owed");
+    }
+
+    #[test]
+    fn the_next_open_date_is_found_however_far_ahead() {
+        let monthly = Recurring { settled_until: Some(date!(2027 - 01 - 02)), ..rent(date!(2027 - 01 - 02)) };
+        assert_eq!(monthly.next_open(date!(2027 - 01 - 02)), Some(date!(2027 - 02 - 02)), "31 days on");
+        let later = Recurring { interval: Interval::Yearly, ..rent(date!(2029 - 01 - 01)) };
+        assert_eq!(later.next_open(date!(2027 - 01 - 02)), Some(date!(2029 - 01 - 01)));
+        assert_eq!(Recurring { end: Some(date!(2027 - 01 - 31)), ..monthly }.next_open(date!(2027 - 01 - 02)), None);
     }
 
     #[test]

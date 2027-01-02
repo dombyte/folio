@@ -25,8 +25,7 @@ export struct BudgetItem {
     // 2 raised from `note-amount`, 3 only their sum.
     note: int,
     note-amount: string,
-    // Spent in each of the last six months, the shown one last: as shares for the row, with names for the panel.
-    bars: [float],
+    // Spent in each of the last six months, the shown one last.
     history: [MonthBar],
     // What a typical month spends; empty without enough to say.
     usual: string,

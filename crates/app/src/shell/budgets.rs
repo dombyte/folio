@@ -136,7 +136,6 @@ fn figures(data: &Data, german: bool) -> Figures {
             let at = dates::month_from(data.month, i32::try_from(i).unwrap_or_default() - back).unwrap_or(data.month);
             MonthBar { month: u8::from(at.month()).into(), fraction: share(*cents), value: amount(*cents).into() }
         };
-        item.bars = model(months.iter().map(|c| share(*c)).collect());
         item.history = model(months.iter().enumerate().map(bar).collect());
         // Under its parent's row; the sort puts that one right before.
         let under = top.is_some_and(|p| !p.archived);

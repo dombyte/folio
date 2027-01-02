@@ -510,6 +510,8 @@ fn show_picked(app: &App, picked: &Picked) {
     ui.set_period_at(picked.period.at(today()));
     let (from, to) = match picked.period {
         Period::Custom(from, to) => (key(from), key(to)),
+        // The picker marks what has passed of it.
+        Period::Since(from) => (key(from), key(today())),
         _ => (0, 0),
     };
     ui.set_custom_from(from);
@@ -563,8 +565,9 @@ pub fn wire(shared: &Shared, app: &App) {
     on!(on_include_earlier, |s, app| pick(s, &app, |p| {
         let today = today();
         let (from, to) = (p.period.step(-1).bounds(today).0, p.period.bounds(today).1);
-        if let (Some(from), Some(to)) = (from, to) {
-            p.period = Period::Custom(from, to);
+        // The running month has no end.
+        if let Some(from) = from {
+            p.period = to.map_or(Period::Since(from), |to| Period::Custom(from, to));
         }
     }));
     on!(on_apply_range, |s, app| {

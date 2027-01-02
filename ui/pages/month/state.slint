@@ -1,4 +1,4 @@
-import { Lead, DatePoint, MonthBar, ChartTick } from "../../design/index.slint";
+import { Lead, DatePoint, MonthBar, ChartTick, LinePoint } from "../../design/index.slint";
 import { DueItem } from "../contracts/state.slint";
 
 // The month in one view. Its month and account are the calendar's; Rust passes values, never texts of its own.
@@ -112,6 +112,11 @@ export global MonthView {
     in property <string> plot-solid;
     in property <string> plot-dashed;
     in property <float> plot-now;
+    // The same line a day at a time, for the pointer: the first `plot-recorded` days are recorded, the rest planned.
+    in property <[LinePoint]> plot-days;
+    in property <int> plot-recorded;
+    // The end of the month wants a look: below zero, or an account runs short on the way.
+    in property <bool> end-warns;
 
     callback shown();
     callback pick-account(int);

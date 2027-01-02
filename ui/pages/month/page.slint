@@ -110,7 +110,7 @@ export component MonthPage inherits VerticalLayout {
     }
     if MonthView.state == MonthState.ready && MonthView.usual-missing != "": Card {
         Body {
-            text: @tr("Everyday spending since then is usually about {0}. That would leave about {1}.", MonthView.usual-missing, MonthView.usual-left);
+            text: @tr("From then to the end of the month, everyday spending is usually about {0}. That would leave about {1}.", MonthView.usual-missing, MonthView.usual-left);
             min-width: 0;
         }
     }
@@ -156,7 +156,8 @@ export component MonthPage inherits VerticalLayout {
         HorizontalLayout {
             spacing: Theme.space-m;
             Section { text: MonthView.behind.length > 0 ? @tr("Recorded so far") : @tr("Where it went"); horizontal-stretch: 1; min-width: 0; overflow: elide; }
-            LinkButton { text: @tr("Show transactions"); clicked => { MonthView.open(""); } }
+            // The panel has the same button unless it is busy with something else.
+            if !root.picks || MonthView.behind.length > 0 || MonthView.due-picked != "": LinkButton { text: @tr("Show transactions"); clicked => { MonthView.open(""); } }
         }
         if MonthView.categories.length == 0: Caption { text: @tr("Nothing spent in this month."); min-width: 0; }
         if MonthView.categories.length > 0: Categories { short: root.stacked ? 2 : root.wide ? 0 : 1; picks: root.picks; }

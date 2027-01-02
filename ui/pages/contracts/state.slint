@@ -44,6 +44,8 @@ export struct Item {
     name: string,
     interval: int,
     account: string,
+    // Where a regular transfer goes; empty for a payment.
+    other: string,
     category: string,
     coloured: bool,
     colour: color,

@@ -140,8 +140,11 @@ fn read_series(workspace: &mut wf::Workspace, rows: &[wf::Worth], today: Date) -
 
 /// The value's change since the month before ended.
 fn month_change(w: &wf::Worth, series: &HashMap<Uuid, Vec<i64>>) -> i64 {
-    let before = series.get(&w.account.id).and_then(|s| s.get(s.len().checked_sub(2)?));
-    before.map_or(0, |b| w.value.saturating_sub(*b))
+    // Both from the history: the value beside it also counts what is dated ahead.
+    match series.get(&w.account.id).map(Vec::as_slice) {
+        Some([.., before, today]) => today.saturating_sub(*before),
+        _ => 0,
+    }
 }
 
 /// The bars of the side panel: the value at each month's end, the last one today's.

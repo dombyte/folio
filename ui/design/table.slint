@@ -6,7 +6,9 @@
 import { Theme } from "tokens.slint";
 import { Body, Caption } from "text.slint";
 import { Press } from "press.slint";
-import { Meter } from "chart.slint";
+import { Meter, Hint } from "chart.slint";
+import { MonthBar } from "side.slint";
+import { Dates } from "dates.slint";
 import { Button } from "button.slint";
 import { Icons } from "icons.slint";
 
@@ -14,10 +16,12 @@ import { Icons } from "icons.slint";
 export struct Column { name: string, width: length, grow: float, end: bool, hidden: bool }
 
 // `tone`: 0 plain, 1 muted, 2 positive, 3 negative, 4 warning. `dot` draws the category's dot (`coloured`
-// false: a grey one). `bars` draws months, the last one the shown one; `meter` a share of `fraction`.
+// false: a grey one). `bars` draws months, the last one the shown one, and names the one under the pointer; `meter` a share of `fraction`.
 export struct Cell {
     text: string,
     note: string,
+    // The note asks to act rather than says something went wrong.
+    note-warn: bool,
     tone: int,
     strong: bool,
     indent: bool,
@@ -26,7 +30,7 @@ export struct Cell {
     ring: bool,
     coloured: bool,
     tint: color,
-    bars: [float],
+    bars: [MonthBar],
     meter: bool,
     fraction: float,
 }
@@ -81,8 +85,12 @@ export component TableRow inherits Rectangle {
     in property <string> fold-label;
     callback clicked();
     callback folded();
+    // The month bar under the pointer, its words and where its right edge is.
+    property <int> bar-over: -1;
+    property <string> bar-words;
+    property <length> bar-end;
     height: Theme.row-table;
-    background: root.current ? Theme.accent-soft : (touch.has-hover && !root.heading) || press.has-focus ? Theme.nav-hover : transparent;
+    background: root.current ? Theme.accent-soft : ((touch.has-hover || root.bar-over >= 0) && !root.heading) || press.has-focus ? Theme.nav-hover : transparent;
     border-width: press.has-focus ? Theme.focus : 0;
     border-color: Theme.accent;
     accessible-role: button;
@@ -133,13 +141,25 @@ export component TableRow inherits Rectangle {
                 spacing: Theme.stroke * 3;
                 padding-top: Theme.space-s + Theme.space-xs;
                 padding-bottom: self.padding-top;
-                for share[month] in cell.bars: Rectangle {
+                for bar[month] in cell.bars: column := Rectangle {
                     width: Theme.spark-bar;
                     Rectangle {
                         y: parent.height - self.height;
-                        height: max(Theme.stroke * 2, parent.height * share);
+                        height: max(Theme.stroke * 2, parent.height * bar.fraction);
                         border-radius: Theme.stroke * 2;
                         background: month == cell.bars.length - 1 ? Theme.accent : Theme.spent;
+                    }
+                    TouchArea {
+                        clicked => { if !root.heading { root.clicked(); } }
+                        changed has-hover => {
+                            if self.has-hover {
+                                root.bar-over = month;
+                                root.bar-words = Dates.short-month(bar.month) + " · " + bar.value;
+                                root.bar-end = column.absolute-position.x + column.width - root.absolute-position.x;
+                            } else if root.bar-over == month {
+                                root.bar-over = -1;
+                            }
+                        }
                     }
                 }
             }
@@ -163,7 +183,7 @@ export component TableRow inherits Rectangle {
                 }
                 if cell.note != "": Caption {
                     text: cell.note;
-                    color: Theme.neg;
+                    color: cell.note-warn ? Theme.warn : Theme.neg;
                     font-weight: Theme.semibold;
                     horizontal-alignment: root.columns[index].end ? right : left;
                     wrap: no-wrap;
@@ -174,5 +194,11 @@ export component TableRow inherits Rectangle {
         }
         // A control at the end of the row, under a column without a name.
         @children
+    }
+    // Beside the bars and inside the row, so that no other row covers it.
+    if root.bar-over >= 0: Hint {
+        x: root.bar-end + Theme.space-s;
+        y: (root.height - self.height) / 2;
+        lines: [root.bar-words];
     }
 }

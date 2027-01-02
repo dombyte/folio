@@ -68,6 +68,15 @@ export component BudgetSide inherits SidePanel {
         if Budgets.picked == "": VerticalLayout {
             spacing: Theme.space-s;
             Title { text: Dates.month-year(Budgets.month, Budgets.year); font-size: Theme.text-brand; wrap: word-wrap; min-width: 0; }
+            if Budgets.rows.length > 0: VerticalLayout {
+                spacing: Theme.space-s;
+                BigAmount { text: Budgets.rest; }
+                Caption { text: Budgets.over ? @tr("Over your budgets") : @tr("Left of your budgets"); color: Budgets.over ? Theme.neg : Theme.mut; wrap: word-wrap; min-width: 0; }
+                VerticalLayout {
+                    DetailRow { label: @tr("Budgeted"); value: Budgets.total; }
+                    DetailRow { label: @tr("Spent"); value: Budgets.spent; }
+                }
+            }
             Caption { text: @tr("Select a category to see it here."); wrap: word-wrap; }
             VerticalLayout {
                 for group in Budgets.rows: VerticalLayout {
@@ -110,7 +119,8 @@ export component GoalSide inherits SidePanel {
         if Goals.picked == "": VerticalLayout {
             spacing: Theme.space-s;
             Title { text: @tr("All goals"); }
-            Caption { text: @tr("Select a goal to see it here."); wrap: word-wrap; }
+            if Goals.cards.length > 0: DetailRow { label: @tr("Reached"); value: @tr("{0} of {1}", Goals.reached, Goals.cards.length); }
+            if Goals.cards.length > 0: Caption { text: @tr("Select a goal to see it here."); wrap: word-wrap; }
             for goal in Goals.cards: PanelRow {
                 title: goal.name;
                 meta: goal.done ? @tr("Reached") : goal.date == "" ? @tr("No target date") : @tr("{0} a month to reach it by {1}", goal.rate, goal.date);
@@ -139,7 +149,7 @@ export component RegularSide inherits SidePanel {
                 Caption { text: Terms.meta(item); wrap: word-wrap; min-width: 0; }
                 if item.contract != 0: Callout { tone: item.warn ? Tone.warn : Tone.accent; title: Terms.contract(item); }
                 VerticalLayout {
-                    DetailRow { label: @tr("Account"); value: item.account; }
+                    DetailRow { label: @tr("Account"); value: item.other == "" ? item.account : @tr("{0} → {1}", item.account, item.other); }
                     if item.category != "": DetailRow { label: @tr("Category"); value: item.category; }
                     DetailRow { label: @tr("A year"); value: item.yearly; }
                 }
@@ -150,16 +160,6 @@ export component RegularSide inherits SidePanel {
             Title { text: @tr("Next 30 days"); font-size: Theme.text-brand; min-width: 0; wrap: word-wrap; }
             Caption { text: @tr("Select a payment to see it here."); wrap: word-wrap; }
             VerticalLayout {
-                for item in Contracts.items: VerticalLayout {
-                    if item.warn: PanelRow {
-                        title: item.name;
-                        meta: Terms.contract(item);
-                        warn: true;
-                        divided: true;
-                        clickable: true;
-                        clicked => { Contracts.picked = item.id; }
-                    }
-                }
                 for due in Contracts.upcoming: PanelRow {
                     title: due.name;
                     meta: due.date;

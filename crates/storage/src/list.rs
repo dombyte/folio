@@ -305,6 +305,41 @@ impl Tx<'_> {
         })
     }
 
+    /// The names money was paid to or came from, the most used first.
+    pub fn payee_names(&mut self) -> RepoResult<Vec<String>> {
+        let query = format!(
+            "SELECT name FROM (SELECT trim(CASE WHEN trim(coalesce(counterparty, '')) <> '' THEN counterparty ELSE description END) AS name \
+             FROM posting e WHERE kind <> 'transfer' AND {VISIBLE}) WHERE name <> '' GROUP BY name ORDER BY count(*) DESC, name"
+        );
+        self.all(&query, [], |r| r.get(0))
+    }
+
+    /// The ids of the selected rows of `payee` that are neither split nor reversed and filed under `from`
+    /// or nothing. Read row by row.
+    pub fn same_payee(&mut self, selection: &Selection, payee: &str, kind: EntryKind, from: Option<Uuid>) -> RepoResult<Vec<Uuid>> {
+        let mut sql = Sql::default();
+        let filter = sql.filter(selection);
+        let kind = sql.value(Value::Text(kind.as_str().to_owned()));
+        let from = sql.value(from.map_or(Value::Null, |id| Value::Blob(id.as_bytes().to_vec())));
+        let query = format!(
+            "SELECT e.id, e.counterparty FROM posting e WHERE {filter} AND e.kind = {kind} AND e.cancels IS NULL \
+             AND NOT EXISTS (SELECT 1 FROM entry n WHERE n.cancels = e.id) \
+             AND NOT EXISTS (SELECT 1 FROM split p WHERE p.entry_id = e.id) \
+             AND (e.category_id IS NULL OR e.category_id = {from}) ORDER BY e.date DESC, e.id DESC"
+        );
+        let payee = payee.to_lowercase();
+        let mut stmt = self.tx.prepare_cached(&query).map_err(repo)?;
+        let mut rows = stmt.query(params_from_iter(sql.values)).map_err(repo)?;
+        let mut found = Vec::new();
+        while let Some(r) = rows.next().map_err(repo)? {
+            let name: Option<String> = r.get(1).map_err(repo)?;
+            if name.is_some_and(|n| n.to_lowercase() == payee) {
+                found.push(parse(r, 0).map_err(repo)?);
+            }
+        }
+        Ok(found)
+    }
+
     /// The import runs, newest first. Both halves of a transfer are one imported row; edits and
     /// reversals do not add to the count.
     pub fn import_history(&mut self) -> RepoResult<Vec<ImportSummary>> {

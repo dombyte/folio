@@ -27,7 +27,7 @@ component Row inherits TableRow {
     current: root.picks && Budgets.picked == item.id;
     cells: [
         { text: root.shown, strong: !root.under, indent: root.under, dot: !root.under, coloured: item.coloured, tint: item.colour, note: root.over },
-        { bars: item.bars },
+        { bars: item.history },
         { text: item.spent },
         { text: item.budgeted ? @tr("{} %", item.percent) : @tr("No budget yet"), meter: item.budgeted, fraction: item.fraction, tone: item.state == 2 ? 3 : 1 },
         { text: item.budgeted ? item.limit : "" },
@@ -77,7 +77,7 @@ export component BudgetsPage inherits VerticalLayout {
         { name: @tr("Spent"), width: Theme.col-money, end: true },
         { name: @tr("Used"), grow: 2, hidden: root.across < Theme.break-setting-row },
         { name: @tr("Budget"), width: Theme.col-money, end: true, hidden: root.across < Theme.break-list },
-        { name: @tr("Left"), width: Theme.col-money, end: true },
+        { name: @tr("Left"), width: Theme.col-left, end: true },
     ];
     spacing: Theme.space-m;
     if Budgets.state == BudgetsState.loading: HorizontalLayout { alignment: center; Spinner { } }
@@ -92,7 +92,8 @@ export component BudgetsPage inherits VerticalLayout {
             Button { icon: Icons.plus; text: @tr("New category"); clicked => { Main.go(Page.categories); Categories.add(); } }
         }
     }
-    if Budgets.state == BudgetsState.ready && Budgets.rows.length > 0: HorizontalLayout {
+    // With the panel open they stand there.
+    if Budgets.state == BudgetsState.ready && Budgets.rows.length > 0 && (!root.picks || Budgets.picked != ""): HorizontalLayout {
         alignment: start;
         spacing: Theme.columns-gap / 2;
         Tally { label: Budgets.over ? @tr("Over your budgets") : @tr("Left of your budgets"); value: Budgets.rest; bad: Budgets.over; }

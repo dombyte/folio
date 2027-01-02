@@ -188,6 +188,8 @@ fn row(record: &[String], profile: &BankProfile, line: usize) -> Result<ImportRo
     Ok(ImportRow {
         pays: None,
         keep_open: false,
+        paid_category: false,
+        category_chosen: false,
         line,
         date,
         amount_cents,

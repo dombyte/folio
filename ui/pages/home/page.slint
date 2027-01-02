@@ -1,4 +1,4 @@
-import { ShortAccounts } from "../shared/cover.slint";
+import { ShortAccounts, Cover } from "../shared/cover.slint";
 import { Theme, Icons, Body, Caption, Figure, LeadText, Section, Button, EmptyState, Meter, Spinner, LoadFailed, TrendChart, DetailRow, LinkButton, Dates, SidePanel, PanelBody, PanelActions, PanelRow } from "../../design/index.slint";
 import { Accounts } from "../accounts/state.slint";
 import { Main, Page, NoticeKind } from "../shell/state.slint";
@@ -68,13 +68,10 @@ component Saving inherits VerticalLayout {
 
 // What asks for something, and what is left of the month.
 component Attention inherits VerticalLayout {
+    property <bool> asks: Home.behind || Home.over.length > 0 || Main.deadlines > 0 || Cover.accounts.length > 0;
     spacing: Theme.space-s;
-    Section { text: @tr("Needs your attention"); min-width: 0; overflow: elide; }
-    Body {
-        text: Home.behind ? @tr("Recorded up to {}", Home.recorded) : @tr("Records are up to date.");
-        color: Home.behind ? Theme.warn : Theme.mut;
-        min-width: 0;
-    }
+    if root.asks: Section { text: @tr("Needs your attention"); min-width: 0; overflow: elide; }
+    if Home.behind: Body { text: @tr("Recorded up to {}", Home.recorded); color: Theme.warn; min-width: 0; }
     VerticalLayout {
         for notice in Main.notices: VerticalLayout {
             if notice.kind == NoticeKind.contract-deadline: PanelRow {

@@ -136,6 +136,8 @@ pub fn rule_test<'a>(text: &str, rules: &'a [ImportRule]) -> Option<&'a ImportRu
     let row = ImportRow {
         pays: None,
         keep_open: false,
+        paid_category: false,
+        category_chosen: false,
         line: 0,
         date: time::Date::MIN,
         amount_cents: 0,
@@ -214,12 +216,11 @@ pub fn preview_import<U: UnitOfWork>(uow: &mut U, account_id: Uuid, profile_id: 
         let closed: HashSet<Uuid> = tx.accounts()?.into_iter().filter(|a| a.archived).map(|a| a.id).collect();
         let mut recurring = tx.recurring()?;
         recurring.retain(|r| r.to_account_id.is_none_or(|to| !closed.contains(&to) && !closed.contains(&r.account_id)));
-        mark_paid(&recurring, account_id, &mut rows);
-        // A row no rule placed takes the category of what it pays.
-        for row in rows.iter_mut().filter(|r| r.category_id.is_none()) {
-            let item = row.pays.and_then(|(id, _)| recurring.iter().find(|r| r.id == id));
-            row.category_id = item.and_then(|i| i.category_id).filter(|id| categories.iter().any(|c| c.id == *id && !c.archived));
+        // An archived category is not handed on to a row.
+        for item in &mut recurring {
+            item.category_id = item.category_id.filter(|id| categories.iter().any(|c| c.id == *id && !c.archived));
         }
+        mark_paid(&recurring, account_id, &mut rows);
         let closing = match folio_importer::closing_balance(&rows) {
             Some((date, file_cents)) => {
                 let held_cents = account.opening_balance_cents.saturating_add(tx.amount_until(account_id, date)?);

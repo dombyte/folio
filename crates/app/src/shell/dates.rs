@@ -22,6 +22,8 @@ pub enum Period {
     Last5Years,
     /// A range picked by hand, both days included.
     Custom(Date, Date),
+    /// From a day on, without an end: what is dated ahead stays in view.
+    Since(Date),
 }
 
 impl Default for Period {
@@ -46,7 +48,7 @@ impl Period {
     /// Its place in the menu; a picked range follows the named periods, and one the arrows reached has none.
     pub(super) fn index(self) -> i32 {
         let named = Self::ALL.iter().position(|p| *p == self);
-        let custom = matches!(self, Self::Custom(..)).then_some(Self::ALL.len());
+        let custom = matches!(self, Self::Custom(..) | Self::Since(_)).then_some(Self::ALL.len());
         named.or(custom).and_then(|i| i32::try_from(i).ok()).unwrap_or(-1)
     }
 
@@ -81,7 +83,7 @@ impl Period {
             Self::Year(_) => 12,
             Self::Last2Years => 24,
             Self::Last5Years => 60,
-            Self::Custom(..) => 0,
+            Self::Custom(..) | Self::Since(_) => 0,
         }
     }
 
@@ -105,6 +107,7 @@ impl Period {
             Self::Last3Months => (Some(previous(previous(today))), None),
             Self::Last2Years | Self::Last5Years => (month_from(today, 1 - self.months()), None),
             Self::Custom(from, to) => (Some(from), Some(to)),
+            Self::Since(from) => (Some(from), None),
         }
     }
 
@@ -120,7 +123,7 @@ impl Period {
     pub(super) fn before(self, today: Date) -> (Date, Date) {
         let (from, to) = self.days(today);
         let eve = from.previous_day().unwrap_or(from);
-        if let Self::Custom(..) = self {
+        if let Self::Custom(..) | Self::Since(_) = self {
             return (eve.checked_sub(to - from).unwrap_or(eve), eve);
         }
         let start = month_from(from, -self.months()).unwrap_or(from);

@@ -78,7 +78,8 @@ export component TimelinePage inherits VerticalLayout {
         }
     }
     if !root.picks && MonthView.state == MonthState.ready: ShortAccounts { }
-    if MonthView.state == MonthState.ready: HorizontalLayout {
+    // Without an account to follow there is no balance to show.
+    if MonthView.state == MonthState.ready && MonthView.end-balance != "": HorizontalLayout {
         alignment: start;
         spacing: Theme.columns-gap;
         if MonthView.current: VerticalLayout {
@@ -88,7 +89,7 @@ export component TimelinePage inherits VerticalLayout {
         VerticalLayout {
             Body {
                 text: MonthView.past ? @tr("At the end of the month") : @tr("Expected on {}", Dates.day-month(MonthView.end-day, MonthView.month));
-                color: MonthView.past ? Theme.fg : Theme.warn;
+                color: !MonthView.past && MonthView.end-warns ? Theme.warn : Theme.fg;
                 font-weight: Theme.medium;
             }
             Body { text: MonthView.end-balance; font-size: Theme.text-heading; font-weight: Theme.semibold; wrap: no-wrap; }
@@ -99,6 +100,9 @@ export component TimelinePage inherits VerticalLayout {
         solid: MonthView.plot-solid;
         dashed: MonthView.plot-dashed;
         now: MonthView.plot-now;
+        points: MonthView.plot-days;
+        recorded: MonthView.plot-recorded;
+        planned-name: @tr("Planned");
         today: MonthView.today-day;
         days: MonthView.end-day;
         name: @tr("Balance");

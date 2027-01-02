@@ -6,9 +6,10 @@
 
 use std::collections::HashMap;
 
-use folio_core::{Account, AccountKind, Budget, Category, Currency, EntryKind, Recurring, budget};
+use folio_core::{Account, AccountKind, Budget, Category, Currency, Recurring, budget};
 use folio_ui::{
-    App, BehindAccount, DatePoint, Main, MonthBar, MonthCategory, MonthState, MonthView, Page, PanelEntry, TimelineDue, TimelineRow,
+    App, BehindAccount, DatePoint, LinePoint, Main, MonthBar, MonthCategory, MonthState, MonthView, Page, PanelEntry, TimelineDue,
+    TimelineRow,
 };
 use folio_workflow as wf;
 use slint::{ComponentHandle, Model, ModelRc, SharedString};
@@ -188,6 +189,9 @@ fn publish_timeline(d: &Data, app: &App, open: &[(Date, &Recurring)], today: Dat
     let (german, currency) = (german(app), d.currency());
     let money = |cents| SharedString::from(format::money(cents, currency, german));
     let balance = |cents| SharedString::from(format::balance(cents, currency, german));
+    // Without an account to follow there is no balance to show.
+    let follows = !d.followed.is_empty();
+    let running_balance = |cents| if follows { balance(cents) } else { SharedString::default() };
     let text = |date: Date| SharedString::from(format::date(date));
 
     let start = today.clamp(first, last);
@@ -206,7 +210,7 @@ fn publish_timeline(d: &Data, app: &App, open: &[(Date, &Recurring)], today: Dat
 
     let closing = d.balances.last().copied().unwrap_or(0);
     let now = usize::try_from((start - first).whole_days() + 1).ok().and_then(|i| d.balances.get(i)).copied();
-    ui.set_today_balance(balance(if today > last { closing } else { now.unwrap_or(closing) }));
+    ui.set_today_balance(running_balance(if today > last { closing } else { now.unwrap_or(closing) }));
 
     let accounts: Vec<Account> = d.accounts.iter().map(|(a, _)| a.clone()).collect();
     let names = rows::category_names(&d.categories);
@@ -227,7 +231,7 @@ fn publish_timeline(d: &Data, app: &App, open: &[(Date, &Recurring)], today: Dat
             account: tx.account,
             other: tx.other,
             amount: tx.amount,
-            balance: balance(after),
+            balance: running_balance(after),
         }
     });
     ui.set_rows(model(recorded.collect()));
@@ -249,7 +253,8 @@ fn publish_timeline(d: &Data, app: &App, open: &[(Date, &Recurring)], today: Dat
         let item = contracts::due_item(currency, *date, r, today, german);
         let name_of = |id: Uuid| accounts.iter().find(|a| a.id == id).map(|a| SharedString::from(a.name.as_str())).unwrap_or_default();
         // Where this payment is the one that takes its account below zero.
-        let short = d.cover.iter().find(|c| c.account.id == r.account_id && c.short_on == Some(*date));
+        // An overdue date counts as today there.
+        let short = d.cover.iter().find(|c| c.account.id == r.account_id && c.short_on == Some((*date).max(today)));
         let (category, colour) = rows::category(&names, r.category_id);
         planned.push(TimelineDue {
             weekday: date.weekday().number_from_monday().into(),
@@ -270,12 +275,13 @@ fn publish_timeline(d: &Data, app: &App, open: &[(Date, &Recurring)], today: Dat
             date: item.date,
             amount: item.amount,
             positive: item.positive,
-            balance: balance(expected),
+            balance: running_balance(expected),
             next: !seen.contains(&r.id),
         });
         seen.push(r.id);
     }
-    ui.set_end_balance(balance(expected));
+    ui.set_end_balance(running_balance(expected));
+    ui.set_end_warns(today <= last && (follows && expected < 0 || planned.iter().any(|p| !p.short.is_empty())));
     ui.set_planned(model(planned));
     if !planned_ids(&ui).any(|id| id == ui.get_due_picked()) {
         ui.set_due_picked(SharedString::default());
@@ -294,14 +300,25 @@ fn publish_timeline(d: &Data, app: &App, open: &[(Date, &Recurring)], today: Dat
         let held = d.balances.get(day).copied().unwrap_or(closing);
         due.fold(held.saturating_add(ahead), |sum, (_, r)| sum.saturating_add(change(r)))
     };
-    let coming: Vec<i64> = if today > last { Vec::new() } else { (start_of_planned..=days).map(after).collect() };
-    let (low, high, step) = chart::scale(recorded.iter().chain(&coming).copied(), 100, true);
+    let coming: Vec<i64> = if today > last || !follows { Vec::new() } else { (start_of_planned..=days).map(after).collect() };
+    // From 10,000 on the labels count in thousands, which needs steps of at least a hundred.
+    let large = recorded.iter().chain(&coming).any(|v| v.unsigned_abs() >= 1_000_000);
+    let (low, high, step) = chart::scale(recorded.iter().chain(&coming).copied(), if large { 10_000 } else { 100 }, false);
     let (solid, dashed) = step_paths(&recorded, &coming, days, low, high);
     ui.set_plot_ticks(chart::ticks(low, high, step, 100, german));
     ui.set_plot_solid(solid.into());
     ui.set_plot_dashed(dashed.into());
     let at = recorded.last().filter(|_| running).map(|v| chart::height(*v, low, high));
     ui.set_plot_now(at.unwrap_or(-1.));
+    // One point a day for the pointer: what was recorded, then what is planned from the day it starts on.
+    let offset = recorded.len().saturating_sub(1);
+    let held = |i: usize| recorded.get(i).or_else(|| coming.get(i - offset)).copied();
+    let day = |i: usize| {
+        let (value, date) = (held(i)?, first.replace_day(u8::try_from(i + 1).ok()?).ok()?);
+        Some(LinePoint { date: dates::key(date), kind: 0, at: chart::height(value, low, high), text: balance(value), unit: 0 })
+    };
+    ui.set_plot_days(model((0..days).map_while(day).collect()));
+    ui.set_plot_recorded(int(recorded.len()));
 }
 
 fn planned_ids(ui: &MonthView) -> impl Iterator<Item = SharedString> {
@@ -353,11 +370,9 @@ pub(super) fn this_month(workspace: &mut wf::Workspace, today: Date) -> wf::Resu
     load(workspace, today.replace_day(1).unwrap_or(today), None, 0, None)
 }
 
-/// What a transaction changes in the accounts `followed`.
+/// What a row changes in the accounts `followed`. A transfer has a row for each side, so only its own counts.
 fn effect(row: &wf::ListRow, followed: &[Uuid]) -> i64 {
-    let e = &row.entry;
-    let other = row.other_account.filter(|_| e.kind == EntryKind::Transfer).zip(row.other_amount);
-    moved(e.amount_cents, e.account_id, other, followed)
+    if followed.contains(&row.entry.account_id) { row.entry.amount_cents } else { 0 }
 }
 
 /// `amount` as it shows on `account`; a transfer's `other` side moves by its own amount.
@@ -400,6 +415,12 @@ fn load(workspace: &mut wf::Workspace, first: Date, account: Option<Uuid>, take:
     let account = account.filter(|id| accounts.iter().any(|(a, _)| a.id == *id));
     let filter = wf::ListFilter { from: Some(first), to: Some(last), account, ..wf::ListFilter::default() };
     let all = wf::ListFilter { account, ..wf::ListFilter::default() };
+    let today = dates::today();
+    // The months before, for a usual one; none for one account alone.
+    let usual = if account.is_some() { Vec::new() } else { wf::monthly_expenses(workspace, first)? };
+    // The same months as the guess about unrecorded days needs, in the running month.
+    let months = (account.is_none() && (first..=last).contains(&today)).then_some(usual.as_slice());
+    let behind = wf::records_behind(workspace, today, months)?;
     let mut data = Data {
         days: Some((first, last)),
         sums: wf::transaction_days(workspace, &filter)?,
@@ -409,8 +430,8 @@ fn load(workspace: &mut wf::Workspace, first: Date, account: Option<Uuid>, take:
         budgets: if account.is_some() { Vec::new() } else { wf::budgets(workspace)? },
         recurring: wf::recurring(workspace)?,
         cover: wf::account_cover(workspace, dates::today())?,
-        behind: wf::records_behind(workspace, dates::today())?,
-        usual: if account.is_some() { Vec::new() } else { wf::monthly_expenses(workspace, first)? },
+        behind,
+        usual,
         newest: wf::transaction_page(workspace, &all, dates::today(), 0, 1)?.first().map(|r| r.entry.date),
         main: Some(wf::main_currency(workspace)?),
         accounts,
@@ -442,11 +463,12 @@ fn load(workspace: &mut wf::Workspace, first: Date, account: Option<Uuid>, take:
     // No account to follow would read as all of them.
     if !data.followed.is_empty() {
         let before = first.previous_day().unwrap_or(first);
-        let series = wf::net_worth(workspace, before, last, Some(currency), &data.followed, true)?;
+        // Not `now`: what is dated after the month is no part of it, and the rows end with the month.
+        let series = wf::net_worth(workspace, before, last, Some(currency), &data.followed, false)?;
         data.balances = series.days.iter().map(wf::DayWorth::total).collect();
-        data.rows = wf::transaction_page(workspace, &filter, Date::MAX, 0, take)?;
-        data.count = data.sums.iter().map(|d| d.count).sum();
     }
+    data.rows = wf::transaction_page(workspace, &filter, Date::MAX, 0, take)?;
+    data.count = data.sums.iter().map(|d| d.count).sum();
     Ok(data)
 }
 
@@ -636,6 +658,7 @@ pub fn reset(app: &App) {
     ui.set_upcoming(ModelRc::default());
     ui.set_categories(ModelRc::default());
     ui.set_points(ModelRc::default());
+    ui.set_plot_days(ModelRc::default());
     ui.set_rows(ModelRc::default());
     ui.set_planned(ModelRc::default());
     ui.set_earlier(0);
@@ -734,6 +757,55 @@ mod tests {
         assert_eq!(moved(-500, giro, Some((savings, 540)), &[savings]), 540, "and arrives");
         assert_eq!(moved(-500, giro, Some((savings, 500)), &[giro, savings]), 0, "between followed ones");
         assert_eq!(moved(-500, savings, None, &[giro]), 0);
+    }
+
+    #[test]
+    fn a_month_ends_with_its_own_balance_and_a_transfer_moves_it_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut w = wf::create_workspace(&dir.path().join("Month")).unwrap();
+        let giro = wf::create_account(&mut w, "Giro", AccountKind::Checking, Currency::EUR, 151_000, None).unwrap();
+        let savings = wf::create_account(&mut w, "Savings", AccountKind::Savings, Currency::EUR, 0, None).unwrap();
+        let today = dates::today();
+        let month = today.replace_day(1).unwrap();
+        let before = dates::month_from(month, -1).unwrap();
+        let save = |w: &mut wf::Workspace, draft| {
+            let save = wf::SaveTransaction { draft, editing: None, due: None, add: Vec::new(), remove: Vec::new() };
+            wf::save_transaction(w, save).unwrap();
+        };
+        for (date, amount_cents) in [(before, 20_000), (today, 30_000)] {
+            let draft = folio_core::TransferDraft {
+                from_account_id: giro,
+                to_account_id: savings,
+                date,
+                amount_cents,
+                received_cents: None,
+                description: "aside".into(),
+            };
+            save(&mut w, wf::TransactionDraft::Transfer(draft));
+        }
+        let data = load(&mut w, before, None, 10, None).unwrap();
+        assert_eq!(data.balances.last(), Some(&131_000), "what came later is not in it");
+        // Both sides are listed; the money leaves once, so no row shows a third balance.
+        assert_eq!((data.rows.len(), balances_after(&data.rows, &data.followed, 131_000)), (2, vec![131_000, 131_000]));
+        assert_eq!(data.rows.iter().map(|r| effect(r, &data.followed)).sum::<i64>(), -20_000);
+        // Without an everyday account there is no balance, but still the rows.
+        let data = load(&mut w, before, Some(savings), 10, None).unwrap();
+        assert_eq!(data.rows.len(), 1);
+        let interest = folio_core::EntryDraft {
+            account_id: savings,
+            date: before,
+            kind: folio_core::EntryKind::Income,
+            amount_cents: 100,
+            description: "interest".into(),
+            category_id: None,
+            counterparty: None,
+            counterparty_iban: None,
+            splits: Vec::new(),
+        };
+        save(&mut w, wf::TransactionDraft::Entry(interest));
+        wf::delete_account(&mut w, giro).unwrap();
+        let data = load(&mut w, before, None, 10, None).unwrap();
+        assert!(data.followed.is_empty() && !data.rows.is_empty());
     }
 
     #[test]

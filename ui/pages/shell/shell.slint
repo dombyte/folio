@@ -168,7 +168,8 @@ component BarActions inherits HorizontalLayout {
             clicked => { Search.show(); }
         }
     }
-    VerticalLayout {
+    // The Transactions tab has Import as a view of its own.
+    if Main.page != Page.transactions && Main.page != Page.imports: VerticalLayout {
         alignment: center;
         Button {
             icon: Icons.download;

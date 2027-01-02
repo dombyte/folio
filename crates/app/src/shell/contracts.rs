@@ -255,10 +255,8 @@ fn item(data: &Data, r: &Recurring, today: Date, german: bool) -> Item {
         id: r.id.to_string().into(),
         name: r.description.as_str().into(),
         interval: interval_code(r.interval),
-        account: match r.to_account_id {
-            Some(to) => format!("{name} \u{2192} {}", account(data, to).0).into(),
-            None => name,
-        },
+        account: name,
+        other: r.to_account_id.map(|to| account(data, to).0).unwrap_or_default(),
         next,
         date: shown(date),
         contract,
@@ -696,8 +694,7 @@ pub(super) fn tick(shared: &Shared, app: &App, id: Uuid, due: Date) {
 fn next_due(shared: &Shared, id: &str) -> Option<(Recurring, Date)> {
     let state = lock(shared);
     let r = state.contracts.item(id)?;
-    let to = dates::today().checked_add(AHEAD)?;
-    Some((r.clone(), *r.open_dates(to).first()?))
+    Some((r.clone(), r.next_open(dates::today())?))
 }
 
 fn pick_date(draft: &mut Draft, which: i32, date: Option<Date>) {
