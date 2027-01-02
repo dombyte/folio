@@ -6,9 +6,6 @@ msgstr ""
 msgid "Welcome to Folio"
 msgstr "Willkommen bei Folio"
 
-msgid "Open a workspace"
-msgstr "Arbeitsbereich öffnen"
-
 msgid "Used today"
 msgstr "Heute verwendet"
 
@@ -42,9 +39,6 @@ msgstr "Dieser Eintrag wurde inzwischen geändert oder gelöscht."
 msgid "Back"
 msgstr "Zurück"
 
-msgid "Folder"
-msgstr "Ordner"
-
 msgid "e.g. Household"
 msgstr "z. B. Haushalt"
 
@@ -69,15 +63,6 @@ msgstr "Buchungen geladen"
 msgid "Overview ready"
 msgstr "Übersicht bereit"
 
-msgid "Database damaged"
-msgstr "Datenbank beschädigt"
-
-msgid "The database cannot be read. A verified version exists; changes made after it will be lost."
-msgstr "Die Datenbank lässt sich nicht lesen. Eine geprüfte Version ist vorhanden; Änderungen seither gehen verloren."
-
-msgid "The database cannot be read and there is no verified version."
-msgstr "Die Datenbank lässt sich nicht lesen, und es gibt keine geprüfte Version."
-
 msgid "saved manually"
 msgstr "manuell gespeichert"
 
@@ -90,20 +75,8 @@ msgstr "automatisch gespeichert"
 msgid "No version to restore."
 msgstr "Keine Version zum Wiederherstellen vorhanden."
 
-msgid "Restore the last version"
-msgstr "Letzte Version wiederherstellen"
-
-msgid "Stays on your computer"
-msgstr "Deine Daten bleiben lokal"
-
 msgid "No account, no cloud. Offline unless you turn on rate downloads or update checks."
 msgstr "Kein Konto, keine Cloud. Offline, solange du weder Wechselkurse noch die Updatesuche einschaltest."
-
-msgid "Automatic versions and backups"
-msgstr "Automatische Versionen und Sicherungen"
-
-msgid "Earlier versions are saved and can be restored."
-msgstr "Frühere Versionen werden gespeichert und lassen sich wiederherstellen."
 
 msgid "Language"
 msgstr "Sprache"
@@ -128,11 +101,8 @@ msgstr[1] "Vor {n} Tagen verwendet"
 msgid "More options"
 msgstr "Weitere Optionen"
 
-msgid "Choose a file"
-msgstr "Datei auswählen"
-
-msgid "File verified. Items that can’t be imported are listed afterwards."
-msgstr "Datei geprüft. Nicht importierbare Elemente werden anschließend aufgeführt."
+msgid "File verified. Items that can’t be restored are listed afterwards."
+msgstr "Datei geprüft. Nicht wiederherstellbare Elemente werden anschließend aufgeführt."
 
 msgid "Remove file"
 msgstr "Datei entfernen"
@@ -2240,12 +2210,6 @@ msgstr "Der Hinweis wird wieder gezeigt."
 msgid "Value"
 msgstr "Wert"
 
-msgid "They are listed in the export’s manifest. Everything else is imported."
-msgstr "Sie stehen im Manifest des Exports. Alles andere wird importiert."
-
-msgid "Import a workspace"
-msgstr "Arbeitsbereich importieren"
-
 msgid "A new workspace is created from it. The source is not changed."
 msgstr "Daraus entsteht ein neuer Arbeitsbereich. Die Quelle bleibt unverändert."
 
@@ -2260,9 +2224,6 @@ msgstr "Sicherung vom {}"
 
 msgid "The workspace is not encrypted. Use disk encryption to protect it."
 msgstr "Der Arbeitsbereich ist nicht verschlüsselt. Schütze ihn mit einer Festplattenverschlüsselung."
-
-msgid "Importing …"
-msgstr "Wird importiert …"
 
 msgid "Show the transactions of {}"
 msgstr "Buchungen vom {} ansehen"
@@ -2288,10 +2249,10 @@ msgstr "Die Spalten dieser Datei weichen vom Bankprofil ab."
 msgid "Check the dates and amounts below. If the bank changed its export, update the profile."
 msgstr "Prüfe Daten und Beträge unten. Hat die Bank ihren Export geändert, passe das Profil an."
 
-msgid "{n} attachment could not be imported."
-msgid_plural "{n} attachments could not be imported."
-msgstr[0] "{n} Anhang konnte nicht importiert werden."
-msgstr[1] "{n} Anhänge konnten nicht importiert werden."
+msgid "{n} attachment could not be restored."
+msgid_plural "{n} attachments could not be restored."
+msgstr[0] "{n} Anhang konnte nicht wiederhergestellt werden."
+msgstr[1] "{n} Anhänge konnten nicht wiederhergestellt werden."
 
 msgid "{n} attachment is not in the export."
 msgid_plural "{n} attachments are not in the export."
@@ -2304,17 +2265,11 @@ msgstr "Sie fehlen im Arbeitsbereich oder sind beschädigt. Behalte deine Sicher
 msgid "They are missing or damaged in the source. Keep it and look for another copy."
 msgstr "Sie fehlen in der Quelle oder sind dort beschädigt. Behalte sie und suche nach einer weiteren Kopie."
 
-msgid "The newest backup is damaged, so an older one was imported."
-msgstr "Die neueste Sicherung ist beschädigt, deshalb wurde eine ältere importiert."
+msgid "The newest backup is damaged, so an older one was restored."
+msgstr "Die neueste Sicherung ist beschädigt, deshalb wurde eine ältere wiederhergestellt."
 
 msgid "Check the latest transactions; some may be missing."
 msgstr "Prüfe die letzten Buchungen; einige können fehlen."
-
-msgid "Bank import"
-msgstr "Bankimport"
-
-msgid "Import CSV statements from your bank."
-msgstr "CSV-Kontoauszüge deiner Bank einlesen."
 
 msgid "If you have a backup or an export, you can restore from that."
 msgstr "Wenn du eine Sicherung oder einen Export hast, kannst du daraus wiederherstellen."
@@ -2330,9 +2285,6 @@ msgstr "Darstellung, Sprache und Datumsformat"
 
 msgid "Workspace opened"
 msgstr "Arbeitsbereich geöffnet"
-
-msgid "ZIP export"
-msgstr "ZIP-Export"
 
 msgid "{n} transaction of the current view (filters applied) as a PDF to print or keep. The temporary file is deleted when you close the workspace."
 msgid_plural "{n} transactions of the current view (filters applied) as a PDF to print or keep. The temporary file is deleted when you close the workspace."
@@ -3748,17 +3700,8 @@ msgctxt "view"
 msgid "Import"
 msgstr "Import"
 
-msgid "Folio keeps your accounts, transactions and receipts in one folder that you choose."
-msgstr "Folio bewahrt Konten, Buchungen und Belege in einem Ordner auf, den du wählst."
-
-msgid "A workspace is a folder on your computer."
-msgstr "Ein Arbeitsbereich ist ein Ordner auf deinem Computer."
-
 msgid "Open an existing folder…"
 msgstr "Vorhandenen Ordner öffnen …"
-
-msgid "Open another folder…"
-msgstr "Anderen Ordner öffnen …"
 
 msgid "Create workspace"
 msgstr "Arbeitsbereich anlegen"
@@ -3769,6 +3712,68 @@ msgstr "Neuer Arbeitsbereich"
 msgid "What’s new in {}"
 msgstr "Neu in {}"
 
+msgid "Open folder…"
+msgstr "Ordner öffnen …"
+
+msgid "Your accounts, transactions and receipts, kept in one folder on your computer."
+msgstr "Deine Konten, Buchungen und Belege, in einem Ordner auf deinem Computer."
+
+msgid "Create a workspace"
+msgstr "Arbeitsbereich anlegen"
+
+msgid "Start empty, in a folder you choose."
+msgstr "Leer beginnen, in einem Ordner deiner Wahl."
+
+msgid "Restore a workspace"
+msgstr "Arbeitsbereich wiederherstellen"
+
+msgid "From a Folio export or a backup folder."
+msgstr "Aus einem Folio-Export oder Sicherungsordner."
+
+msgid "Your workspaces"
+msgstr "Deine Arbeitsbereiche"
+
+msgid "A workspace is a folder that holds your accounts, transactions and receipts."
+msgstr "Ein Arbeitsbereich ist ein Ordner mit deinen Konten, Buchungen und Belegen."
+
+msgid "Change location"
+msgstr "Speicherort ändern"
+
+msgid "Choose an export"
+msgstr "Export auswählen"
+
+msgid "A ZIP file you exported from Folio."
+msgstr "Eine ZIP-Datei, die du aus Folio exportiert hast."
+
+msgid "Bank statements are imported inside a workspace, under Transactions."
+msgstr "Kontoauszüge importierst du im Arbeitsbereich unter Buchungen."
+
+msgid "Restore workspace"
+msgstr "Wiederherstellen"
+
+msgid "Restoring …"
+msgstr "Wird wiederhergestellt …"
+
+msgid "Workspaces"
+msgstr "Arbeitsbereiche"
+
+msgid "{} can’t be opened"
+msgstr "{} lässt sich nicht öffnen"
+
+msgid "Its database is damaged. Folio has a checked version you can restore. Changes made after that version will be lost."
+msgstr "Die Datenbank ist beschädigt. Folio hat eine geprüfte Version, die du wiederherstellen kannst. Spätere Änderungen gehen dabei verloren."
+
+msgid "Its database is damaged and there is no checked version."
+msgstr "Die Datenbank ist beschädigt und es gibt keine geprüfte Version."
+
+msgid "Restore this version"
+msgstr "Diese Version wiederherstellen"
+
+msgid "{n} attachment is missing from the export. Everything else is restored."
+msgid_plural "{n} attachments are missing from the export. Everything else is restored."
+msgstr[0] "{n} Anhang fehlt im Export. Alles andere wird wiederhergestellt."
+msgstr[1] "{n} Anhänge fehlen im Export. Alles andere wird wiederhergestellt."
+
 msgctxt "action"
-msgid "Open"
-msgstr "Öffnen"
+msgid "Change"
+msgstr "Ändern"

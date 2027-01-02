@@ -39,12 +39,13 @@ def contents(workspace):
 
 
 def create_workspace(app, name):
-    app.press("Create workspace")
+    first = app.find("Create a workspace", "Button")
+    app.press("Create a workspace" if first else "New workspace")
     app.answer(app.dir)
-    app.press("Folder")
+    app.press("Change location")
     app.wait(str(app.dir))
     app.fill("Name", name)
-    app.press("Create workspace", last=True)
+    app.press("Create workspace")
     return app.dir / name
 
 
@@ -228,19 +229,19 @@ def exports(app):
 
 
 def import_workspace(app, source, name, folder=False):
-    app.press("Import a workspace")
+    app.press("Restore")
     app.answer(source)
-    app.press("Choose a backup folder" if folder else "Choose a file")
+    app.press("Choose a backup folder" if folder else "Choose an export")
     app.fill("Name", name)
     app.answer(app.dir)
-    app.press("Folder")
+    app.press("Change location")
     app.wait(f"Will be created as {app.dir / name}")
     return app.dir / name
 
 
 def close(app):
     app.menu("Close workspace")
-    app.wait("Create workspace")
+    app.wait("New workspace")
 
 
 def has_history(app):
@@ -284,14 +285,14 @@ def journey(app):
 
     step("the ZIP into a new workspace")
     imported = import_workspace(app, zip_file, "From ZIP")
-    app.press("Import")
+    app.press("Restore workspace")
     has_history(app)
     assert len(blobs(imported)) == 2
 
     step("the backup folder into another workspace")
     close(app)
     restored = import_workspace(app, backup, "From backup", folder=True)
-    app.press("Import")
+    app.press("Restore workspace")
     has_history(app)
     assert contents(restored) == contents(plain)
 

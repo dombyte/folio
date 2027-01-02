@@ -122,12 +122,12 @@ def settings():
 
 
 def create_workspace():
-    app.press("Create workspace")
+    app.press("Create a workspace")
     app.answer(work)
-    app.press("Folder")
+    app.press("Change location")
     app.wait(str(work))
     app.fill("Name", "Home")
-    app.press("Create workspace", last=True)
+    app.press("Create workspace")
     app.press("Wealth")
     app.press("Add account")
     app.fill("Name", "Giro")
@@ -144,7 +144,7 @@ def show():
     app.press("Cancel")
     create_workspace()
     app.menu("Close workspace")
-    app.wait("Open a workspace")
+    app.wait("Your workspaces")
     app.stop()
     # Forget the answers, so that the window asks again.
     prefs = next(p for p in (work / "config").rglob("*") if p.is_file() and "update_check" in p.read_text(errors="ignore"))

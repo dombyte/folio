@@ -1,11 +1,11 @@
 // Dev only (`make dev ARGS=--gallery`): every component and state, light and dark. Not translated.
 import {
     Theme, Icons, Body, Caption, Title, Display, Icon, Button, ButtonKind, Card, Field, MenuButton, Mark, Callout,
-    ActionRow, LinkButton, Spinner, StepLine, GateHead, Tone, NavItem, TopTab, ViewLink, NoticeBar, StatusChip,
+    ActionRow, LinkButton, Spinner, StepLine, Tone, NavItem, TopTab, ViewLink, NoticeBar, StatusChip,
     SearchField, Totals, TxHead, TxLine, TxNote, SkeletonLine, FloatingButton,
     Dialog, ConfirmDialog, Eyebrow, LoadFailed, ShowAll, Tip, Checkbox, ToastBar, DetailRow, FileRow, BigAmount, Selectable, RangePanel,
     FormDialog, Segmented, AmountField, Switch, Chip, Labelled, SelectMenu, DateField, TrendChart, StackChart, Meter, RowList, ListRow, EmptyState, ChoiceTiles, Disclosure, Swatches, IconChoice,
-    LabelledMenu, GateBar, GatePoint, GateFormHead, WorkspaceRow, GateCard, HintLayer,
+    LabelledMenu, GateBar, GateHeading, GateChoice, GateNote, WorkspaceRow, GateLocation, GateStat, GateFile, HintLayer,
     SettingCard, SettingRow, KeyCaps, PathCopy, SlintBadge, ReaderDialog, MonthStepper, GoalCard, ActionLine, DayCell, PeriodButton, Stepper, FilePick, ReviewLine, SampleTable, PreviewRow, RuleBox,
     IncomeChart, Figure, LeadText, Section, CategoryHead, CategoryRow, DateLine, SidePanel, PanelBody, PanelActions, PanelRow, MonthBars, FindBox,
 } from "index.slint";
@@ -112,12 +112,25 @@ export component Gallery inherits Window {
         StepLine { text: "Done"; state: done; }
         StepLine { text: "Running"; state: running; }
         StepLine { text: "Waiting"; state: waiting; }
-        GateHead { icon: Icons.folder; title: "Head"; text: "Under the title"; tone: warn; }
         GateBar { Button { text: "English"; kind: secondary; } }
-        WorkspaceRow { name: "Household"; path: "/home/you/Documents/Household"; used: "Used today"; open-text: "Open"; open-label: "Open Household"; }
-        GateFormHead { title: "A form"; close-label: "Close"; }
-        GatePoint { title: "A point"; text: "What it means."; }
-        GateCard { height: 200px; GateHead { icon: Icons.folder; title: "A start card"; text: "Under the title"; } }
+        GateHeading { text: "A start screen"; }
+        GateHeading { text: "The first one"; large: true; }
+        GateChoice { icon: Icons.folder; title: "A choice"; text: "What it does."; }
+        GateNote { icon: Icons.lock; text: "Small print."; }
+        GateNote { icon: Icons.alert; text: "Something to know."; warn: true; }
+        WorkspaceRow { name: "Household"; path: "/home/you/Documents/Household"; used: "Used today"; }
+        GateLocation { label: "Location"; path: "/home/you/Documents"; change-text: "Change"; change-label: "Change location"; }
+        GateFile {
+            icon: Icons.check;
+            name: "Export.zip";
+            state: "File checked";
+            checked: true;
+            remove-label: "Remove file";
+            HorizontalLayout {
+                GateStat { value: "4"; label: "Accounts"; }
+                GateStat { value: "23"; label: "Categories"; }
+            }
+        }
         Row {
             NavItem { text: "Current section"; current: true; }
             NavItem { text: "Section"; }

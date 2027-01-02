@@ -83,15 +83,12 @@ export global Theme {
     out property <length> focus: 2px;
     out property <length> text-heading: 34px * self.scale;
     out property <length> radius-small: 7px;
-    out property <length> radius-gate: 24px;
     out property <length> mark: 56px;
     out property <length> mark-small: 36px;
     out property <length> icon-large: 26px;
-    // The screens before a workspace opens: below `gate-break` a form takes the whole width.
-    out property <length> gate-break: 860px;
-    out property <length> gate-card: 460px;
-    out property <length> gate-card-narrow: 400px;
-    out property <length> gate-main: 820px;
+    // The column of a screen before a workspace opens, and of the forms and states there.
+    out property <length> gate-column: 620px * self.scale;
+    out property <length> gate-form: 480px * self.scale;
     out property <length> menu: 220px;
     // For lists of names the user chose.
     out property <length> menu-wide: 280px;

@@ -139,8 +139,6 @@ export component ActionRow inherits Rectangle {
     in property <string> title;
     in property <string> text;
     in property <bool> enabled: true;
-    // Shows `text` whole, over several lines.
-    in property <bool> wrap-text;
     callback clicked();
 
     height: layout.preferred-height;
@@ -169,7 +167,7 @@ export component ActionRow inherits Rectangle {
             horizontal-stretch: 1;
             alignment: center;
             Body { text: root.title; font-weight: Theme.semibold; wrap: no-wrap; overflow: elide; accessible-role: none; }
-            if root.text != "": Caption { text: root.text; wrap: root.wrap-text ? word-wrap : no-wrap; overflow: elide; accessible-role: none; }
+            if root.text != "": Caption { text: root.text; wrap: no-wrap; overflow: elide; accessible-role: none; }
         }
         @children
     }

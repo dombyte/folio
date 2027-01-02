@@ -1,30 +1,45 @@
-import { Icons, Caption, Title, Button, ActionRow, Callout, GateCard, GateHead, Mark, Spinner, StepLine, StepState } from "../../design/index.slint";
+import { Theme, Icons, Icon, Body, Caption, Button, ActionRow, Callout, Mark, Spinner, StepLine, StepState, GateColumn, GateHeading } from "../../design/index.slint";
 import { Gate, Screen } from "state.slint";
-import { Back, Problem } from "shared.slint";
+import { Problem } from "shared.slint";
 
-export component OpeningPage inherits GateCard {
-    narrow: true;
+export component OpeningPage inherits GateColumn {
+    column-width: Theme.gate-form;
     function state(index: int) -> StepState {
         return Gate.step > index ? StepState.done : Gate.step == index ? StepState.running : StepState.waiting;
     }
     HorizontalLayout { alignment: center; Mark { intro: true; busy: Gate.step < 4; } }
-    Title { text: Gate.workspace-name; horizontal-alignment: center; }
+    GateHeading { text: Gate.workspace-name; horizontal-alignment: center; wrap: word-wrap; }
     Caption { text: Gate.workspace-path; horizontal-alignment: center; }
-    StepLine { text: @tr("Workspace opened"); state: root.state(0); }
-    StepLine { text: @tr("Workspace checked"); state: root.state(1); }
-    StepLine { text: @tr("Transactions loaded"); state: root.state(2); }
-    StepLine { text: @tr("Overview ready"); state: root.state(3); }
+    HorizontalLayout {
+        alignment: center;
+        VerticalLayout {
+            spacing: Theme.space-m;
+            StepLine { text: @tr("Workspace opened"); state: root.state(0); }
+            StepLine { text: @tr("Workspace checked"); state: root.state(1); }
+            StepLine { text: @tr("Transactions loaded"); state: root.state(2); }
+            StepLine { text: @tr("Overview ready"); state: root.state(3); }
+        }
+    }
 }
 
-export component DamagedPage inherits GateCard {
-    Back { text: @tr("Close workspace"); clicked => { Gate.close-workspace(); } }
-    GateHead {
-        icon: Icons.alert;
-        tone: neg;
-        title: @tr("Database damaged");
+export component DamagedPage inherits GateColumn {
+    column-width: Theme.gate-form;
+    HorizontalLayout {
+        alignment: start;
+        padding-left: -Theme.space-m;
+        Button { icon: Icons.chev-left; text: @tr("Close workspace"); kind: ghost; enabled: !Gate.busy; clicked => { Gate.close-workspace(); } }
+    }
+    HorizontalLayout {
+        alignment: start;
+        Icon { source: Icons.alert; colorize: Theme.neg; width: Theme.mark-medium; height: self.width; }
+    }
+    GateHeading { text: @tr("{} can’t be opened", Gate.workspace-name); wrap: word-wrap; }
+    Body {
         text: Gate.has-version
-            ? @tr("The database cannot be read. A verified version exists; changes made after it will be lost.")
-            : @tr("The database cannot be read and there is no verified version.");
+            ? @tr("Its database is damaged. Folio has a checked version you can restore. Changes made after that version will be lost.")
+            : @tr("Its database is damaged and there is no checked version.");
+        color: Theme.mut;
+        min-width: 0;
     }
     if Gate.has-version: ActionRow {
         enabled: false;
@@ -40,15 +55,19 @@ export component DamagedPage inherits GateCard {
         text: @tr("If you have a backup or an export, you can restore from that.");
     }
     Problem { }
-    if Gate.busy: HorizontalLayout { alignment: center; Spinner { } }
-    if Gate.has-version: Button {
-        text: @tr("Restore the last version");
-        enabled: !Gate.busy;
-        clicked => { Gate.go-back-to-version(); }
-    }
-    if !Gate.has-version: Button {
-        text: @tr("Restore from export or backup");
-        kind: secondary;
-        clicked => { Gate.go(Screen.restore); }
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-s;
+        if Gate.has-version: Button {
+            text: @tr("Restore this version");
+            enabled: !Gate.busy;
+            clicked => { Gate.go-back-to-version(); }
+        }
+        if !Gate.has-version: Button {
+            text: @tr("Restore from export or backup");
+            kind: secondary;
+            clicked => { Gate.go(Screen.restore); }
+        }
+        if Gate.busy: VerticalLayout { alignment: center; Spinner { } }
     }
 }

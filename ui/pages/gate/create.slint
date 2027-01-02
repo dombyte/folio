@@ -1,8 +1,9 @@
-import { Caption, Button, ActionRow, Callout, Field, PanelBody, PanelActions, GateFormHead, Spinner, Theme, Icons } from "../../design/index.slint";
-import { Gate, Screen } from "state.slint";
-import { Problem } from "shared.slint";
+import { Theme, Icons, Body, Caption, Button, Field, Spinner, GateColumn, GateHeading, GateNote, GateLocation } from "../../design/index.slint";
+import { Gate } from "state.slint";
+import { Back, Problem } from "shared.slint";
 
-export component CreateForm inherits VerticalLayout {
+export component CreatePage inherits GateColumn {
+    column-width: Theme.gate-form;
     property <bool> ready: Gate.target(Gate.folder, name.text) != "" && !Gate.busy;
     function submit() {
         if root.ready {
@@ -10,25 +11,25 @@ export component CreateForm inherits VerticalLayout {
         }
     }
 
-    PanelBody {
-        VerticalLayout {
-            spacing: Theme.space-m;
-            GateFormHead { title: @tr("New workspace"); close-label: @tr("Close"); enabled: !Gate.busy; close => { Gate.go(Screen.start); } }
-            ActionRow {
-                icon: Icons.folder;
-                title: @tr("Folder");
-                text: Gate.folder;
-                enabled: !Gate.busy;
-                clicked => { Gate.choose-folder(); }
-            }
-            name := Field { label: @tr("Name"); placeholder: @tr("e.g. Household"); autofocus: true; accepted => { root.submit(); } }
-            if Gate.target(Gate.folder, name.text) != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); min-width: 0; }
-            Callout { text: @tr("The workspace is not encrypted. Use disk encryption to protect it."); }
-            Problem { }
-            if Gate.busy: HorizontalLayout { alignment: center; Spinner { } }
-        }
+    Back { }
+    GateHeading { text: @tr("New workspace"); }
+    Body { text: @tr("A workspace is a folder that holds your accounts, transactions and receipts."); color: Theme.mut; min-width: 0; }
+    name := Field { label: @tr("Name"); placeholder: @tr("e.g. Household"); autofocus: true; accepted => { root.submit(); } }
+    GateLocation {
+        label: @tr("Location");
+        path: Gate.folder;
+        change-text: @tr("action" => "Change");
+        change-label: @tr("Change location");
+        enabled: !Gate.busy;
+        change => { Gate.choose-folder(); }
     }
-    PanelActions {
+    if Gate.target(Gate.folder, name.text) != "": Caption { text: @tr("Will be created as {}", Gate.target(Gate.folder, name.text)); min-width: 0; }
+    GateNote { icon: Icons.lock; text: @tr("The workspace is not encrypted. Use disk encryption to protect it."); }
+    Problem { }
+    HorizontalLayout {
+        alignment: start;
+        spacing: Theme.space-s;
         Button { text: @tr("Create workspace"); enabled: root.ready; clicked => { root.submit(); } }
+        if Gate.busy: VerticalLayout { alignment: center; Spinner { } }
     }
 }

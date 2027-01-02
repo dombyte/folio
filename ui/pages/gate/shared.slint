@@ -1,11 +1,18 @@
-import { Callout, Button } from "../../design/index.slint";
-import { Gate, Failure } from "state.slint";
+import { Callout, Button, Icons, Theme } from "../../design/index.slint";
+import { Gate, Failure, Screen } from "state.slint";
 
+/// From a form back to the workspaces.
 export component Back inherits HorizontalLayout {
-    in property <string> text;
-    callback clicked();
     alignment: start;
-    Button { text: root.text; kind: ghost; enabled: !Gate.busy; clicked => { root.clicked(); } }
+    // The words line up with the column, not the button's edge.
+    padding-left: -Theme.space-m;
+    Button {
+        icon: Icons.chev-left;
+        text: Gate.recent.length == 0 ? @tr("Back") : @tr("Workspaces");
+        kind: ghost;
+        enabled: !Gate.busy;
+        clicked => { Gate.go(Screen.start); }
+    }
 }
 
 /// The text of an error code; `detail` is the system's own, shown only for `Failure.other`.

@@ -182,7 +182,8 @@ crates/app/            startup, view models, jobs -> UI, files, preferences
 - Logic lives in Rust. `.slint` files hold layout, view state and wiring.
 - Creating and editing open in the panel at the right edge: beside the page from `break-detail` on, as a sheet over
   it below. It asks before it drops typed input. A dialog over the page is only for what stops everything else:
-  permanent deletion, going back to a version, an update.
+  permanent deletion, going back to a version, an update. The start screens
+  have no page beside them: their forms are one centred column.
 - From `break-detail` on, the Month, Transactions, Plan and Wealth views keep a panel at the right edge, never
   empty: a summary of the view until something is picked, then that item with its actions at the bottom. There a
   click on a row picks it; below, it does what the panel's button would.

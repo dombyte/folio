@@ -1,6 +1,8 @@
 import { Theme, Icons, GateBar, MenuButton } from "../../design/index.slint";
 import { Gate, Screen } from "state.slint";
 import { StartPage } from "start.slint";
+import { CreatePage } from "create.slint";
+import { RestorePage } from "restore.slint";
 import { OpeningPage, DamagedPage } from "opening.slint";
 
 export component GateScreens inherits Rectangle {
@@ -30,7 +32,9 @@ export component GateScreens inherits Rectangle {
         }
         Rectangle {
             vertical-stretch: 1;
-            if Gate.screen == Screen.start || Gate.screen == Screen.create || Gate.screen == Screen.restore: StartPage { width: 100%; height: 100%; }
+            if Gate.screen == Screen.start: StartPage { width: 100%; height: 100%; }
+            if Gate.screen == Screen.create: CreatePage { width: 100%; height: 100%; }
+            if Gate.screen == Screen.restore: RestorePage { width: 100%; height: 100%; }
             if Gate.screen == Screen.opening: OpeningPage { width: 100%; height: 100%; }
             if Gate.screen == Screen.damaged: DamagedPage { width: 100%; height: 100%; }
         }

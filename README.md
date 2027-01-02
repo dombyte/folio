@@ -134,11 +134,11 @@ install it as before. If Folio cannot replace itself on macOS, a window with the
 A workspace is a folder that contains your accounts, transactions and attachments. Only your user
 account can read it (on Linux and macOS).
 
-1. On the start screen, click **Create new workspace**.
-2. In the field **Workspace name**, type a name.
-3. Click **Folder** and select the folder that will contain the workspace. Folio makes a new
+1. On the start screen, click **New workspace** (at the first start: **Create a workspace**).
+2. In the field **Name**, type a name.
+3. Click **Change** and select the folder that will contain the workspace. Folio makes a new
    folder with the workspace name in it. A folder with this name must not exist, or it must be empty.
-4. Click **Create**.
+4. Click **Create workspace**.
 
 ## 4. Open and close a workspace
 
@@ -146,10 +146,10 @@ account can read it (on Linux and macOS).
 
 Do one of these steps:
 
-- Below **Recently used**, click the workspace.
-- Click **Open another workspace …** and select the workspace folder.
+- Below **Your workspaces**, click the workspace.
+- Click **Open folder…** and select the workspace folder.
 
-To remove a workspace from the list **Recently used**, click **Remove from list**. Folio does not
+To remove a workspace from the list **Your workspaces**, click **Remove from list**. Folio does not
 delete the workspace folder.
 
 **NOTE:** Only one Folio window can open a workspace at a time.
@@ -672,15 +672,15 @@ a new workspace from it. Go to **Settings** › **Export and app profile** and c
 The ZIP file contains `README.txt`, the folder `data/` (all records as JSON), `transactions.csv` for
 spreadsheets and the folder `attachments/`.
 
-### 15.1 Import into a new workspace
+### 15.1 Restore into a new workspace
 
 You can make a new workspace from a `.zip` export or a backup folder. The source does not change.
 
-1. On the start screen, click **Import a workspace**.
-2. Click **Choose a file** and select the `.zip` file, or click **Choose a backup folder** and
+1. On the start screen, click **Restore** (at the first start: **Restore a workspace**).
+2. Click **Choose an export** and select the `.zip` file, or click **Choose a backup folder** and
    select the folder of the workspace in your second location.
 3. Type a name and select the folder that will contain the new workspace.
-4. Click **Import**.
+4. Click **Restore workspace**.
 
 The new workspace has no second location. Set one again.
 
@@ -747,7 +747,7 @@ last changes without a message.
 | **This folder holds no workspace.** | The folder is not a workspace folder. | Select the folder that contains `folio.db`. |
 | **This file was imported before.** | You imported this file before. | To import the file again, undo the first import. |
 | **Folio can’t read this file with this profile.** | The CSV file has a different layout. | Select the correct bank profile or edit the profile. |
-| **Database damaged** | Folio cannot read the database. | Click **Restore the last version**. |
+| **… can’t be opened** | The database is damaged. | Click **Restore this version**. |
 | **The data check found damage in the workspace** | The check after opening found a damaged database. | Go back to a recent version. Refer to [section 14.1](#141-local-versions). |
 | **Check your backup folder** | Folio went back to a version and could not read the backup settings. | Go to the settings and select the backup folder again. |
 | **… attachment is missing.** | The file of an attachment is not in the workspace. | Restore a version or a backup that contains the file. |

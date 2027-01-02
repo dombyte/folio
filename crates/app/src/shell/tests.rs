@@ -386,11 +386,11 @@ async fn main_window(shell: &Shell, app: &App, dir: &Path) {
     nav(app, "Close workspace");
 
     // A restored export announces its contract at once.
-    press(app, "Import a workspace");
+    press(app, "Restore");
     check_restore(&shell.0, app, zip);
     until("contract export checked", || app.global::<Gate>().get_restore_check() == Check::Ok).await;
     fill(app, "Name", "Vertrag neu");
-    press(app, "Import");
+    press(app, "Restore workspace");
     until("reminder after restore", || screen() == Screen::Open && main.get_notices().row_count() == 1).await;
     nav(app, "Close workspace");
 }
@@ -2307,10 +2307,9 @@ async fn start_screens(dir: PathBuf) {
     // So does a new one.
     app.global::<Gate>().set_folder(dir.display().to_string().into());
     lock(&shell.0).folder = dir.clone();
-    press(&app, "Create workspace");
+    press(&app, "New workspace");
     fill(&app, "Name", "Neu");
-    // Pinned under the form.
-    activate_last(&app, "Create workspace");
+    press(&app, "Create workspace");
     until("new workspace open", || screen() == Screen::Open).await;
     // Without an account a new transaction asks for one first and follows it.
     let (accounts, editor) = (app.global::<Accounts>(), app.global::<Editor>());
@@ -2347,7 +2346,7 @@ async fn start_screens(dir: PathBuf) {
     open(&shell.0, &app, hurt.clone());
     until("damaged with version", || screen() == Screen::Damaged).await;
     assert!(app.global::<Gate>().get_has_version());
-    press(&app, "Restore the last version");
+    press(&app, "Restore this version");
     until("open from version", || screen() == Screen::Open).await;
     nav(&app, "Close workspace");
 
@@ -2391,7 +2390,7 @@ async fn restoring(shell: &Shell, app: &App, dir: &Path, source: &Path) {
     let garbage = dir.join("kaputt.zip");
     std::fs::write(&garbage, "not a zip").unwrap();
 
-    press(app, "Import a workspace");
+    press(app, "Restore");
     assert!(screen() == Screen::Restore);
     check_restore(&shell.0, app, garbage);
     until("bad file", || gate.get_restore_check() == Check::Failed).await;
@@ -2406,13 +2405,13 @@ async fn restoring(shell: &Shell, app: &App, dir: &Path, source: &Path) {
     fill(app, "Name", "Verworfen");
     press(app, "Remove file");
     // Looking at the screen drops the field, as drawing it would.
-    assert!(shows(app, "Import a workspace"));
+    assert!(shows(app, "Restore a workspace"));
     assert!(ElementHandle::find_by_accessible_label(app, "Name").next().is_none());
     check_restore(&shell.0, app, dir.join("Haushalt - Export.zip"));
     until("export checked again", || gate.get_restore_check() == Check::Ok).await;
     assert!(!shows(app, &format!("Will be created as {}", dir.join("Verworfen").display())));
     fill(app, "Name", "Aus Export");
-    press(app, "Import");
+    press(app, "Restore workspace");
     until("imported and open", || screen() == Screen::Open).await;
     nav(app, "Close workspace");
     // The next workspace must not show this one's page.
